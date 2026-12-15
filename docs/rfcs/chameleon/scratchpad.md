@@ -48,8 +48,8 @@ the continuation instruction, not in parallel or without their gates. Details:
 | Slice | Outcome | Depends on | Status |
 | --- | --- | --- | --- |
 |00 | [Accepted RFC](../0001-chameleon-portable-harness.md) | Owner decision | Accepted, local integration baseline |
-|01 | [Identity](01-repository-identity.md) | Local Accepted00 | Source-ready for review: canonical identity/redirects/domain/metadata verified |
-|02 | [Go/Markdown quality and setup](02-go-foundation-quality.md) |01 | Planned |
+|01 | [Identity](01-repository-identity.md) | Local Accepted00 | Integrated locally at1949cff: identity/redirects/domain/metadata verified |
+|02 | [Go/Markdown quality and setup](02-go-foundation-quality.md) |01 | Current: dependency/bootstrap feasibility preflight, no product changes |
 |03 | [Manifest, schemas and offline check](03-manifest-okf-check.md) |02 | Planned |
 |04 | [Safe init/router](04-safe-init-router.md) |03 | Planned |
 |05 | [Rules](05-rule-management.md) |04 | Planned |
@@ -114,11 +114,11 @@ Before later integration, record exact base/head/worktree, admitted scenarios,
 native lint, bounded refactor or preservation decision, independent current-diff
 review, ff-only integration and cumulative evidence. Continue to the next
 eligible slice when these gates pass under the recorded continuation authority.
-Current work is Slice 01 review and exact-head local integration. The owner
-resumed execution after the recorded redirect-check checkpoint. Fresh reads
-verify canonical identity, old/new Git and web paths, unchanged raw installer
-bytes and the existing docs domain. The origin slug is canonical with its
-existing transport preserved. See
-[identity inventory](IDENTITY_RETIREMENT_INVENTORY.md). Final PR/main merge and
-actual-main live activation retain separate authority. The existing docs
-deployment is a final-merge concern, not current activation.
+Slice01 is integrated at1949cff77fb4fa89fdf532a4a89c741937e7bf56 after scoped
+independent approval and cumulative static checks. Correct repository IDs,
+canonical origin, old/new Git/web paths, unchanged raw installer and existing
+docs domain are verified. No root cause was invented for the earlier transient
+redirect assertion. Current work is Slice02 dependency/bootstrap feasibility
+and bounded quality-baseline preparation in its own worktree. No product file
+has changed. Final PR/main merge and actual-main live activation retain their
+separate gates. The existing docs deployment is not activated by local work.

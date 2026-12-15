@@ -1,7 +1,7 @@
 # Slice 01: Rename the existing repository and establish the Chameleon baseline
 
-- Status: Source-ready for review. Authorized in-place rename and identity,
-  redirect, domain and metadata readbacks complete. Not yet integrated.
+- Status: Integrated locally at1949cff77fb4fa89fdf532a4a89c741937e7bf56 after
+  exact-head design/security approval and cumulative static validation.
 - Depends on: Slice 00, plus the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design: [RFC 0001](../0001-chameleon-portable-harness.md).

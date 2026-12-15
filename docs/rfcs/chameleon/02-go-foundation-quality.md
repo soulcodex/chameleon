@@ -1,6 +1,7 @@
 # Slice 02: Establish the Go CLI and mandatory quality boundary
 
-- Status: Queued under owner continuation. Start only after prior slice gates.
+- Status: Current. Dependency/bootstrap feasibility preflight, no product
+  changes.
 - Depends on: Slice 01, plus the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design: [RFC 0001](../0001-chameleon-portable-harness.md).
@@ -132,3 +133,43 @@ ownership, leaked values, unsupported format, changed base or wider
 contracts/authority. Continuation permits only the next eligible local slice
 after all gates pass. External-write, history-rewrite, install, release and
 account gates remain.
+
+## Execution preflight
+
+Start from validated rollup1949cff77fb4fa89fdf532a4a89c741937e7bf56 in the
+isolated migration/chameleon-slice-02 worktree. Verify current official pins and
+asset/checksum closure before implementing setup. Existing Homebrew tools are
+not clean-bootstrap evidence. Native Darwin arm64 and an existing Linux aarch64
+Docker daemon are available, no native amd64 runner is established yet.
+
+The tracked Markdown baseline has three files over300 lines:
+docs/customization.md319, skills/backend/golang-manual-di/SKILL.md330 and
+skills/backend/terraform-infrastructure/SKILL.md464. A bounded reference
+extraction can preserve their meaning and paths while enabling the project gate.
+If touched, declare resources and update affected docs/indexes in the same
+change. Do not waive the cap, redesign their content or retire legacy source
+early. The unchanged222-line example_di.go is a build-ignored tokenized library
+reference, not a compiled Chameleon example. Record its exact provenance while
+retained, do not use that to skip maintained product examples.
+
+The new build uses canonical github.com/soulcodex/chameleon and initial
+unpublished VERSION0.1.0, not legacy Agentic1.0.0 continuity. Native lint,
+CLI output/exit/outside-repo smoke, controlled setup and physical line probes
+remain required. Stop/checkpoint any concrete bootstrap/platform conflict
+rather than silently adding a new runtime/distributor or weakening acceptance.
+
+### Verified implementation choices
+
+Use Go1.27.5, Cobra1.10.2, golangci-lint2.16.0, rumdl0.4.2, ShellCheck0.12.0 and
+just1.59.0. Maintainer release assets/digests and Go download metadata establish
+all20 native archives. Go1.27 requires macOS13+, so preflight that floor before
+writes. Use rumdl Linux musl archives on Linux rather than adding libc
+detection. GitHub's official uploaded-asset SHA256 is accepted reviewed digest
+provenance, including ShellCheck, which publishes no separate checksum file.
+
+CLI/library dependencies remain separated from standalone GPL development
+tools. Download/extract only after fixed-digest verification, no fetched script
+execution. Native proof in this slice covers actual Darwin arm64 and Linux
+arm64 environments. Record missing native amd64 evidence honestly alongside
+cross-build evidence, without claiming translation proves native execution.
+Release-platform acceptance still needs its owning native evidence.
