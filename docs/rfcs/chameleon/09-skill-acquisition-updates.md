@@ -1,6 +1,6 @@
 # Slice 09: Install and update skills through Go-native HTTPS acquisition
 
-- Status: Planned. M1 requirement, not authorized to implement.
+- Status: Queued under owner continuation. Start only after prior slice gates.
 - Depends on: Slice 08, plus the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design: [RFC 0001](../0001-chameleon-portable-harness.md).

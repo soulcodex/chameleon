@@ -1,6 +1,6 @@
 # Slice 15: Complete Valado-style OSS attribution and contributor readiness
 
-- Status: Planned. M1 requirement, not authorized to implement.
+- Status: Queued under owner continuation. Start only after prior slice gates.
 - Depends on: Slice 14 and the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design:

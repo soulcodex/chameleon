@@ -1,6 +1,6 @@
 # Slice 08: Define scopes, skill declarations and one resolution lock
 
-- Status: Planned. M1 requirement, not authorized to implement.
+- Status: Queued under owner continuation. Start only after prior slice gates.
 - Depends on: Slice 07, plus the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design: [RFC 0001](../0001-chameleon-portable-harness.md).
