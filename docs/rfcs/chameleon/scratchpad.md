@@ -6,14 +6,19 @@ Deliver the Go-native portable personal harness manager through validated local
 slices collected on migration/chameleon, then one final main-targeting PR.
 OpenCode V2 first, full skill lifecycle in M1.
 
-The owner approved the [RFC](../0001-chameleon-portable-harness.md) on
-2026-12-15 and authorized its local integration into the rollup. This supersedes
-the RFC-only PR/Accepted-main prerequisite. The primary checkout is
-coordination-only. Local Slice 00 changes architecture artifacts only. No push,
-PR/main merge, repository rename, product implementation, install, native apply,
-release/tap, credential, protection or hosting change is authorized by this
-step. Architect owns plans, review and integration. Implementation remains
-worker-owned in each specifically authorized slice worktree.
+The owner approved the [RFC](../0001-chameleon-portable-harness.md) and its
+local integration on migration/chameleon. On 2026-12-15 the owner authorized
+continuous ordered execution of the plan: proceed through eligible slices
+without routine completion pauses. Stop on an owner stop request or a concrete
+execution risk/blocked safety gate, explain root cause and impact, and record a
+resumable checkpoint document with exact state and next safe action.
+
+This supersedes per-slice reauthorization for in-scope local source work, not
+separate external-write, deployment, credential, protection or
+destructive-action gates. Keep one current slice, dedicated worktrees,
+proportionate checks, independent review and exact-head ff-only local
+integration. No separate RFC PR. Architect owns plans/review/integration, worker
+owns production changes.
 
 ## Latest decisions
 
@@ -36,14 +41,14 @@ worker-owned in each specifically authorized slice worktree.
 
 ## Slice register
 
-Slice 00 records the owner-accepted RFC. All implementation rows remain planned,
-not automatically authorized. Detailed mechanics are in
+Slice 00 is integrated. Eligible local slices are authorized in sequence under
+the continuation instruction, not in parallel or without their gates. Details:
 [MIGRATION_WORKFLOW.md](MIGRATION_WORKFLOW.md).
 
 | Slice | Outcome | Depends on | Status |
 | --- | --- | --- | --- |
 |00 | [Accepted RFC](../0001-chameleon-portable-harness.md) | Owner decision | Accepted, local integration baseline |
-|01 | [Identity](01-repository-identity.md) | Local Accepted00 | Planned, separate rename authority |
+|01 | [Identity](01-repository-identity.md) | Local Accepted00 | Source-ready for review: canonical identity/redirects/domain/metadata verified |
 |02 | [Go/Markdown quality and setup](02-go-foundation-quality.md) |01 | Planned |
 |03 | [Manifest, schemas and offline check](03-manifest-okf-check.md) |02 | Planned |
 |04 | [Safe init/router](04-safe-init-router.md) |03 | Planned |
@@ -107,8 +112,13 @@ Behavioral suites are not applicable to this architecture-only change.
 
 Before later integration, record exact base/head/worktree, admitted scenarios,
 native lint, bounded refactor or preservation decision, independent current-diff
-review, ff-only integration and cumulative evidence. No implicit next slice.
-The next decision is Slice 01 identity preparation and separately authorized
-repository rename. Final PR/main merge and actual-main live activation retain
-separate authority. The existing docs deployment is a final-merge concern,
-not permission to deploy during local RFC integration.
+review, ff-only integration and cumulative evidence. Continue to the next
+eligible slice when these gates pass under the recorded continuation authority.
+Current work is Slice 01 review and exact-head local integration. The owner
+resumed execution after the recorded redirect-check checkpoint. Fresh reads
+verify canonical identity, old/new Git and web paths, unchanged raw installer
+bytes and the existing docs domain. The origin slug is canonical with its
+existing transport preserved. See
+[identity inventory](IDENTITY_RETIREMENT_INVENTORY.md). Final PR/main merge and
+actual-main live activation retain separate authority. The existing docs
+deployment is a final-merge concern, not current activation.

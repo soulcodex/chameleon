@@ -1,6 +1,6 @@
 # Slice 12: Apply and reconcile explicitly owned OpenCode output
 
-- Status: Planned. Not authorized to implement.
+- Status: Queued under owner continuation. Start only after prior slice gates.
 - Depends on: Slice 11, plus the owner-approved RFC recorded on the local rollup
   (Slice 00).
 - Design: [RFC 0001](../0001-chameleon-portable-harness.md).
@@ -77,14 +77,15 @@ preservation evidence, or no-change/defer. Do not defer these gates to final
 acceptance. Static-only slices mark irrelevant code/tests/refactors not
 applicable.
 
-Only this specifically authorized current slice may run after the Accepted RFC
-is integrated into the local rollup. Delegate production work to worker in its
-own verified worktree, keep coordination checkout untouched and preserve user
-work. Architect owns plans/reviews. Use neutral concurrent design/security
-review of the exact diff. Supply verified contract deltas to the
+Only the current eligible slice under recorded owner continuation may run after
+the Accepted RFC is integrated into the local rollup. Delegate production work
+to worker in its own verified worktree, keep coordination checkout untouched and
+preserve user work. Architect owns plans/reviews. Use neutral concurrent
+design/security review of the exact diff. Supply verified contract deltas to the
 [docs owner](DOCS_WEBSITE_HANDOFF.md), including required same-change reference
 edits, without taking website scope. Record exact head, scenario/lint/refactor
 evidence, verdict and remaining gates in the scratchpad. Stop on unknown
 ownership, leaked values, unsupported format, changed base or wider
-contracts/authority. No implicit next slice, external write, history rewrite,
-destructive action, install, release or account change.
+contracts/authority. Continuation permits only the next eligible local slice
+after all gates pass. External-write, history-rewrite, install, release and
+account gates remain.

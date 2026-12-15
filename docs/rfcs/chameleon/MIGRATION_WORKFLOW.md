@@ -13,10 +13,20 @@ Accepted-main prerequisite. Record the Accepted RFC on the rollup before any
 specifically authorized implementation slice. There is one final migration PR,
 not an earlier governance PR. The primary checkout remains coordination-only.
 
-This authorization covers local RFC preparation and integration. It does not
-approve repository rename, code implementation, push/PR/main merge, credentials,
-native apply, release/tap or hosting changes. Each later slice retains its scope
-and external authority gates.
+Owner continuation on 2026-12-15 authorizes ordered in-scope local source work
+through the plan without routine per-slice approval pauses. Only one eligible
+slice runs at a time, retaining all checks/reviews/integration gates. This
+supersedes the former local-Slice-00-only authority and per-slice approval
+waits. Separate external mutation/publication/activation permissions remain
+required.
+
+If the owner says stop or a concrete risk/blocked safety gate is found, stop the
+affected execution and explain the verified cause, consequence and bounded
+options. Write a checkpoint document recording goal/authority, repository and
+worktree identity, exact base/head/dirty state, completed/pending evidence,
+active workers, external effects and the next safe action. Never claim an
+unperformed action or turn a failed check into a skip. Do not pause merely
+because a slice completed when the next authorized slice is eligible.
 
 ## Initial integration base
 
@@ -84,8 +94,9 @@ switching through one worktree, automatic branch deletion or forced cleanup.
    only under current authority. No automatic rollback or declaration of
    success.
 7. Record source-ready status separately from publication/activation. Retain the
-   slice commits/review evidence until the final PR is accepted. No implicit
-   approval to begin the next slice merely because local integration succeeded.
+   slice commits/review evidence until the final PR is accepted. The owner
+   continuation permits the next eligible slice only after all current gates
+   pass, not merely because the local merge succeeded.
 
 Full integrated checkpoints cover foundation 02, completed skills 10, native
 apply 12, journey/retirement 13 and release/source preparation 17/18. Reuse
