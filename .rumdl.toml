@@ -1,0 +1,22 @@
+[global]
+line-length = 100
+respect-gitignore = true
+cache = false
+exclude = [
+  "./CHANGELOG.md",
+  "./docs/agents.md",
+  "./docs/custom-rules.md",
+  "./docs/customization.md",
+  "./docs/getting-started/installation.md",
+  "./docs/index.md",
+  "./docs/profiles.md",
+  "./docs/skills.md",
+  "./docs/vendors.md",
+  "./docs/rfcs/chameleon/DOCS_WEBSITE_HANDOFF.md",
+]
+
+[MD013]
+line-length = 100
+code-blocks = false
+tables = false
+reflow = true

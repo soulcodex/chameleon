@@ -1,0 +1,73 @@
+// Package cobra maps CLI invocation to application use cases.
+package cobra
+
+import (
+	"context"
+	"fmt"
+	"io"
+
+	spf13cobra "github.com/spf13/cobra"
+
+	"github.com/soulcodex/chameleon/internal/adapters/output"
+	"github.com/soulcodex/chameleon/internal/application"
+)
+
+const (
+	// ExitSuccess reports a completed command.
+	ExitSuccess = 0
+	// ExitFindings reports a completed validation with findings or a domain conflict.
+	ExitFindings = 1
+	// ExitInvocation reports invalid invocation or incomplete output I/O.
+	ExitInvocation = 2
+)
+
+const versionName = "version"
+
+// CLI owns Cobra invocation mapping and process exit policy.
+type CLI struct {
+	command  *spf13cobra.Command
+	renderer output.Renderer
+	stderr   io.Writer
+}
+
+// New constructs the Chameleon command tree from application and output adapters.
+func New(service application.Service, renderer output.Renderer, stdout, stderr io.Writer) *CLI {
+	cli := &CLI{renderer: renderer, stderr: stderr}
+	identity := service.Identity()
+	command := &spf13cobra.Command{
+		Use:           identity.Product,
+		Short:         "Portable agent harness manager",
+		Long:          "Chameleon manages a portable personal agent harness from the command line.",
+		Version:       output.VersionLine(identity),
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		CompletionOptions: spf13cobra.CompletionOptions{
+			DisableDefaultCmd: true,
+		},
+	}
+	command.SetOut(stdout)
+	command.SetErr(stderr)
+	command.SetVersionTemplate("{{.Version}}")
+	command.InitDefaultVersionFlag()
+	command.Flags().Lookup(versionName).Shorthand = ""
+	command.AddCommand(&spf13cobra.Command{
+		Use:   versionName,
+		Short: "Print version information",
+		Args:  spf13cobra.NoArgs,
+		RunE: func(_ *spf13cobra.Command, _ []string) error {
+			return cli.renderer.WriteVersion(service.Identity())
+		},
+	})
+	cli.command = command
+	return cli
+}
+
+// Run executes the command tree and returns the process exit code.
+func (c *CLI) Run(ctx context.Context, args []string) int {
+	c.command.SetArgs(args)
+	if err := c.command.ExecuteContext(ctx); err != nil {
+		_, _ = fmt.Fprintf(c.stderr, "Error: %s\n", err)
+		return ExitInvocation
+	}
+	return ExitSuccess
+}

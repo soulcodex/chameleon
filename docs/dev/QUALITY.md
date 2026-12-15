@@ -1,0 +1,106 @@
+# Quality Gates
+
+This page defines the repository-owned Go, Markdown, shell, and CI quality
+boundaries for Chameleon.
+
+## Go quality
+
+Pinned golangci-lint 2.16.0 runs with `.golangci.yml`, both locally and in
+normal CI. Run:
+
+```bash
+just lint-go
+golangci-lint config verify
+golangci-lint run ./...
+```
+
+`just lint-go` checks `gofmt -l cmd internal`, runs `go vet ./...`, verifies the
+configuration, and runs all configured linters. Standard Go linters remain
+enabled alongside revive, mnd, goconst, depguard, and nolintlint.
+
+- `run.tests` is explicitly `true`, so authored tests are analyzed.
+- Revive keeps default rules via `enable-default-rules: true` and adds native
+  `file-length-limit` with `max: 330`, `skip-comments: false`, and
+  `skip-blank-lines: false`. The design target is 300 physical lines. Files up
+  to 330 lines pass and 331 lines fail with a native diagnostic.
+- mnd covers suspicious production literals using argument, assign, case,
+  condition, operation, and return checks. Upstream mnd skips `_test.go`, so
+  test numeric semantics remain review-owned.
+- goconst sets `ignore-tests: false` and `exclude-types: []` so tests and
+  call-site literals participate. Because pinned golangci-lint v2.16.0 retains
+  its built-in `[Call]` default when `exclude-types` is empty, `.golangci.yml`
+  also clears it with `ignore-calls: false`. Expected test literals remain
+  independent from production constants.
+- depguard forbids domain imports of application, adapters and CLI, Cobra, and
+  parser packages. It forbids application imports of concrete adapters and
+  Cobra. File patterns cover direct and nested files, including test files.
+- nolintlint requires specific linter names and explanations and rejects unused
+  directives.
+
+Authored Go tests and maintained examples are in native lint scope.
+
+## Project Markdown
+
+Pinned rumdl 0.4.2 uses `.rumdl.toml`. Run:
+
+```bash
+just lint-markdown
+just fmt-markdown
+```
+
+`just lint-markdown` runs a direct physical-line count over tracked authored
+`.md` and `.mdx` files, including hidden guidance, then runs `rumdl check .`
+and `rumdl fmt --check .`. The project cap is 300 physical lines per file,
+counting frontmatter, blank lines, and fences. CRLF counts as one terminator,
+a final newline does not add a phantom line, and a final unterminated line
+counts. The project cap is independent of user harness configuration and of
+MD013 line width.
+
+Chameleon-owned Markdown, including `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
+`docs/commands.md`, `docs/dev/`, and skills, must pass both gates without
+exclusion.
+
+Exact exclusions:
+
+| Path | Owner | Provenance and reason |
+| --- | --- | --- |
+| `CHANGELOG.md` | release-please | Generated release notes. Excluded from formatting and cap. |
+| `docs/agents.md` | website workstream | Website-owned MkDocs source. |
+| `docs/custom-rules.md` | website workstream | Website-owned MkDocs source. |
+| `docs/customization.md` | website workstream | Website-owned MkDocs source. |
+| `docs/getting-started/installation.md` | website workstream | Website-owned MkDocs source. |
+| `docs/index.md` | website workstream | Website-owned MkDocs source. |
+| `docs/profiles.md` | website workstream | Website-owned MkDocs source. |
+| `docs/skills.md` | website workstream | Website-owned MkDocs source. |
+| `docs/vendors.md` | website workstream | Website-owned MkDocs source. |
+| `docs/rfcs/chameleon/DOCS_WEBSITE_HANDOFF.md` | website workstream | Website-owned reference document. |
+
+These exact paths are excluded because they are owned outside the CLI
+workstream. No directory-wide `docs/` or `skills/` exclusion is permitted.
+Chameleon-owned Markdown must pass both gates.
+
+## Shell and workflow checks
+
+Maintained shell scripts, including `scripts/setup.sh`, must pass:
+
+```bash
+shellcheck --severity=style --external-sources scripts/setup.sh
+```
+
+ShellCheck suppressions are forbidden. GitHub Actions workflow changes are
+checked with `actionlint`. No test asserts workflow or lint-config source shape.
+Native lint probes are disposable and do not belong in the repository.
+
+## CI mapping
+
+Normal code and main validation uses the same pinned versions: setup-go 1.27.5,
+golangci-lint 2.16.0 through its pinned action (configuration verify and run),
+just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go formatting,
+vet, build, focused tests, and Markdown gates fail the job on error with no
+`continue-on-error`. SAST security checks and the website docs publisher are
+owned separately from these CLI gates.
+
+## Setup and recovery
+
+See [local quality setup](LOCAL_QUALITY_SETUP.md) for `.tools/` ownership,
+update, removal, offline checks, and failure reporting.

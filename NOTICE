@@ -1,0 +1,11 @@
+Chameleon
+Copyright 2024-2026 soulcodex
+
+This product includes new Chameleon software licensed under the Apache License,
+Version 2.0. See LICENSE for the full license text.
+
+Retained legacy material
+This repository retains Agentic library material originally licensed under the
+MIT License. The required MIT license text and copyright notice are preserved
+in LICENSE-MIT. Historical MIT rights are not revoked by the repository rename
+or by the Apache-2.0 license applied to new Chameleon code.

@@ -217,7 +217,7 @@ This adds a dedicated markdown context table to generated `AGENTS.md`.
 |------|----------|
 | Customize one project | Edit `.agentic/profile.yaml`, run `agentic sync` |
 | Reusable skill for one project | Create in `.agentic/project-skills/` (see above) |
-| Shared across all projects | Add to library (see [Contributing guide](https://github.com/soulcodex/agentic/blob/main/.github/CONTRIBUTING.md)) |
+| Shared across all projects | Add to library (see [Contributing guide](https://github.com/soulcodex/chameleon/blob/main/CONTRIBUTING.md)) |
 
 ## What to Commit to Your Project Repo
 
