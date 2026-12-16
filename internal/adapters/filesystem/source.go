@@ -44,7 +44,7 @@ func (s *Source) Load(ctx context.Context, request check.Request) (check.Snapsho
 	}
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
-		return check.Snapshot{}, safeError("open harness root", err)
+		return check.Snapshot{}, safeError(messageOpenHarnessRoot, err)
 	}
 	defer func() { _ = root.Close() }()
 	loader := &loader{

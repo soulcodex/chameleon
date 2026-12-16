@@ -22,7 +22,12 @@ const (
 	FormatJSON Format = "json"
 )
 
-const errFormat = "format must be text or json"
+const (
+	errFormat           = "format must be text or json"
+	errWriteReport      = "write report: %w"
+	reportSectionFormat = "%s (%d):\n"
+	reportEmptyLine     = "  none\n"
+)
 
 // ParseFormat maps an invocation format string to a supported report format.
 func ParseFormat(raw string) (Format, error) {
@@ -41,7 +46,7 @@ func (r Renderer) WriteReport(report check.Report, format Format) error {
 	switch format {
 	case FormatText:
 		if _, err := io.WriteString(r.out, renderText(report)); err != nil {
-			return fmt.Errorf("write report: %w", err)
+			return fmt.Errorf(errWriteReport, err)
 		}
 		return nil
 	case FormatJSON:
@@ -50,7 +55,7 @@ func (r Renderer) WriteReport(report check.Report, format Format) error {
 			return fmt.Errorf("encode report: %w", err)
 		}
 		if _, err := io.WriteString(r.out, payload); err != nil {
-			return fmt.Errorf("write report: %w", err)
+			return fmt.Errorf(errWriteReport, err)
 		}
 		return nil
 	default:
@@ -66,9 +71,9 @@ func renderText(report check.Report) string {
 }
 
 func writeTextSection(builder *strings.Builder, title string, findings []diagnostic.Diagnostic) {
-	fmt.Fprintf(builder, "%s (%d):\n", title, len(findings))
+	fmt.Fprintf(builder, reportSectionFormat, title, len(findings))
 	if len(findings) == 0 {
-		builder.WriteString("  none\n")
+		builder.WriteString(reportEmptyLine)
 		return
 	}
 	for _, finding := range findings {

@@ -21,18 +21,37 @@ func (s staticSource) Load(context.Context, check.Request) (check.Snapshot, erro
 	return s.snapshot, s.err
 }
 
-func validRule(path string, meta guidance.Metadata) check.Resource {
+const testGuidanceType = "Guidance"
+
+func routedMetadata(meta guidance.Metadata) guidance.Metadata {
 	if meta.Type == "" {
-		meta.Type = "Guidance"
+		meta.Type = testGuidanceType
 	}
 	meta.TypePresent = true
 	meta.TypePos = diagnostic.Position{Line: 1, Column: 1}
 	meta.StatusPos = diagnostic.Position{Line: 2, Column: 1}
+	if meta.Description == "" {
+		meta.Description = "Fixture routing description."
+	}
+	if !meta.WhenPresent {
+		meta.WhenPresent = true
+		meta.When = []string{"fixture task"}
+	}
+	if !meta.UnlessPresent {
+		meta.UnlessPresent = true
+		meta.Unless = []string{}
+	}
+	return meta
+}
+
+func validRule(path string, meta guidance.Metadata) check.Resource {
+	meta = routedMetadata(meta)
 	return check.Resource{
 		Kind: check.ResourceRule,
 		Path: path,
 		Raw:  []byte("---\ntype: Guidance\n---\nbody\n"),
 		Document: &check.Document{
+			Body:     []byte("body\n"),
 			ParseOK:  true,
 			Metadata: meta,
 		},
@@ -131,13 +150,14 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 	overPath := "rules/over.md"
 	okPath := "rules/ok.md"
 	resources := func(raw string) []check.Resource {
+		overMeta := routedMetadata(guidance.Metadata{Status: guidance.StatusStable})
 		return []check.Resource{
 			validRule(okPath, guidance.Metadata{Status: guidance.StatusStable}),
 			{
 				Kind:     check.ResourceRule,
 				Path:     overPath,
 				Raw:      []byte(raw),
-				Document: &check.Document{ParseOK: true, Metadata: guidance.Metadata{Type: "Guidance", TypePresent: true, Status: guidance.StatusStable}},
+				Document: &check.Document{Body: []byte("body\n"), ParseOK: true, Metadata: overMeta},
 			},
 		}
 	}
@@ -185,6 +205,62 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 			t.Fatalf("errors = %#v", report.Errors)
 		}
 	})
+}
+
+func TestCheckRoutingProfileFindings(t *testing.T) {
+	incompleteMeta := guidance.Metadata{
+		Type: testGuidanceType, TypePresent: true, TypePos: diagnostic.Position{Line: 1, Column: 1},
+		Status: guidance.StatusStable, StatusPos: diagnostic.Position{Line: 2, Column: 1},
+	}
+	snapshot := check.Snapshot{
+		Manifest:      harness.DefaultManifest(),
+		ManifestValid: true,
+		Resources: []check.Resource{
+			{
+				Kind: check.ResourceRule,
+				Path: "rules/incomplete.md",
+				Raw:  []byte("---\ntype: Guidance\n---\n   \n"),
+				Document: &check.Document{
+					Body:     []byte("   \n"),
+					ParseOK:  true,
+					Metadata: incompleteMeta,
+				},
+			},
+			{
+				Kind: check.ResourceRule,
+				Path: "rules/draft-incomplete.md",
+				Raw:  []byte("---\ntype: Guidance\nstatus: draft\n---\n"),
+				Document: &check.Document{
+					ParseOK: true,
+					Metadata: guidance.Metadata{
+						Type: testGuidanceType, TypePresent: true, TypePos: diagnostic.Position{Line: 1, Column: 1},
+						Status: guidance.StatusDraft, StatusPos: diagnostic.Position{Line: 2, Column: 1},
+					},
+				},
+			},
+			validRule("rules/empty-unless.md", guidance.Metadata{Status: guidance.StatusStable}),
+		},
+	}
+	report := runSnapshot(t, snapshot)
+	wantErrors := []string{
+		"rules/incomplete.md:rule.routing_body",
+		"rules/incomplete.md:rule.routing_description",
+		"rules/incomplete.md:rule.routing_unless",
+		"rules/incomplete.md:rule.routing_when",
+	}
+	if len(report.Errors) != len(wantErrors) {
+		t.Fatalf("errors = %#v, want %v", report.Errors, wantErrors)
+	}
+	for index, want := range wantErrors {
+		got := report.Errors[index].Path + ":" + report.Errors[index].Code
+		if got != want {
+			t.Fatalf("error[%d] = %q, want %q", index, got, want)
+		}
+	}
+	if len(report.Warnings) != 1 || report.Warnings[0].Path != "rules/draft-incomplete.md" ||
+		report.Warnings[0].Code != "rule.draft" {
+		t.Fatalf("warnings = %#v, want only draft warning", report.Warnings)
+	}
 }
 
 func TestCheckWarningOnlyReportIsSuccessful(t *testing.T) {

@@ -1,0 +1,183 @@
+package filesystem
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/soulcodex/chameleon/internal/application/change"
+)
+
+const lockFlags = unix.LOCK_EX | unix.LOCK_NB
+
+var (
+	errRootAppeared   = errors.New("harness root appeared before exclusive creation")
+	errSnapshotChange = errors.New("planned target changed before commit")
+	errPlanShape      = errors.New("invalid mutation plan")
+)
+
+// Commit locks an existing or exclusively created root and applies the bounded plan.
+func (m *Mutator) Commit(ctx context.Context, rootPath string, plan change.Plan) (change.Outcome, error) {
+	outcome := change.Outcome{
+		Committed: make([]change.Summary, 0),
+		Failed:    make([]change.Summary, 0),
+		Remaining: make([]change.Summary, 0),
+	}
+	actions := plan.Actions
+	start := 0
+	if plan.RootCreate {
+		if len(actions) == 0 || actions[0].Kind != change.Directory || actions[0].Path != change.RootPath {
+			return outcome, errPlanShape
+		}
+		if err := createRootExclusive(rootPath); err != nil {
+			outcome.Failed = append(outcome.Failed, actions[0].Summarize())
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[1:])...)
+			return outcome, err
+		}
+		outcome.Committed = append(outcome.Committed, actions[0].Summarize())
+		start = 1
+	}
+	if err := validateExistingRoot(rootPath); err != nil {
+		outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[start:])...)
+		return outcome, err
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[start:])...)
+		return outcome, safeError(messageOpenHarnessRoot, err)
+	}
+	defer func() { _ = root.Close() }()
+	lockFile, err := acquireRootLock(root)
+	if err != nil {
+		outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[start:])...)
+		return outcome, err
+	}
+	defer func() { _ = lockFile.Close() }()
+	if err := precommitSnapshots(ctx, root, actions, start, &outcome); err != nil {
+		return outcome, err
+	}
+	for index := start; index < len(actions); index++ {
+		if err := ctx.Err(); err != nil {
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index:])...)
+			return outcome, err
+		}
+		action := actions[index]
+		if err := verifySnapshot(root, action); err != nil {
+			outcome.Failed = append(outcome.Failed, action.Summarize())
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
+			return outcome, err
+		}
+		if err := applyAction(root, action); err != nil {
+			outcome.Failed = append(outcome.Failed, action.Summarize())
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
+			return outcome, err
+		}
+		outcome.Committed = append(outcome.Committed, action.Summarize())
+	}
+	return outcome, nil
+}
+
+func precommitSnapshots(ctx context.Context, root *os.Root, actions []change.Action, start int, outcome *change.Outcome) error {
+	for index := start; index < len(actions); index++ {
+		if err := ctx.Err(); err != nil {
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[start:])...)
+			return err
+		}
+		if err := verifySnapshot(root, actions[index]); err != nil {
+			outcome.Failed = append(outcome.Failed, actions[index].Summarize())
+			for other := start; other < len(actions); other++ {
+				if other != index {
+					outcome.Remaining = append(outcome.Remaining, actions[other].Summarize())
+				}
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func createRootExclusive(rootPath string) error {
+	parent := filepath.Dir(rootPath)
+	parentInfo, err := os.Lstat(parent)
+	if err != nil || parentInfo.Mode()&os.ModeSymlink != 0 || !parentInfo.IsDir() {
+		return errRootParent
+	}
+	if _, err := os.Lstat(rootPath); err == nil {
+		return errRootAppeared
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return safeError("inspect harness root", err)
+	}
+	if err := os.Mkdir(rootPath, directoryMode); err != nil {
+		return safeError("create harness root", err)
+	}
+	return nil
+}
+
+func validateExistingRoot(rootPath string) error {
+	info, err := os.Lstat(rootPath)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return errRootNotDirectory
+	}
+	return nil
+}
+
+func acquireRootLock(root *os.Root) (*os.File, error) {
+	file, err := root.Open(".")
+	if err != nil {
+		return nil, safeError("open harness root for lock", err)
+	}
+	conn, err := file.SyscallConn()
+	if err != nil {
+		_ = file.Close()
+		return nil, safeError("prepare harness root lock", err)
+	}
+	var lockErr error
+	controlErr := conn.Control(func(fd uintptr) {
+		if err := unix.Flock(int(fd), lockFlags); err != nil {
+			lockErr = err
+		}
+	})
+	if controlErr != nil {
+		_ = file.Close()
+		return nil, safeError("acquire harness root lock", controlErr)
+	}
+	if lockErr != nil {
+		_ = file.Close()
+		return nil, safeError("acquire harness root lock", lockErr)
+	}
+	return file, nil
+}
+
+func verifySnapshot(root *os.Root, action change.Action) error {
+	current, err := readMutationSnapshot(root, action.Path)
+	if err != nil {
+		return err
+	}
+	if !snapshotsEqual(current, action.Expected) {
+		return errSnapshotChange
+	}
+	return nil
+}
+
+func applyAction(root *os.Root, action change.Action) error {
+	switch action.Kind {
+	case change.Directory:
+		if err := root.Mkdir(action.Path, directoryMode); err != nil {
+			return safeError("create planned directory", err)
+		}
+		return nil
+	case change.Remove:
+		if err := root.Remove(action.Path); err != nil {
+			return safeError("remove planned file", err)
+		}
+		return nil
+	case change.Create, change.Replace:
+		return replaceFile(root, action)
+	default:
+		return errPlanShape
+	}
+}

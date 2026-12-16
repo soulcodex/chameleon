@@ -26,9 +26,17 @@ chameleon --help
 chameleon help
 chameleon version
 chameleon --version
+chameleon init [path] [--omit-router-file] [--dry-run] [--format text|json]
 chameleon --root <harness> check [--format text|json]
 chameleon --root <harness> doctor [--format text|json]
 ```
+
+`init` safely initializes a harness without overwriting an existing manifest.
+It preserves existing `AGENTS.md` bytes outside its one owned routing section,
+creates minimal routing for missing files, and creates only the needed
+directories. Generated YAML uses a version-pinned schema modeline. Local `dev`
+builds require an explicitly verified immutable local schema source for
+`init`, and release builds derive a `vX.Y.Z` schema tag from `VERSION`.
 
 `check` and `doctor` are one offline read-only validation engine. They validate
 the canonical `chameleon.yaml` manifest, location defaults, declared rule and
@@ -41,8 +49,9 @@ selected. An invalid explicit root is never bypassed.
 Version output prints the product version and source identity. Local builds use
 the `VERSION` file value and source `dev`. Exit codes are `0` for success with
 no errors (warnings may exist), `1` for validation findings or domain conflicts,
-and `2` for invocation, root-selection, read, or output errors. Warnings are
-reported separately from errors.
+and `2` for invocation, schema identity, root-selection, read, or incomplete I/O
+errors including a partial init commit. Warnings are reported separately from
+errors.
 
 The canonical draft 2020-12 schema suite is embedded from `schemas/`. Editor
 modelines and `$schema` comments are hints only and never select offline CLI

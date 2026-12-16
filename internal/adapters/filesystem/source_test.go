@@ -35,7 +35,7 @@ locations:
 func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, testManifestFile, customLocationsManifest)
-	writeHarnessFile(t, root, testGuidancePath, "---\ntype: Guidance\nstatus: stable\n---\nCUSTOM_RULE_MARKER\n")
+	writeHarnessFile(t, root, testGuidancePath, testRuleFront+"CUSTOM_RULE_MARKER\n")
 	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\n---\nCUSTOM_AGENT_MARKER\n")
 	writeHarnessFile(t, root, testAdapterPath, "NOT_JSONC {{{ CUSTOM_ADAPTER_MARKER\n")
 	writeHarnessFile(t, root, testSkillMainPath, "---\nname: local-skill\ndescription: custom\n---\n# CUSTOM_SKILL_MARKER\n")

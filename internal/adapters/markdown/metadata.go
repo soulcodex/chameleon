@@ -90,6 +90,7 @@ func extractOptionalString(root *yamlv4.Node, key, path string, meta *guidance.M
 	}
 	if description {
 		meta.Description = scalar.String
+		meta.DescriptionPos = pos
 		return
 	}
 	meta.Title = scalar.String
@@ -126,6 +127,7 @@ func extractStringList(root *yamlv4.Node, key, path string, meta *guidance.Metad
 		addFieldFinding(findings, diagnostic.Error, path, pos, key, messageListType, fixMetadataListType)
 		return
 	}
+	setPresent(meta, when, true)
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		scalar, err := yaml.DecodeScalar(item)
@@ -137,6 +139,14 @@ func extractStringList(root *yamlv4.Node, key, path string, meta *guidance.Metad
 		values = append(values, scalar.String)
 	}
 	setValues(meta, when, values)
+}
+
+func setPresent(meta *guidance.Metadata, when, present bool) {
+	if when {
+		meta.WhenPresent = present
+		return
+	}
+	meta.UnlessPresent = present
 }
 
 func setPosition(meta *guidance.Metadata, when bool, pos diagnostic.Position) {

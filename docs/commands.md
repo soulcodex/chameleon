@@ -24,6 +24,66 @@ chameleon --version
 Both forms print one line: `chameleon <version> (<source>)`. Local builds
 inject the `VERSION` file value and source `dev`.
 
+### Initialize a harness
+
+```bash
+chameleon init [path] [--root <dir>] [--omit-router-file] [--dry-run] [--format text|json]
+```
+
+`init` initializes one harness directory. The positional `path` selects the
+target explicitly. Otherwise `--root <dir>` or the current directory selects
+it. Supplying both a positional path and explicit `--root` is an invocation
+error. `init` never searches ancestor directories or initializes a different
+harness.
+
+An existing `chameleon.yaml` always conflicts, including with `--dry-run`. An
+existing lock, malformed managed AGENTS markers, unmanaged or edited
+`ROUTER.md`, non-regular targets, final symlinks, and over-budget proposed
+Markdown also conflict before content writes. The target root must be a real
+directory or absent beneath an existing real parent directory. Missing parents
+are not created. Existing unrelated files are preserved.
+
+A fresh harness receives:
+
+- `chameleon.yaml` with `api_version`, `markdown.max_lines: 300`, the selected
+  `router.mode`, nested `locations` defaults with empty entries, shared and
+  default skill intent, and the current empty `mcp.servers: {}` shape.
+- An empty `chameleon.skills.lock.json`.
+- A minimal `AGENTS.md` when absent, or one owned routing section between
+  `<!-- chameleon:router:start -->` and `<!-- chameleon:router:end -->`. Bytes
+  outside that section and existing line endings are preserved.
+- `ROUTER.md` in file mode, or the same table inside the owned AGENTS section
+  when `--omit-router-file` selects inline mode. The owned section records the
+  generated output digest for later safe refresh and mode switching.
+- The selected state-folder ignore entry in `.gitignore` while preserving
+  existing content.
+
+Only needed directories are created. Init does not scan or adopt existing
+rules, skills, or adapter settings, and it does not activate native tools.
+`--dry-run` validates and previews the complete plan without creating
+directories, locks, staging, or files.
+
+Generated YAML starts with a version-pinned schema modeline. Release builds
+derive a strict `vX.Y.Z` schema tag from `VERSION`. Build channel metadata is
+explicit, so a development build with a semantic `VERSION` never emits a
+release tag on its own. Explicit development builds inject an immutable full
+commit through `CHAMELEON_SCHEMA_SOURCE_REF`, which `just build` verifies as a
+local commit whose canonical `schemas/` suite bytes match the source being
+built. A dev build without configured immutable schema identity refuses `init`
+and `init --dry-run` before locks or writes. Help, version, `check`, and
+`doctor` remain available without schema identity. No runtime Git or network
+schema fetch is used.
+
+Init reports `conflicts`, `proposed`, `committed`, `failed`, and `remaining`
+actions with action kind and harness-relative path. It never prints file
+bodies. JSON output uses snake_case keys including `dry_run`. Exit `0` is a
+completed init or dry-run preview, exit `1` is a known preflight or ownership
+conflict, and exit `2` is an invocation error, unconfigured or invalid schema
+identity, or incomplete I/O including a partial commit. A partial or failed
+commit renders its committed, failed, and remaining state before the concise
+`Error:` line. Per-file replacement is not multi-file or crash atomicity.
+Failed operations stop without rollback and do not restore stale preimages.
+
 ### Offline validation
 
 ```bash
@@ -128,6 +188,11 @@ can associate `chameleon.yaml` with `schemas/chameleon.schema.json`, standalone
 MCP declarations with `schemas/mcp-server.schema.json`, and
 `chameleon.skills.lock.json` with `schemas/skills-lock.schema.json`.
 
+The canonical schema suite is embedded in the CLI. Local source verification of
+an immutable commit does not publish the prospective raw GitHub URL. Chameleon
+verifies identical local schema bytes at build time and does not fetch schema
+URLs during generation or validation.
+
 ## Development commands
 
 Run `scripts/setup.sh --install` once to prepare pinned tools under `.tools/`.
@@ -139,6 +204,7 @@ scripts/setup.sh --check     # offline read-only pinned-tool check
 scripts/setup.sh --install   # prepare pinned tools under .tools/
 just setup                   # run setup script from a prepared checkout
 just build                   # build bin/chameleon with VERSION/dev metadata
+CHAMELEON_SCHEMA_SOURCE_REF=<full-commit> just build  # verified dev schema source
 just test                    # run Go tests
 just lint                    # run lint-go and lint-markdown
 just lint-go                 # gofmt, go vet, golangci-lint verify and run
@@ -153,15 +219,18 @@ cmd/chameleon/main.go            process lifecycle only
 cmd/di/di.go                     manual composition root
 schemas/                         canonical embedded draft 2020-12 schema suite
 internal/domain/                 typed paths, policies, metadata and findings
+internal/application/change/     bounded mutation plans and partial results
 internal/application/check/      shared offline check use case and report
+internal/application/initialize/ safe init and lazy-routing updates
 internal/adapters/cli/cobra/     Cobra input and exit mapping
-internal/adapters/filesystem/    confined os.Root read snapshots
+internal/adapters/filesystem/    confined os.Root reads, locks and commits
+internal/adapters/router/        lazy-routing tables and owned AGENTS sections
 internal/adapters/yaml/          maintained YAML core parsing and projection
 internal/adapters/markdown/      OKF frontmatter framing and metadata
-internal/adapters/manifest/      manifest validation and typed decoding
+internal/adapters/manifest/      manifest validation, decoding and scaffolds
 internal/adapters/schema/        embedded schema compilation and validation
 internal/adapters/output/        text and JSON report rendering
-internal/pkg/buildversion/       injected product and source identity
+internal/pkg/buildversion/       injected product and schema source identity
 scripts/setup.sh                 local developer tool bootstrap
 docs/dev/                        setup and quality documentation
 ```

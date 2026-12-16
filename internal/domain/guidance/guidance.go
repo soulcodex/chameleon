@@ -30,15 +30,18 @@ type Metadata struct {
 	StatusPos      diagnostic.Position
 	Title          string
 	Description    string
+	DescriptionPos diagnostic.Position
 	ID             string
 	IDPresent      bool
 	IDIsString     bool
 	IDPos          diagnostic.Position
 	When           []string
 	WhenInvalid    bool
+	WhenPresent    bool
 	WhenPos        diagnostic.Position
 	Unless         []string
 	UnlessInvalid  bool
+	UnlessPresent  bool
 	UnlessPos      diagnostic.Position
 }
 
@@ -89,8 +92,8 @@ func CheckStatus(path, draftCode, deprecatedCode string, m Metadata) []diagnosti
 	return nil
 }
 
-// CheckRule applies Chameleon's declared Guidance profile separately from OKF.
-func CheckRule(path string, m Metadata) []diagnostic.Diagnostic {
+// CheckRule applies Chameleon's declared Guidance and routing profile separately from OKF.
+func CheckRule(path string, m Metadata, body []byte) []diagnostic.Diagnostic {
 	findings := make([]diagnostic.Diagnostic, 0)
 	if !m.TypeInvalid && (m.Type != "Guidance" || !m.TypePresent) {
 		findings = append(findings, diagnostic.NewError(
@@ -100,5 +103,8 @@ func CheckRule(path string, m Metadata) []diagnostic.Diagnostic {
 		))
 	}
 	findings = append(findings, CheckStatus(path, "rule.draft", "rule.deprecated", m)...)
+	if isActiveRuleProfile(m) {
+		findings = append(findings, routingProfileFindings(path, m, body)...)
+	}
 	return findings
 }

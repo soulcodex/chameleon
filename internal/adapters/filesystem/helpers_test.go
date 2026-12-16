@@ -25,6 +25,21 @@ const (
 	testRulesA        = "rules/a.md"
 	testCodeSchema    = "manifest.schema_invalid"
 	testCodeSymlink   = "location.symlink"
+	testRuleFront     = "---\ntype: Guidance\nstatus: stable\ndescription: Fixture routing description.\nx-chameleon-when: [fixture task]\nx-chameleon-unless: []\n---\n"
+	testFileA         = "a.txt"
+	testFileB         = "b.txt"
+	testFileC         = "c.txt"
+	testCreateA       = "create a.txt"
+	testCommittedFmt  = "committed = %#v"
+	testDirectoryRoot = "directory ."
+	testRulesDir      = "rules"
+	testNewContent    = "NEW"
+	testKeepFile      = "keep.txt"
+	testRemoveFile    = "remove.txt"
+	testOutsideFile   = "outside.txt"
+	testLinkFile      = "link.txt"
+	testFirstFile     = "first.txt"
+	testOutcomeFmt    = "outcome = %#v"
 )
 
 func newSource(t *testing.T, cwd string) *filesystem.Source {

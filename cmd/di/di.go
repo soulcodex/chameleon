@@ -8,10 +8,13 @@ import (
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
+	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
+	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
@@ -25,6 +28,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(stderr, currentDirectoryError)
 		return cobracli.ExitInvocation
 	}
+	return run(ctx, args, stdout, stderr, cwd, buildversion.Get())
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd string, info buildversion.Info) int {
 	validator, err := schema.NewValidator()
 	if err != nil {
 		_, _ = io.WriteString(stderr, schemaCompileError)
@@ -32,8 +39,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	source := filesystem.New(cwd, validator)
 	checker := check.New(source)
-	service := application.New(buildversion.Get())
+	mutator := filesystem.NewMutator(cwd, validator)
+	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
+	initializer := initialize.NewService(mutator, generator, routeradapter.New())
+	service := application.New(info)
 	renderer := output.New(stdout)
-	cli := cobracli.New(service, checker, renderer, stdout, stderr)
+	cli := cobracli.New(service, checker, initializer, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

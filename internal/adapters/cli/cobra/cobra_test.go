@@ -25,8 +25,11 @@ const (
 	testTextFormat        = "text"
 	testCheckCommand      = "check"
 	testDoctorCommand     = "doctor"
+	testInitCommand       = "init"
 	testSourceRelease     = "release"
 	testCustomRoot        = "custom"
+	testHelpFlag          = "--help"
+	testManifestFileName  = "chameleon.yaml"
 )
 
 type failingWriter struct{}
@@ -47,7 +50,7 @@ func newChecker() check.UseCase {
 
 func newCLI(stdout *bytes.Buffer, renderer output.Renderer, stderr *bytes.Buffer) *cobracli.CLI {
 	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	return cobracli.New(service, newChecker(), renderer, stdout, stderr)
+	return cobracli.New(service, newChecker(), noopInitializer{}, renderer, stdout, stderr)
 }
 
 func requireExitCode(t *testing.T, got, want int) {
@@ -86,7 +89,7 @@ func TestRunVersionOutputsInjectedIdentity(t *testing.T) {
 }
 
 func TestRunHelpAndDiscoveryWriteUsageToStdout(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"help"}} {
+	for _, args := range [][]string{{testHelpFlag}, {"help"}} {
 		var stdout, stderr bytes.Buffer
 		renderer := output.New(&stdout)
 		cli := newCLI(&stdout, renderer, &stderr)
@@ -97,7 +100,7 @@ func TestRunHelpAndDiscoveryWriteUsageToStdout(t *testing.T) {
 			t.Fatalf("args %v exit code = %d, want %d", args, exitCode, cobracli.ExitSuccess)
 		}
 		help := stdout.String()
-		for _, want := range []string{"Usage:", "chameleon", versionFlag, versionCommand, testCheckCommand, testDoctorCommand, testRootFlag} {
+		for _, want := range []string{"Usage:", "chameleon", versionFlag, versionCommand, testInitCommand, testCheckCommand, testDoctorCommand, testRootFlag} {
 			if !strings.Contains(help, want) {
 				t.Fatalf("args %v help missing %q:\n%s", args, want, help)
 			}
@@ -150,7 +153,7 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 	}{
 		{name: "version command", args: []string{versionCommand}},
 		{name: "version flag", args: []string{versionFlag}},
-		{name: "help flag", args: []string{"--help"}},
+		{name: "help flag", args: []string{testHelpFlag}},
 		{name: "help command", args: []string{"help"}},
 	}
 
@@ -158,7 +161,7 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			var stderr bytes.Buffer
 			service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-			cli := cobracli.New(service, newChecker(), output.New(failingWriter{}), failingWriter{}, &stderr)
+			cli := cobracli.New(service, newChecker(), noopInitializer{}, output.New(failingWriter{}), failingWriter{}, &stderr)
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 

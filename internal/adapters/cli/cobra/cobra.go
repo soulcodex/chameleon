@@ -43,18 +43,19 @@ func (w *trackingWriter) Err() error {
 
 // CLI owns Cobra invocation mapping and process exit policy.
 type CLI struct {
-	command  *spf13cobra.Command
-	checker  check.UseCase
-	renderer output.Renderer
-	stdout   *trackingWriter
-	stderr   io.Writer
-	findings bool
+	command     *spf13cobra.Command
+	checker     check.UseCase
+	initializer Initializer
+	renderer    output.Renderer
+	stdout      *trackingWriter
+	stderr      io.Writer
+	findings    bool
 }
 
 // New constructs the Chameleon command tree from application and output adapters.
-func New(service application.Service, checker check.UseCase, renderer output.Renderer, stdout, stderr io.Writer) *CLI {
+func New(service application.Service, checker check.UseCase, initializer Initializer, renderer output.Renderer, stdout, stderr io.Writer) *CLI {
 	tracked := &trackingWriter{writer: stdout}
-	cli := &CLI{checker: checker, renderer: renderer, stdout: tracked, stderr: stderr}
+	cli := &CLI{checker: checker, initializer: initializer, renderer: renderer, stdout: tracked, stderr: stderr}
 	identity := service.Identity()
 	command := &spf13cobra.Command{
 		Use:           identity.Product,
@@ -81,6 +82,7 @@ func New(service application.Service, checker check.UseCase, renderer output.Ren
 			return cli.renderer.WriteVersion(service.Identity())
 		},
 	})
+	command.AddCommand(cli.initCommand())
 	command.AddCommand(cli.checkCommand(checkCommand, checkShort))
 	command.AddCommand(cli.checkCommand(doctorCommand, doctorShort))
 	cli.command = command

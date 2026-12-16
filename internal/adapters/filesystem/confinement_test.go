@@ -10,7 +10,7 @@ import (
 func TestCategoryConfinementReadsContainedLinksAndRejectsEscapes(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, "outside.md", "---\ntype: Guidance\n---\nOUTSIDE_SECRET_MARKER\n")
-	writeHarnessFile(t, root, "real-rules/inside.md", "---\ntype: Guidance\nstatus: stable\n---\nCONTAINED_MARKER\n")
+	writeHarnessFile(t, root, "real-rules/inside.md", testRuleFront+"CONTAINED_MARKER\n")
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
   rules:
@@ -57,7 +57,7 @@ locations:
 
 func TestCategoryRootSymlinkIsRejectedBeforeNarrowingRoot(t *testing.T) {
 	root := t.TempDir()
-	writeHarnessFile(t, root, "real-rules/inside.md", "---\ntype: Guidance\nstatus: stable\n---\nSYMLINK_ROOT_MARKER\n")
+	writeHarnessFile(t, root, "real-rules/inside.md", testRuleFront+"SYMLINK_ROOT_MARKER\n")
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
   rules:

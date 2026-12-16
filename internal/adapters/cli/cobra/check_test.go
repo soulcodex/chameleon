@@ -29,7 +29,7 @@ func (s *recordingSource) Load(_ context.Context, request check.Request) (check.
 
 func newCheckCLI(source check.Source, stdout, stderr *bytes.Buffer) *cobracli.CLI {
 	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	return cobracli.New(service, check.New(source), output.New(stdout), stdout, stderr)
+	return cobracli.New(service, check.New(source), noopInitializer{}, output.New(stdout), stdout, stderr)
 }
 
 func runArgs(t *testing.T, source check.Source, args ...string) (int, string, string) {
@@ -149,7 +149,7 @@ func TestCheckInvocationAndOutputFailures(t *testing.T) {
 
 	var stdoutBuffer, stderrBuffer bytes.Buffer
 	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	cli := cobracli.New(service, check.New(&recordingSource{snapshot: mixedFindingSnapshot()}),
+	cli := cobracli.New(service, check.New(&recordingSource{snapshot: mixedFindingSnapshot()}), noopInitializer{},
 		output.New(failingWriter{}), &stdoutBuffer, &stderrBuffer)
 	code = cli.Run(context.Background(), []string{testCheckCommand, testFormatFlag, testJSONFormat})
 	if code != cobracli.ExitInvocation || !strings.Contains(stderrBuffer.String(), testOutputUnavailable) {

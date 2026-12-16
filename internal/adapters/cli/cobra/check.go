@@ -14,7 +14,7 @@ const (
 	doctorCommand   = "doctor"
 	checkShort      = "Validate the portable harness offline"
 	doctorShort     = "Alias for check with the same offline validation engine"
-	rootFlagUsage   = "Explicit harness directory containing chameleon.yaml"
+	rootFlagUsage   = "Explicit harness directory"
 	formatFlagUsage = "Report format: text or json"
 )
 

@@ -16,6 +16,9 @@ const (
 	RouterInline RouterMode = "inline"
 )
 
+// APIVersion is the canonical manifest API discriminator.
+const APIVersion = "chameleon.soulcodex.link/v1alpha"
+
 // DefaultMarkdownMaxLines is the omitted-markdown policy ceiling.
 const DefaultMarkdownMaxLines = 300
 

@@ -24,11 +24,59 @@ setup *args:
 build:
     #!/usr/bin/env bash
     set -euo pipefail
-    version="$(<"{{LIBRARY_ROOT}}/VERSION")"
-    mkdir -p "{{LIBRARY_ROOT}}/bin"
+    root="{{LIBRARY_ROOT}}"
+    version="$(<"${root}/VERSION")"
+    schema_source_ref="${CHAMELEON_SCHEMA_SOURCE_REF:-}"
+    ldflags="-X {{BUILDVERSION_PATH}}.version=${version} -X {{BUILDVERSION_PATH}}.source=dev -X {{BUILDVERSION_PATH}}.channel=dev"
+    if [[ -n "$schema_source_ref" ]]; then
+        if [[ ! "$schema_source_ref" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF must be a full lowercase commit ID.\n' >&2
+            exit 1
+        fi
+        resolved="$(git -C "$root" rev-parse --verify --quiet "${schema_source_ref}^{commit}")" || {
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF does not name a local commit.\n' >&2
+            exit 1
+        }
+        if [[ "$resolved" != "$schema_source_ref" ]]; then
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF must resolve to the exact full commit ID.\n' >&2
+            exit 1
+        fi
+        worktree_schemas=""
+        for path in "$root"/schemas/*.schema.json; do
+            if [[ ! -f "$path" ]]; then
+                printf 'Canonical schema suite is missing from schemas/.\n' >&2
+                exit 1
+            fi
+            worktree_schemas+="${path#"$root"/}"$'\n'
+        done
+        commit_schemas="$(git -C "$root" ls-tree -r --name-only "$schema_source_ref" -- schemas | while IFS= read -r path; do
+            if [[ "$path" == schemas/*.schema.json ]]; then
+                printf '%s\n' "$path"
+            fi
+        done)"
+        sorted_worktree="$(printf '%s' "$worktree_schemas" | LC_ALL=C sort)"
+        sorted_commit="$(printf '%s\n' "$commit_schemas" | LC_ALL=C sort)"
+        if [[ "$sorted_worktree" != "$sorted_commit" ]]; then
+            printf 'Canonical schema suite file set differs from CHAMELEON_SCHEMA_SOURCE_REF.\n' >&2
+            exit 1
+        fi
+        while IFS= read -r rel; do
+            if [[ -z "$rel" ]]; then
+                continue
+            fi
+            work_hash="$(git -C "$root" hash-object -- "$rel")"
+            commit_hash="$(git -C "$root" rev-parse "$schema_source_ref:$rel")"
+            if [[ "$work_hash" != "$commit_hash" ]]; then
+                printf 'Canonical schema suite differs from CHAMELEON_SCHEMA_SOURCE_REF: %s\n' "$rel" >&2
+                exit 1
+            fi
+        done <<< "$sorted_worktree"
+        ldflags+=" -X {{BUILDVERSION_PATH}}.schemaSourceRef=${schema_source_ref}"
+    fi
+    mkdir -p "${root}/bin"
     go build \
-        -ldflags "-X {{BUILDVERSION_PATH}}.version=${version} -X {{BUILDVERSION_PATH}}.source=dev" \
-        -o "{{LIBRARY_ROOT}}/bin/chameleon" \
+        -ldflags "$ldflags" \
+        -o "${root}/bin/chameleon" \
         ./cmd/chameleon
 
 # Run the Chameleon Go tests
