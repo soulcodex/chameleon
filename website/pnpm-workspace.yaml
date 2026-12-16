@@ -1,0 +1,10 @@
+packages:
+  - documentation
+
+allowBuilds:
+  esbuild@0.28.2: true
+  workerd@1.20261208.1: true
+
+overrides:
+  linkinator>glob: 15.0.5
+  '@astrojs/starlight>@astrojs/mdx': 8.1.0

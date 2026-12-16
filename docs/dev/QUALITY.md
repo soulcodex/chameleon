@@ -65,6 +65,7 @@ Exact exclusions:
 | Path | Owner | Provenance and reason |
 | --- | --- | --- |
 | `CHANGELOG.md` | release-please | Generated release notes. Excluded from formatting and cap. |
+| `website/docs/DESIGN.md` | website workstream | Impeccable token-bearing design schema. Prettier owns formatting. The 300-line cap still applies. |
 | `docs/agents.md` | website workstream | Website-owned MkDocs source. |
 | `docs/custom-rules.md` | website workstream | Website-owned MkDocs source. |
 | `docs/customization.md` | website workstream | Website-owned MkDocs source. |
@@ -76,7 +77,10 @@ Exact exclusions:
 
 These exact paths are excluded because they are owned outside the CLI
 workstream. No directory-wide `docs/` or `skills/` exclusion is permitted.
-Chameleon-owned Markdown must pass both gates.
+Chameleon-owned Markdown must pass both gates. The design schema's exact-file
+formatter exclusion preserves its required metadata and heading structure.
+`pnpm --dir website format:check` validates it with the website's formatter.
+The direct line-count check still includes this file.
 
 ## Shell and workflow checks
 

@@ -1,0 +1,61 @@
+:root {
+  --chameleon-outline: #0d0600;
+  --chameleon-teal-1: #3cc0ad;
+  --chameleon-teal-2: #2db59f;
+  --chameleon-teal-3: #4ec9b0;
+  --chameleon-mint: #abe29e;
+  --chameleon-lime-1: #c9df5b;
+  --chameleon-lime-2: #b7cf38;
+  --chameleon-cream-1: #fbf7ef;
+  --chameleon-cream-2: #fbe1b7;
+  --chameleon-peach: #f4b786;
+  --chameleon-coral: #fa7872;
+  --chameleon-gray: #aca9a7;
+
+  --chameleon-surface: var(--chameleon-outline);
+  --chameleon-text: var(--chameleon-cream-1);
+  --chameleon-link: var(--chameleon-teal-1);
+  --chameleon-selection: var(--chameleon-mint);
+  --chameleon-surface-raised: color-mix(
+    in srgb,
+    var(--chameleon-text) 7%,
+    var(--chameleon-surface)
+  );
+  --chameleon-muted: color-mix(
+    in srgb,
+    var(--chameleon-text) 76%,
+    var(--chameleon-surface)
+  );
+  --chameleon-line: color-mix(
+    in srgb,
+    var(--chameleon-text) 22%,
+    var(--chameleon-surface)
+  );
+  --chameleon-warning: color-mix(
+    in srgb,
+    var(--chameleon-cream-2) 12%,
+    var(--chameleon-surface)
+  );
+  --chameleon-note: color-mix(
+    in srgb,
+    var(--chameleon-teal-1) 12%,
+    var(--chameleon-surface)
+  );
+}
+
+:root[data-theme='light'] {
+  --chameleon-surface: var(--chameleon-cream-1);
+  --chameleon-text: var(--chameleon-outline);
+  --chameleon-link: var(--chameleon-outline);
+  --chameleon-surface-raised: color-mix(
+    in srgb,
+    var(--chameleon-cream-2) 24%,
+    var(--chameleon-surface)
+  );
+  --chameleon-warning: var(--chameleon-cream-2);
+  --chameleon-note: color-mix(
+    in srgb,
+    var(--chameleon-teal-1) 12%,
+    var(--chameleon-surface)
+  );
+}

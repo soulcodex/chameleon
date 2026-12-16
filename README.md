@@ -67,3 +67,11 @@ validation authority.
 New Chameleon code is Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Agentic material retained in this repository remains under the MIT License in
 [LICENSE-MIT](LICENSE-MIT).
+
+## Documentation website
+
+The documentation uses Astro/Starlight in an independent pnpm workspace under
+`website/`. Run `just docs-install`, `just docs-build`, then `just docs-preview`
+to review built pages and search locally at `http://127.0.0.1:4352/`. See the
+[website development guide](website/docs/DOCUMENTATION_WEBSITE.md) for tooling
+and validation.

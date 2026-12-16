@@ -97,3 +97,23 @@ lint-markdown:
 # Format Chameleon Markdown files with pinned rumdl
 fmt-markdown:
     @rumdl fmt .
+
+# Install the independent pnpm documentation workspace from its lockfile
+docs-install:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" install --frozen-lockfile
+
+# Run the documentation development server on loopback port 4351
+docs-dev:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" dev:docs
+
+# Build documentation for the local preview
+docs-build:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" build
+
+# Check documentation types, components and source lint
+docs-check:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" check
+
+# Serve the built documentation with search on loopback port 4352
+docs-preview:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" preview

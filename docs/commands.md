@@ -165,3 +165,22 @@ internal/pkg/buildversion/       injected product and source identity
 scripts/setup.sh                 local developer tool bootstrap
 docs/dev/                        setup and quality documentation
 ```
+
+## Documentation website development
+
+The Chameleon documentation application is an independent pnpm workspace under
+`website/`. These repository development recipes do not install or release the
+Chameleon CLI:
+
+| Recipe | Purpose |
+| --- | --- |
+| `just docs-install` | Install the pinned workspace using its frozen lockfile |
+| `just docs-dev` | Develop at `http://127.0.0.1:4351/` |
+| `just docs-build` | Build documentation for local review |
+| `just docs-check` | Run source lint, types and Astro checks |
+| `just docs-preview` | Serve built documentation/search at `http://127.0.0.1:4352/` |
+
+Run the build before the built preview. A working local preview is required
+before pushing website work. Website-specific HTML/link checks and local Worker
+packaging are documented in the repository file
+`website/docs/DOCUMENTATION_WEBSITE.md`.

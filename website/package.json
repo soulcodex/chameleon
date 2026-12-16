@@ -1,0 +1,37 @@
+{
+  "name": "@chameleon/website",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @chameleon/documentation dev",
+    "dev:docs": "pnpm --filter @chameleon/documentation dev",
+    "preview": "pnpm --filter @chameleon/documentation preview",
+    "check": "pnpm --filter @chameleon/documentation check",
+    "lint": "eslint . --max-warnings=0",
+    "build": "pnpm --filter @chameleon/documentation build",
+    "build:production": "WEBSITE_DEPLOYMENT_TARGET=production pnpm build",
+    "validate:html": "pnpm --filter @chameleon/documentation validate:html",
+    "validate:links": "pnpm --filter @chameleon/documentation validate:links",
+    "cloudflare:build:docs": "pnpm build:production && pnpm validate:html && pnpm validate:links",
+    "cloudflare:check": "pnpm cloudflare:build:docs && pnpm --filter @chameleon/documentation cloudflare:dry-run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.17.0",
+    "eslint-plugin-astro": "3.2.3",
+    "html-validate": "11.29.0",
+    "linkinator": "8.1.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-astro": "1.1.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "wrangler": "4.173.1"
+  }
+}

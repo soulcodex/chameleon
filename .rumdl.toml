@@ -4,6 +4,7 @@ respect-gitignore = true
 cache = false
 exclude = [
   "./CHANGELOG.md",
+  "./website/docs/DESIGN.md",
   "./docs/agents.md",
   "./docs/custom-rules.md",
   "./docs/customization.md",

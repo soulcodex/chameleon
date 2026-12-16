@@ -1,0 +1,151 @@
+---
+import '@/styles/code.css';
+import { getLocale } from '@/i18n/locales';
+import { messages } from '@/i18n/messages';
+const copy = messages[getLocale(Astro.locals.starlightRoute.lang)];
+---
+
+<template
+  id="code-block-controls"
+  data-copy={copy.copy}
+  data-copying={copy.copying}
+  data-copied={copy.copied}
+  data-copy-commands={copy.copyCommands}
+  data-copy-code={copy.copyCode}
+  data-commands-copied={copy.commandsCopied}
+  data-code-copied={copy.codeCopied}
+  data-copy-failed={copy.copyFailed}
+  data-terminal={copy.terminal}
+  data-plain-text={copy.plainText}
+>
+  <div class="code-toolbar">
+    <span class="code-language"></span>
+    <button class="copy-code" type="button">
+      <svg
+        class="copy-icon"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+        <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"></path>
+      </svg>
+      <svg
+        class="copied-icon"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        aria-hidden="true"
+      >
+        <path d="m5 12 4 4L19 6"></path>
+      </svg>
+      <span class="copy-label">{copy.copy}</span>
+    </button>
+  </div>
+  <span class="copy-status" role="status"></span>
+</template>
+
+<script>
+  const resetDelayMs = 2200;
+  const template = document.querySelector<HTMLTemplateElement>(
+    '#code-block-controls',
+  );
+  if (template) {
+    const {
+      copy,
+      copying,
+      copied,
+      copyCommands,
+      copyCode,
+      commandsCopied,
+      codeCopied,
+      copyFailed,
+      terminal,
+      plainText,
+    } = template.dataset;
+    if (
+      !copy ||
+      !copying ||
+      !copied ||
+      !copyCommands ||
+      !copyCode ||
+      !commandsCopied ||
+      !codeCopied ||
+      !copyFailed ||
+      !terminal ||
+      !plainText
+    ) {
+      throw new Error('Missing code block translations');
+    }
+    const languageLabels: Readonly<Record<string, string>> = {
+      sh: terminal,
+      bash: terminal,
+      shell: terminal,
+      yaml: 'YAML',
+      yml: 'YAML',
+      json: 'JSON',
+      jsonc: 'JSONC',
+      md: 'Markdown',
+      markdown: 'Markdown',
+      text: plainText,
+    };
+    for (const pre of document.querySelectorAll<HTMLPreElement>(
+      'pre.astro-code',
+    )) {
+      const code = pre.querySelector('code');
+      if (!code) continue;
+      const controls = template.content.cloneNode(true);
+      if (!(controls instanceof DocumentFragment)) continue;
+      const toolbar = controls.querySelector<HTMLDivElement>('.code-toolbar');
+      const language =
+        controls.querySelector<HTMLSpanElement>('.code-language');
+      const button = controls.querySelector<HTMLButtonElement>('.copy-code');
+      const label = controls.querySelector<HTMLSpanElement>('.copy-label');
+      const status = controls.querySelector<HTMLSpanElement>('.copy-status');
+      if (!toolbar || !language || !button || !label || !status) continue;
+
+      const sourceLanguage = pre.dataset['language'] ?? 'text';
+      const languageName = languageLabels[sourceLanguage] ?? sourceLanguage;
+      const isShell = ['sh', 'bash', 'shell'].includes(sourceLanguage);
+      language.textContent = languageName;
+      button.setAttribute('aria-label', isShell ? copyCommands : copyCode);
+      const frame = document.createElement('div');
+      frame.className = 'code-frame';
+      pre.before(frame);
+      frame.append(toolbar, pre, status);
+      let resetTimer: number | undefined;
+
+      button.addEventListener('click', async () => {
+        window.clearTimeout(resetTimer);
+        button.disabled = true;
+        label.textContent = copying;
+        status.textContent = '';
+        status.removeAttribute('data-error');
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? '');
+          button.dataset['copied'] = '';
+          label.textContent = copied;
+          status.textContent = isShell ? commandsCopied : codeCopied;
+        } catch {
+          delete button.dataset['copied'];
+          label.textContent = copy;
+          status.dataset['error'] = '';
+          status.textContent = copyFailed;
+        } finally {
+          button.disabled = false;
+          resetTimer = window.setTimeout(() => {
+            delete button.dataset['copied'];
+            label.textContent = copy;
+          }, resetDelayMs);
+        }
+      });
+    }
+  }
+</script>

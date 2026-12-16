@@ -1,0 +1,44 @@
+---
+import wordmark from '@/assets/brand/chameleon-wordmark.webp';
+import { getLocale } from '@/i18n/locales';
+import { messages } from '@/i18n/messages';
+const { siteTitleHref, lang } = Astro.locals.starlightRoute;
+const copy = messages[getLocale(lang)];
+---
+
+<a href={siteTitleHref} class="site-title" aria-label={copy.siteTitle}>
+  <img
+    src={wordmark.src}
+    alt=""
+    width={wordmark.width}
+    height={wordmark.height}
+  />
+  <span aria-hidden="true">{copy.documentation}</span>
+</a>
+
+<style>
+  .site-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--sl-color-text);
+    text-decoration: none;
+    min-width: 0;
+  }
+  img {
+    width: 10.5rem;
+    height: auto;
+  }
+  span {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  @media (max-width: 30rem) {
+    img {
+      width: 8.5rem;
+    }
+    span {
+      display: none;
+    }
+  }
+</style>
