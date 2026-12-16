@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chameleon skills lock",
+  "description": "Structural contract for the generated chameleon.skills.lock.json resolution lock. Hashing and lifecycle semantics belong to the owning skill slices.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "entries"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Lock schema version, independent from the manifest API and OKF versions.",
+      "examples": [
+        1
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lock_entry"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "lock_entry": {
+      "type": "object",
+      "required": [
+        "scope",
+        "id",
+        "declaration_sha256",
+        "source",
+        "destination",
+        "content_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "id": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "declaration_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/local_source"
+            },
+            {
+              "$ref": "#/$defs/git_source"
+            }
+          ]
+        },
+        "destination": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Scope-relative destination path."
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "local_source": {
+      "type": "object",
+      "required": [
+        "type",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "local"
+        },
+        "path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Scope-relative local source path."
+        }
+      }
+    },
+    "git_source": {
+      "type": "object",
+      "required": [
+        "type",
+        "repository",
+        "skill_path",
+        "resolved_commit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "git"
+        },
+        "repository": {
+          "$ref": "shared.schema.json#/$defs/https_repository"
+        },
+        "skill_path": {
+          "$ref": "shared.schema.json#/$defs/relative_path"
+        },
+        "requested_ref": {
+          "$ref": "shared.schema.json#/$defs/git_ref"
+        },
+        "resolved_commit": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "Immutable full Git revision."
+        }
+      }
+    }
+  }
+}

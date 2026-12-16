@@ -44,7 +44,7 @@ lint:
 lint-go:
     #!/usr/bin/env bash
     set -euo pipefail
-    unformatted="$(gofmt -l cmd internal)"
+    unformatted="$(gofmt -l cmd internal schemas)"
     if [[ -n "$unformatted" ]]; then
         printf 'Unformatted Go files:\n%s\n' "$unformatted" >&2
         exit 1

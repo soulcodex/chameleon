@@ -26,12 +26,27 @@ chameleon --help
 chameleon help
 chameleon version
 chameleon --version
+chameleon --root <harness> check [--format text|json]
+chameleon --root <harness> doctor [--format text|json]
 ```
 
+`check` and `doctor` are one offline read-only validation engine. They validate
+the canonical `chameleon.yaml` manifest, location defaults, declared rule and
+agent sources, local skill Markdown resources, present `AGENTS.md` and
+`ROUTER.md`, readable adapter settings, OKF metadata profiles, duplicate role
+IDs, Markdown physical-line budgets, and present lock structure. Without
+`--root`, the nearest `chameleon.yaml` from the current directory upward is
+selected. An invalid explicit root is never bypassed.
+
 Version output prints the product version and source identity. Local builds use
-the `VERSION` file value and source `dev`. Exit codes are `0` for success, `1`
-for validation findings or domain conflicts, and `2` for invocation or
-incomplete output errors.
+the `VERSION` file value and source `dev`. Exit codes are `0` for success with
+no errors (warnings may exist), `1` for validation findings or domain conflicts,
+and `2` for invocation, root-selection, read, or output errors. Warnings are
+reported separately from errors.
+
+The canonical draft 2020-12 schema suite is embedded from `schemas/`. Editor
+modelines and `$schema` comments are hints only and never select offline CLI
+validation authority.
 
 ## Development
 

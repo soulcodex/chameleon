@@ -1,0 +1,627 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chameleon manifest",
+  "description": "Canonical chameleon.yaml authoring manifest contract for Chameleon API chameleon.soulcodex.link/v1alpha.",
+  "type": "object",
+  "required": [
+    "api_version"
+  ],
+  "properties": {
+    "api_version": {
+      "const": "chameleon.soulcodex.link/v1alpha",
+      "description": "Chameleon manifest API identifier.",
+      "examples": [
+        "chameleon.soulcodex.link/v1alpha"
+      ]
+    },
+    "markdown": {
+      "$ref": "#/$defs/markdown_policy"
+    },
+    "router": {
+      "$ref": "#/$defs/router_policy"
+    },
+    "locations": {
+      "$ref": "#/$defs/locations"
+    },
+    "mcp": {
+      "$ref": "#/$defs/mcp_registry"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "folder": {
+      "type": "string",
+      "description": "One lower-case portable child folder with optional leading dot.",
+      "pattern": "^(?:\\.)?[a-z][a-z0-9_-]*(?:\\.[a-z0-9_-]+)*$",
+      "not": {
+        "enum": [
+          "index.md",
+          "log.md"
+        ]
+      },
+      "examples": [
+        "rules"
+      ]
+    },
+    "line_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "A positive physical-line ceiling."
+    },
+    "markdown_policy": {
+      "type": "object",
+      "description": "Source and generated Markdown ceiling policy. Omission uses 300. Explicit null disables ceilings only.",
+      "additionalProperties": false,
+      "properties": {
+        "max_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "default": 300,
+          "description": "Default physical-line ceiling, or null to disable Markdown ceilings only.",
+          "examples": [
+            300
+          ]
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Exact harness-relative path ceilings, validated even when global ceilings are disabled.",
+          "propertyNames": {
+            "$ref": "shared.schema.json#/$defs/relative_path"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/line_limit"
+          },
+          "default": {},
+          "examples": [
+            {
+              "rules/example.md": 500
+            }
+          ]
+        }
+      }
+    },
+    "router_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "file",
+            "inline"
+          ],
+          "default": "file",
+          "description": "Lazy routing representation: ROUTER.md or inline AGENTS section.",
+          "examples": [
+            "file"
+          ]
+        }
+      }
+    },
+    "locations": {
+      "type": "object",
+      "description": "One owner for each configured category folder and its colocated relative options.",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "$ref": "#/$defs/rules_location"
+        },
+        "agents": {
+          "$ref": "#/$defs/agents_location"
+        },
+        "skills": {
+          "$ref": "#/$defs/skills_location"
+        },
+        "adapters": {
+          "$ref": "#/$defs/adapters_location"
+        },
+        "state": {
+          "$ref": "#/$defs/state_location"
+        }
+      }
+    },
+    "concept_entry": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Category-relative path of a declared Markdown concept."
+        }
+      }
+    },
+    "rules_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/folder",
+          "default": "rules"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept_entry"
+          },
+          "default": []
+        }
+      }
+    },
+    "agents_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/folder",
+          "default": "agents"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/concept_entry"
+          },
+          "default": []
+        }
+      }
+    },
+    "adapters_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/folder",
+          "default": "adapters"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/adapter_entry"
+          },
+          "default": []
+        }
+      }
+    },
+    "adapter_entry": {
+      "type": "object",
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Adapter settings path relative to the adapters folder."
+        }
+      }
+    },
+    "state_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/folder",
+          "default": ".chameleon"
+        }
+      }
+    },
+    "skills_location": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/folder",
+          "default": "skills"
+        },
+        "default_profile": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "scopes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "shared.schema.json#/$defs/portable_id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/skill_scope"
+          },
+          "default": {}
+        },
+        "profiles": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "shared.schema.json#/$defs/portable_id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/skill_profile"
+          },
+          "default": {}
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/skill_entry"
+          },
+          "default": []
+        }
+      }
+    },
+    "skill_scope": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Scope root relative to the skills folder."
+        }
+      }
+    },
+    "skill_profile": {
+      "type": "object",
+      "required": [
+        "scopes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "shared.schema.json#/$defs/portable_id"
+          }
+        }
+      }
+    },
+    "skill_entry": {
+      "type": "object",
+      "required": [
+        "id",
+        "scope",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "scope": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "destination": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Optional scope-relative destination folder."
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/local_skill_source"
+            },
+            {
+              "$ref": "#/$defs/git_skill_source"
+            }
+          ]
+        }
+      }
+    },
+    "local_skill_source": {
+      "type": "object",
+      "required": [
+        "type",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "local"
+        },
+        "path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Local source tree relative to the selected scope root."
+        }
+      }
+    },
+    "git_skill_source": {
+      "type": "object",
+      "required": [
+        "type",
+        "repository",
+        "skill_path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "git"
+        },
+        "repository": {
+          "$ref": "shared.schema.json#/$defs/https_repository"
+        },
+        "skill_path": {
+          "$ref": "shared.schema.json#/$defs/relative_path",
+          "description": "Skill path relative to the upstream repository root."
+        },
+        "ref": {
+          "$ref": "shared.schema.json#/$defs/git_ref"
+        },
+        "token_env": {
+          "$ref": "#/$defs/environment_name"
+        }
+      }
+    },
+    "mcp_registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "servers": {
+          "type": "object",
+          "description": "Portable MCP declarations keyed by server ID.",
+          "propertyNames": {
+            "$ref": "shared.schema.json#/$defs/portable_id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/mcp_server"
+          },
+          "default": {}
+        }
+      }
+    },
+    "mcp_server": {
+      "type": "object",
+      "description": "Canonical MCP server declaration with common properties and disjoint transport shapes.",
+      "properties": {
+        "transport": {
+          "enum": [
+            "stdio",
+            "streamable-http"
+          ],
+          "examples": [
+            "stdio",
+            "streamable-http"
+          ]
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "transport"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "transport": {
+              "const": "stdio"
+            },
+            "command": {
+              "$ref": "#/$defs/argv"
+            },
+            "cwd": {
+              "$ref": "#/$defs/contained_cwd"
+            },
+            "environment": {
+              "$ref": "#/$defs/environment"
+            }
+          },
+          "required": [
+            "command"
+          ]
+        },
+        {
+          "properties": {
+            "transport": {
+              "const": "streamable-http"
+            },
+            "url": {
+              "$ref": "#/$defs/http_url"
+            },
+            "headers": {
+              "$ref": "#/$defs/nonsecret_headers"
+            },
+            "auth": {
+              "$ref": "#/$defs/remote_auth"
+            }
+          },
+          "required": [
+            "url"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Argument vector with a non-empty executable element. Values are never shell-expanded.",
+      "examples": [
+        [
+          "example-mcp",
+          "--stdio"
+        ]
+      ]
+    },
+    "contained_cwd": {
+      "description": "Harness-relative contained working directory or the harness root.",
+      "anyOf": [
+        {
+          "const": "."
+        },
+        {
+          "$ref": "shared.schema.json#/$defs/relative_path"
+        }
+      ]
+    },
+    "environment_name": {
+      "type": "string",
+      "description": "An environment variable name.",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "examples": [
+        "API_TOKEN"
+      ]
+    },
+    "env_ref": {
+      "type": "object",
+      "required": [
+        "env"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "$ref": "#/$defs/environment_name"
+        },
+        "prefix": {
+          "type": "string"
+        }
+      },
+      "examples": [
+        {
+          "env": "API_TOKEN",
+          "prefix": "Bearer "
+        }
+      ]
+    },
+    "nonsecret_literal": {
+      "type": "object",
+      "required": [
+        "literal"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "literal": {
+          "type": "string"
+        }
+      },
+      "examples": [
+        {
+          "literal": "info"
+        }
+      ]
+    },
+    "env_or_literal": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/env_ref"
+        },
+        {
+          "$ref": "#/$defs/nonsecret_literal"
+        }
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/environment_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/env_or_literal"
+      }
+    },
+    "http_url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://[^/@\\s]+(?:[/?#][^\\s]*)?$",
+      "description": "An absolute HTTP or HTTPS URL without userinfo.",
+      "examples": [
+        "https://example.invalid/mcp"
+      ]
+    },
+    "header_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+    },
+    "nonsecret_header_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+      "not": {
+        "pattern": "^([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Pp][Rr][Oo][Xx][Yy]-[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Xx]-[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Xx]-[Aa][Uu][Tt][Hh]-[Tt][Oo][Kk][Ee][Nn])$"
+      },
+      "description": "A header name that must not carry credential material in top-level nonsecret headers."
+    },
+    "nonsecret_headers": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/nonsecret_header_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/env_or_literal"
+      }
+    },
+    "auth_headers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/header_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/env_ref"
+      },
+      "description": "Credential-bearing headers that must use structured environment references."
+    },
+    "remote_auth": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "oauth"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "mode",
+            "headers"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "headers"
+            },
+            "headers": {
+              "$ref": "#/$defs/auth_headers"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "none"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

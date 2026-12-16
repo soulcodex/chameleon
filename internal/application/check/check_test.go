@@ -1,0 +1,200 @@
+package check_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/guidance"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
+)
+
+type staticSource struct {
+	snapshot check.Snapshot
+	err      error
+}
+
+func (s staticSource) Load(context.Context, check.Request) (check.Snapshot, error) {
+	return s.snapshot, s.err
+}
+
+func validRule(path string, meta guidance.Metadata) check.Resource {
+	if meta.Type == "" {
+		meta.Type = "Guidance"
+	}
+	meta.TypePresent = true
+	meta.TypePos = diagnostic.Position{Line: 1, Column: 1}
+	meta.StatusPos = diagnostic.Position{Line: 2, Column: 1}
+	return check.Resource{
+		Kind: check.ResourceRule,
+		Path: path,
+		Raw:  []byte("---\ntype: Guidance\n---\nbody\n"),
+		Document: &check.Document{
+			ParseOK:  true,
+			Metadata: meta,
+		},
+	}
+}
+
+func validAgent(path, id string, status guidance.Status) check.Resource {
+	meta := guidance.Metadata{
+		Type:        "Agent",
+		TypePresent: true,
+		TypePos:     diagnostic.Position{Line: 1, Column: 1},
+		ID:          id,
+		IDPresent:   true,
+		IDIsString:  true,
+		IDPos:       diagnostic.Position{Line: 2, Column: 1},
+		Status:      status,
+		StatusPos:   diagnostic.Position{Line: 3, Column: 1},
+	}
+	return check.Resource{
+		Kind: check.ResourceAgent,
+		Path: path,
+		Raw:  []byte("---\ntype: Agent\nid: role\n---\nbody\n"),
+		Document: &check.Document{
+			ParseOK:  true,
+			Metadata: meta,
+		},
+	}
+}
+
+func runSnapshot(t *testing.T, snapshot check.Snapshot) check.Report {
+	t.Helper()
+	report, err := check.New(staticSource{snapshot: snapshot}).Run(context.Background(), check.Request{})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return report
+}
+
+func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
+	secretStatus := "SUPER_SECRET_STATUS"
+	secretID := "SUPER_SECRET_ID"
+	snapshot := check.Snapshot{
+		Manifest:      harness.DefaultManifest(),
+		ManifestValid: true,
+		Resources: []check.Resource{
+			validRule("rules/valid.md", guidance.Metadata{Status: guidance.StatusStable}),
+			validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft}),
+			validRule("rules/unknown-status.md", guidance.Metadata{Status: guidance.StatusUnknown, StatusRaw: secretStatus}),
+			validRule("rules/unknown-type.md", guidance.Metadata{Status: guidance.StatusStable, Type: "Reference"}),
+			validAgent("agents/a.md", "shared-id", guidance.StatusStable),
+			validAgent("agents/b.md", "shared-id", guidance.StatusStable),
+			validAgent("agents/c.md", secretID, guidance.StatusStable),
+			validAgent("agents/draft.md", "draft-agent", guidance.StatusDraft),
+		},
+	}
+	report := runSnapshot(t, snapshot)
+	if !report.HasErrors() {
+		t.Fatal("report with profile failures should have errors")
+	}
+	wantErrors := []string{
+		"agents/b.md:agent.duplicate_id",
+		"agents/c.md:agent.id_invalid",
+		"rules/unknown-type.md:rule.profile_type",
+	}
+	if len(report.Errors) != len(wantErrors) {
+		t.Fatalf("errors = %#v, want codes %v", report.Errors, wantErrors)
+	}
+	for index, want := range wantErrors {
+		got := report.Errors[index].Path + ":" + report.Errors[index].Code
+		if got != want {
+			t.Fatalf("error[%d] = %q, want %q", index, got, want)
+		}
+	}
+	wantWarnings := []string{
+		"agents/draft.md:agent.draft",
+		"rules/draft.md:rule.draft",
+		"rules/unknown-status.md:okf.status_unknown",
+	}
+	if len(report.Warnings) != len(wantWarnings) {
+		t.Fatalf("warnings = %#v, want codes %v", report.Warnings, wantWarnings)
+	}
+	for index, want := range wantWarnings {
+		got := report.Warnings[index].Path + ":" + report.Warnings[index].Code
+		if got != want {
+			t.Fatalf("warning[%d] = %q, want %q", index, got, want)
+		}
+	}
+	rendered := fmt.Sprintf("%#v", report)
+	if strings.Contains(rendered, secretStatus) || strings.Contains(rendered, secretID) {
+		t.Fatalf("report leaked unknown metadata value: %s", rendered)
+	}
+}
+
+func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
+	long := strings.Repeat("line\n", 301)
+	overPath := "rules/over.md"
+	okPath := "rules/ok.md"
+	resources := func(raw string) []check.Resource {
+		return []check.Resource{
+			validRule(okPath, guidance.Metadata{Status: guidance.StatusStable}),
+			{
+				Kind:     check.ResourceRule,
+				Path:     overPath,
+				Raw:      []byte(raw),
+				Document: &check.Document{ParseOK: true, Metadata: guidance.Metadata{Type: "Guidance", TypePresent: true, Status: guidance.StatusStable}},
+			},
+		}
+	}
+
+	t.Run("default omitted reports over limit", func(t *testing.T) {
+		report := runSnapshot(t, check.Snapshot{
+			Manifest: harness.DefaultManifest(), ManifestValid: true, Resources: resources(long),
+		})
+		if len(report.Errors) != 1 || report.Errors[0].Code != "markdown.over_line_limit" ||
+			report.Errors[0].Path != overPath ||
+			!strings.Contains(report.Errors[0].Message, "301") ||
+			!strings.Contains(report.Errors[0].Message, "300") {
+			t.Fatalf("errors = %#v", report.Errors)
+		}
+	})
+
+	t.Run("exact override applies to path only", func(t *testing.T) {
+		manifest := harness.DefaultManifest()
+		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 301
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
+		if len(report.Errors) != 0 {
+			t.Fatalf("errors = %#v, want none", report.Errors)
+		}
+	})
+
+	t.Run("null disables ceilings but keeps other errors", func(t *testing.T) {
+		manifest := harness.DefaultManifest()
+		manifest.Markdown.Limit = harness.LineLimit{Present: true, Null: true}
+		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 2
+		items := resources(strings.Repeat("line\n", 600))
+		items = append(items, validRule("rules/bad.md", guidance.Metadata{Status: guidance.StatusStable, Type: "Reference"}))
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: items})
+		if len(report.Errors) != 1 || report.Errors[0].Code != "rule.profile_type" {
+			t.Fatalf("errors = %#v, want only rule profile failure", report.Errors)
+		}
+	})
+
+	t.Run("positive global re-enables override", func(t *testing.T) {
+		manifest := harness.DefaultManifest()
+		manifest.Markdown.Limit = harness.LineLimit{Present: true, Value: 400}
+		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 300
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
+		if len(report.Errors) != 1 || report.Errors[0].Code != "markdown.over_line_limit" ||
+			!strings.Contains(report.Errors[0].Message, "300") {
+			t.Fatalf("errors = %#v", report.Errors)
+		}
+	})
+}
+
+func TestCheckWarningOnlyReportIsSuccessful(t *testing.T) {
+	snapshot := check.Snapshot{
+		Manifest:      harness.DefaultManifest(),
+		ManifestValid: true,
+		Resources:     []check.Resource{validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft})},
+	}
+	report := runSnapshot(t, snapshot)
+	if report.HasErrors() || len(report.Warnings) != 1 || report.Warnings[0].Code != "rule.draft" {
+		t.Fatalf("report = %#v, want successful warning-only report", report)
+	}
+}

@@ -14,7 +14,7 @@ golangci-lint config verify
 golangci-lint run ./...
 ```
 
-`just lint-go` checks `gofmt -l cmd internal`, runs `go vet ./...`, verifies the
+`just lint-go` checks `gofmt -l cmd internal schemas`, runs `go vet ./...`, verifies the
 configuration, and runs all configured linters. Standard Go linters remain
 enabled alongside revive, mnd, goconst, depguard, and nolintlint.
 
