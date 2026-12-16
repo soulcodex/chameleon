@@ -1,11 +1,9 @@
 # Chameleon
 
 Chameleon is a Go-native CLI for maintaining a portable personal agent-harness
-repository. It provides the `help`, `version`, and `--version` command surface
-with an inward manual-DI architecture, pinned quality gates, and one local
-developer setup entrypoint.
+repository.
 
-## Install from source
+## Build from source
 
 Use a source checkout with macOS 13+ or Linux on amd64/arm64 and the documented
 host prerequisites (Bash, curl, tar, and a SHA-256 utility):

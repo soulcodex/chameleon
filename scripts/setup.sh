@@ -180,9 +180,11 @@ classify_tool() {
     fi
   done <<< "$links"
   if [[ "$dir_exists" -eq 0 && "$links_any" -eq 0 ]]; then
-    if ext="$(command -v "$tool" 2>/dev/null)" && [[ -n "$ext" ]] && verify_tool "$tool" "$ext"; then
-      printf 'external %s\n' "$ext"
-      return 0
+    if [[ "$tool" != "just" ]]; then
+      if ext="$(command -v "$tool" 2>/dev/null)" && [[ -n "$ext" ]] && verify_tool "$tool" "$ext"; then
+        printf 'external %s\n' "$ext"
+        return 0
+      fi
     fi
     printf 'missing pinned %s not found\n' "$version"
     return 0

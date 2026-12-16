@@ -66,7 +66,6 @@ lint-markdown:
         "docs/profiles.md"
         "docs/skills.md"
         "docs/vendors.md"
-        "docs/rfcs/chameleon/DOCS_WEBSITE_HANDOFF.md"
     )
     failed=0
     while IFS= read -r -d '' file; do

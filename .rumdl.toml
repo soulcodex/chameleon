@@ -12,7 +12,6 @@ exclude = [
   "./docs/profiles.md",
   "./docs/skills.md",
   "./docs/vendors.md",
-  "./docs/rfcs/chameleon/DOCS_WEBSITE_HANDOFF.md",
 ]
 
 [MD013]

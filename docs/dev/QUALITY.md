@@ -73,7 +73,6 @@ Exact exclusions:
 | `docs/profiles.md` | website workstream | Website-owned MkDocs source. |
 | `docs/skills.md` | website workstream | Website-owned MkDocs source. |
 | `docs/vendors.md` | website workstream | Website-owned MkDocs source. |
-| `docs/rfcs/chameleon/DOCS_WEBSITE_HANDOFF.md` | website workstream | Website-owned reference document. |
 
 These exact paths are excluded because they are owned outside the CLI
 workstream. No directory-wide `docs/` or `skills/` exclusion is permitted.

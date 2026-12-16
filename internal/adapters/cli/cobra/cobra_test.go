@@ -13,7 +13,10 @@ import (
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
-const versionCommand = "version"
+const (
+	versionCommand = "version"
+	versionFlag    = "--version"
+)
 
 type failingWriter struct{}
 
@@ -39,7 +42,7 @@ func TestRunVersionOutputsInjectedIdentity(t *testing.T) {
 		args []string
 	}{
 		{name: "version command", args: []string{versionCommand}},
-		{name: "version flag", args: []string{"--version"}},
+		{name: "version flag", args: []string{versionFlag}},
 	}
 
 	for _, testCase := range testCases {
@@ -73,7 +76,7 @@ func TestRunHelpAndDiscoveryWriteUsageToStdout(t *testing.T) {
 			t.Fatalf("args %v exit code = %d, want %d", args, exitCode, cobracli.ExitSuccess)
 		}
 		help := stdout.String()
-		for _, want := range []string{"Usage:", "chameleon", "--version", versionCommand} {
+		for _, want := range []string{"Usage:", "chameleon", versionFlag, versionCommand} {
 			if !strings.Contains(help, want) {
 				t.Fatalf("args %v help missing %q:\n%s", args, want, help)
 			}
@@ -119,17 +122,29 @@ func TestRunInvalidInvocationWritesErrorToStderr(t *testing.T) {
 	}
 }
 
-func TestRunVersionWriteFailureReturnsInvocationExit(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	cli := newCLI(&stdout, output.New(failingWriter{}), &stderr)
-
-	exitCode := cli.Run(context.Background(), []string{versionCommand})
-
-	requireExitCode(t, exitCode, cobracli.ExitInvocation)
-	if stdout.Len() != 0 {
-		t.Fatalf("stdout = %q, want empty", stdout.String())
+func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
+	testCases := []struct {
+		name string
+		args []string
+	}{
+		{name: "version command", args: []string{versionCommand}},
+		{name: "version flag", args: []string{versionFlag}},
+		{name: "help flag", args: []string{"--help"}},
+		{name: "help command", args: []string{"help"}},
 	}
-	if !strings.Contains(stderr.String(), "write version") {
-		t.Fatalf("stderr = %q, want write version error", stderr.String())
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			service := application.New(buildversion.Info{Version: "0.1.0", Source: "release"})
+			cli := cobracli.New(service, output.New(failingWriter{}), failingWriter{}, &stderr)
+
+			exitCode := cli.Run(context.Background(), testCase.args)
+
+			requireExitCode(t, exitCode, cobracli.ExitInvocation)
+			if !strings.Contains(stderr.String(), "output unavailable") {
+				t.Fatalf("stderr = %q, want output unavailable error", stderr.String())
+			}
+		})
 	}
 }

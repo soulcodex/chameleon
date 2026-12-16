@@ -23,16 +23,35 @@ const (
 
 const versionName = "version"
 
+type trackingWriter struct {
+	writer io.Writer
+	err    error
+}
+
+func (w *trackingWriter) Write(data []byte) (int, error) {
+	written, err := w.writer.Write(data)
+	if err != nil && w.err == nil {
+		w.err = err
+	}
+	return written, err
+}
+
+func (w *trackingWriter) Err() error {
+	return w.err
+}
+
 // CLI owns Cobra invocation mapping and process exit policy.
 type CLI struct {
 	command  *spf13cobra.Command
 	renderer output.Renderer
+	stdout   *trackingWriter
 	stderr   io.Writer
 }
 
 // New constructs the Chameleon command tree from application and output adapters.
 func New(service application.Service, renderer output.Renderer, stdout, stderr io.Writer) *CLI {
-	cli := &CLI{renderer: renderer, stderr: stderr}
+	tracked := &trackingWriter{writer: stdout}
+	cli := &CLI{renderer: renderer, stdout: tracked, stderr: stderr}
 	identity := service.Identity()
 	command := &spf13cobra.Command{
 		Use:           identity.Product,
@@ -45,7 +64,7 @@ func New(service application.Service, renderer output.Renderer, stdout, stderr i
 			DisableDefaultCmd: true,
 		},
 	}
-	command.SetOut(stdout)
+	command.SetOut(tracked)
 	command.SetErr(stderr)
 	command.SetVersionTemplate("{{.Version}}")
 	command.InitDefaultVersionFlag()
@@ -66,6 +85,10 @@ func New(service application.Service, renderer output.Renderer, stdout, stderr i
 func (c *CLI) Run(ctx context.Context, args []string) int {
 	c.command.SetArgs(args)
 	if err := c.command.ExecuteContext(ctx); err != nil {
+		_, _ = fmt.Fprintf(c.stderr, "Error: %s\n", err)
+		return ExitInvocation
+	}
+	if err := c.stdout.Err(); err != nil {
 		_, _ = fmt.Fprintf(c.stderr, "Error: %s\n", err)
 		return ExitInvocation
 	}

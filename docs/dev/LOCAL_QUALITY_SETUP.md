@@ -40,7 +40,9 @@ fetch or create caches.
 digests into ignored `.tools/`, verifies each digest before extraction,
 validates the extracted binary version before installing it, and leaves
 existing unmanaged paths untouched. Matching external tools on `PATH` may be
-reused instead of downloaded. No fetched script is executed.
+reused instead of downloaded, except `just`, which `--install` always prepares
+under `.tools/bin` as the documented local entrypoint. No fetched script is
+executed.
 
 ## Pinned tools and provenance
 
