@@ -38,7 +38,8 @@ harness.
 
 An existing `chameleon.yaml` always conflicts, including with `--dry-run`. An
 existing lock, malformed managed AGENTS markers, unmanaged or edited
-`ROUTER.md`, non-regular targets, final symlinks, and over-budget proposed
+`ROUTER.md`, an edited inline routing table whose payload no longer matches its
+recorded digest, non-regular targets, final symlinks, and over-budget proposed
 Markdown also conflict before content writes. The target root must be a real
 directory or absent beneath an existing real parent directory. Missing parents
 are not created. Existing unrelated files are preserved.

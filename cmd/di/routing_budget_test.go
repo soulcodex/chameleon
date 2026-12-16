@@ -78,9 +78,9 @@ func TestProposedMarkdownBudgetAtLimitOverAndNull(t *testing.T) {
 	if code != cobracli.ExitSuccess || stderr != "" {
 		t.Fatalf("null setup init = exit %d stderr %q", code, stderr)
 	}
-	nullManifest := routingManifest(testSchemaRef, testFileRouterMode, "rules", []string{testActiveFileName}, "null")
+	nullManifest := routingManifest(testSchemaRef, testFileRouterMode, testRulesFolderName, []string{testActiveFileName}, "null")
 	writeTestFile(t, filepath.Join(nullRoot, testManifestName), nullManifest)
-	writeTestFile(t, filepath.Join(nullRoot, "rules", testActiveFileName), testActiveRule)
+	writeTestFile(t, filepath.Join(nullRoot, testRulesFolderName, testActiveFileName), testActiveRule)
 	initialAgents := readTestFile(t, filepath.Join(nullRoot, testAgentsName))
 	oversizedAgents := initialAgents + strings.Repeat("oversized outside line\n", 400)
 	writeTestFile(t, filepath.Join(nullRoot, testAgentsName), oversizedAgents)
@@ -110,7 +110,7 @@ func TestProposedMarkdownBudgetAtLimitOverAndNull(t *testing.T) {
 	writeTestFile(t, filepath.Join(nullRoot, testRouterName), router+"OWNERSHIP_TAMPER\n")
 	beforeTamper := treeSnapshot(t, nullRoot)
 	report, err = service.RefreshRouting(context.Background(), initialize.RefreshRequest{Selection: selection})
-	if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "init.router_modified" {
+	if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != testRouterModifiedCode {
 		t.Fatalf("null ownership conflict = report %#v err %v", report, err)
 	}
 	if afterTamper := treeSnapshot(t, nullRoot); !reflect.DeepEqual(beforeTamper, afterTamper) {

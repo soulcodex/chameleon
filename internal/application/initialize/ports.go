@@ -99,10 +99,11 @@ type Generator interface {
 
 // AgentsSection describes the owned AGENTS routing section.
 type AgentsSection struct {
-	Present   bool
-	Malformed bool
-	Mode      harness.RouterMode
-	Digest    string
+	Present       bool
+	Malformed     bool
+	Mode          harness.RouterMode
+	Digest        string
+	InlinePayload []byte
 }
 
 // Renderer owns lazy-router table and owned AGENTS section formatting.

@@ -47,6 +47,9 @@ const (
 	testDraftBodySentinel  = "DRAFT_BODY_SENTINEL"
 	testFileRouterMode     = "file"
 	testGuidanceFolder     = "guidance"
+	testRulesFolderName    = "rules"
+	testEscapedDescription = "Direct \\| writing"
+	testRouterModifiedCode = "init.router_modified"
 )
 
 func configuredInfo(ref string) buildversion.Info {

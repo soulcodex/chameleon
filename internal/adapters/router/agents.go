@@ -9,14 +9,16 @@ import (
 )
 
 const (
-	startMarker     = "<!-- chameleon:router:start -->"
-	endMarker       = "<!-- chameleon:router:end -->"
-	modePrefix      = "<!-- chameleon:router:mode: "
-	modeSuffix      = " -->"
-	digestPrefix    = "<!-- chameleon:router:digest: sha256:"
-	digestSuffix    = " -->"
-	digestHexLength = 64
-	crlfWidth       = 2
+	startMarker         = "<!-- chameleon:router:start -->"
+	endMarker           = "<!-- chameleon:router:end -->"
+	modePrefix          = "<!-- chameleon:router:mode: "
+	modeSuffix          = " -->"
+	digestPrefix        = "<!-- chameleon:router:digest: sha256:"
+	digestSuffix        = " -->"
+	digestHexLength     = 64
+	crlfWidth           = 2
+	inlineTableOffset   = 3
+	inlineTableMinLines = 2
 )
 
 type sourceLine struct {
@@ -60,6 +62,8 @@ func parseSection(data []byte) (initialize.AgentsSection, bool) {
 	section := initialize.AgentsSection{Present: true}
 	modeSeen := false
 	digestSeen := false
+	modeIndex := -1
+	digestIndex := -1
 	for index := startIndex + 1; index < endIndex; index++ {
 		line := lines[index].content
 		if strings.Contains(line, "chameleon:router:mode:") {
@@ -72,6 +76,7 @@ func parseSection(data []byte) (initialize.AgentsSection, bool) {
 			}
 			section.Mode = harness.RouterMode(value)
 			modeSeen = true
+			modeIndex = index
 			continue
 		}
 		if strings.Contains(line, "chameleon:router:digest:") {
@@ -84,11 +89,20 @@ func parseSection(data []byte) (initialize.AgentsSection, bool) {
 			}
 			section.Digest = value
 			digestSeen = true
+			digestIndex = index
 			continue
 		}
 	}
 	if !modeSeen || !digestSeen {
 		return initialize.AgentsSection{}, false
+	}
+	if section.Mode == harness.RouterInline {
+		if modeIndex < startIndex+inlineTableOffset+inlineTableMinLines ||
+			digestIndex != modeIndex+1 || endIndex != digestIndex+1 ||
+			lines[startIndex+1].content != routerIntro || lines[startIndex+2].content != "" {
+			return initialize.AgentsSection{}, false
+		}
+		section.InlinePayload = data[lines[startIndex+inlineTableOffset].start:lines[modeIndex].start]
 	}
 	return section, true
 }

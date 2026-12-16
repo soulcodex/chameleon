@@ -26,6 +26,7 @@ const (
 	messageMarkersMalformed = "AGENTS routing markers are malformed or incomplete."
 	messageRouterUnmanaged  = "Existing ROUTER.md has no proven ownership by the managed AGENTS section."
 	messageRouterModified   = "ROUTER.md no longer matches the generated digest recorded in AGENTS.md."
+	messageInlineModified   = "Inline routing table in AGENTS.md no longer matches its recorded digest."
 	messageRouterMissing    = "AGENTS.md records a managed ROUTER.md that is missing."
 	messageOverLineLimit    = "Resource has %d physical lines, exceeding the %d-line limit."
 
@@ -36,6 +37,7 @@ const (
 	fixMarkersMalformed = "Repair or remove the malformed managed AGENTS routing markers before retrying."
 	fixRouterUnmanaged  = "Move or delete the unmanaged ROUTER.md explicitly before generating routing."
 	fixRouterModified   = "Restore the unchanged generated router or reconcile its ownership explicitly."
+	fixInlineModified   = "Restore the unchanged generated inline routing table or reconcile its ownership explicitly."
 	fixRouterMissing    = "Restore the owned router or reconcile the managed AGENTS section explicitly."
 	fixOverLineLimit    = "Reduce the file to %d or fewer physical lines, or adjust markdown.max_lines or its exact-path override."
 )

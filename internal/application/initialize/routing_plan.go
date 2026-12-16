@@ -36,6 +36,11 @@ func (s *Service) planRoutingUpdate(input routingInput) ([]diagnostic.Diagnostic
 	case section.Present && section.Mode == harness.RouterFile:
 		ownedFileRouter = verifyOwnedRouter(input.Router, section.Digest, &conflicts)
 	case section.Present && section.Mode == harness.RouterInline:
+		if sha256Hex(section.InlinePayload) != section.Digest {
+			conflicts = append(conflicts, conflict(
+				codeRouterModified, agentsName, messageInlineModified, fixInlineModified,
+			))
+		}
 		if input.Router.Exists {
 			conflicts = append(conflicts, conflict(
 				codeRouterUnmanaged, routerName, messageRouterUnmanaged, fixRouterUnmanaged,

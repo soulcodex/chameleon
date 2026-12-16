@@ -68,7 +68,7 @@ func TestRoutingFileInlineFileJourney(t *testing.T) {
 		strings.Index(router, activeLink) > strings.Index(router, nestedLink) {
 		t.Fatalf("router active links/order wrong:\n%s", router)
 	}
-	if !strings.Contains(router, `Direct \| writing`) || !strings.Contains(router, "Writing prose, Reviewing") ||
+	if !strings.Contains(router, testEscapedDescription) || !strings.Contains(router, "Writing prose, Reviewing") ||
 		!strings.Contains(router, "Deploying") || !strings.Contains(router, "| none |") {
 		t.Fatalf("router metadata missing:\n%s", router)
 	}
@@ -160,7 +160,7 @@ func TestRoutingFileInlineFileJourney(t *testing.T) {
 	beforeTamper := treeSnapshot(t, root)
 	report, err = service.RefreshRouting(context.Background(), initialize.RefreshRequest{Selection: selection})
 	if err != nil || !report.HasConflicts() || len(report.Conflicts) != 1 ||
-		report.Conflicts[0].Code != "init.router_modified" || report.Conflicts[0].Path != testRouterName {
+		report.Conflicts[0].Code != testRouterModifiedCode || report.Conflicts[0].Path != testRouterName {
 		t.Fatalf("edited router = report %#v err %v", report, err)
 	}
 	if afterTamper := treeSnapshot(t, root); !reflect.DeepEqual(beforeTamper, afterTamper) {
