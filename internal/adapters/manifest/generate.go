@@ -76,7 +76,7 @@ func renderFreshManifest(mode harness.RouterMode, header string) []byte {
 	builder.WriteString(manifestIndent + "state:\n")
 	builder.WriteString(manifestIndent + manifestIndent + "folder: " + string(harness.DefaultStateFolder) + "\n")
 	builder.WriteString("mcp:\n")
-	builder.WriteString(manifestIndent + "servers: {}\n")
+	builder.WriteString(manifestIndent + "servers: []\n")
 	return []byte(builder.String())
 }
 

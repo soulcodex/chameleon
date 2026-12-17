@@ -11,12 +11,14 @@ import (
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
+	"github.com/soulcodex/chameleon/internal/adapters/presence"
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
@@ -40,8 +42,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 		_, _ = io.WriteString(stderr, schemaCompileError)
 		return cobracli.ExitInvocation
 	}
+	environment := presence.New()
 	source := filesystem.New(cwd, validator)
-	checker := check.New(source)
+	checker := check.New(source, environment)
 	mutator := filesystem.NewMutator(cwd, validator)
 	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
 	renderer := output.New(stdout)
@@ -56,7 +59,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 		initialize.NewRoutingPlanner(routerRenderer),
 	)
 	agents := agent.NewService(mutator, editor, parser)
+	mcpEditor := manifestadapter.NewMCPEditor(validator)
+	mcpParser := manifestadapter.NewServerParser(validator)
+	mcps := mcp.NewService(mutator, mcpEditor, mcpParser, environment)
+	mcpList := mcp.NewLister(mutator)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, agents, renderer, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

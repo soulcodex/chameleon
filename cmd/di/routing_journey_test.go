@@ -35,7 +35,7 @@ func routingManifest(ref, mode, rulesFolder string, entries []string, maxLines s
 	for _, entry := range entries {
 		builder.WriteString("      - path: " + entry + "\n")
 	}
-	builder.WriteString("mcp:\n  servers: {}\n")
+	builder.WriteString("mcp:\n  servers: []\n")
 	return builder.String()
 }
 

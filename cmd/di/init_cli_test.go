@@ -97,7 +97,7 @@ func TestConfiguredInitCreatesMinimalFileModeAndChecks(t *testing.T) {
 		"default_profile: default\n",
 		"entries: []\n",
 		"state:\n    folder: .chameleon\n",
-		"mcp:\n  servers: {}\n",
+		"mcp:\n  servers: []\n",
 	} {
 		if !strings.Contains(manifest, want) {
 			t.Fatalf("manifest missing %q:\n%s", want, manifest)

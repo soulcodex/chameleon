@@ -366,15 +366,15 @@
       "additionalProperties": false,
       "properties": {
         "servers": {
-          "type": "object",
-          "description": "Portable MCP declarations keyed by server ID.",
-          "propertyNames": {
-            "$ref": "shared.schema.json#/$defs/portable_id"
+          "type": "array",
+          "description": "Ordered portable MCP declarations with explicit unique server IDs.",
+          "items": {
+            "$ref": "#/$defs/mcp_server",
+            "required": [
+              "id"
+            ]
           },
-          "additionalProperties": {
-            "$ref": "#/$defs/mcp_server"
-          },
-          "default": {}
+          "default": []
         }
       }
     },
@@ -382,6 +382,9 @@
       "type": "object",
       "description": "Canonical MCP server declaration with common properties and disjoint transport shapes.",
       "properties": {
+        "id": {
+          "$ref": "shared.schema.json#/$defs/portable_id"
+        },
         "transport": {
           "enum": [
             "stdio",

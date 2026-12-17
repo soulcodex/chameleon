@@ -66,7 +66,7 @@ func TestAddCustomAgentDraftPreservesRoutingAndMembership(t *testing.T) {
 	if readTestFile(t, root, testRolesFolder+"/unrelated.md") != unrelated {
 		t.Fatal("agent add adopted or changed unrelated discovered source")
 	}
-	checkReport, err := check.New(filesystem.New(base, validator)).Run(context.Background(), check.Request{
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
 		Root: check.RootSelection{Explicit: true, Path: root},
 	})
 	if err != nil || checkReport.HasErrors() || len(checkReport.Warnings) != 1 ||

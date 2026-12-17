@@ -10,12 +10,14 @@ import (
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
 
 const (
 	codeSchemaInvalid = "manifest.schema_invalid"
 	codeInvalidValue  = "manifest.invalid_value"
 	ruleLocationKey   = "rules"
+	keyEnabled        = "enabled"
 	fixSchema         = "Update the indicated manifest field to satisfy schemas/chameleon.schema.json."
 	fixInvalidValue   = "Use the documented value type and range for the manifest field."
 )
@@ -51,23 +53,30 @@ func Parse(projection yaml.Projection, path string, validator *schema.Validator)
 	}
 	decoder.decodePolicy(root)
 	decoder.decodeLocations(root)
+	decoder.decodeMCP(root)
 	if hasErrors(decoder.findings) {
 		return decoder.manifest, decoder.findings, nil
 	}
 	decoder.findings = append(decoder.findings, decoder.manifest.Validate()...)
+	decoder.findings = append(decoder.findings, mcpdomain.Validate(decoder.manifest.MCP)...)
 	return decoder.manifest, decoder.findings, nil
 }
 
 type decoder struct {
-	path      string
-	positions map[string]diagnostic.Position
-	manifest  harness.Manifest
-	findings  []diagnostic.Diagnostic
+	path        string
+	positions   map[string]diagnostic.Position
+	manifest    harness.Manifest
+	invalidCode string
+	findings    []diagnostic.Diagnostic
 }
 
 func (d *decoder) add(pointer, message, fix string) {
+	code := d.invalidCode
+	if code == "" {
+		code = codeInvalidValue
+	}
 	d.findings = append(d.findings, diagnostic.NewError(
-		codeInvalidValue, d.path, positionForPointer(d.positions, pointer), message, fix,
+		code, d.path, positionForPointer(d.positions, pointer), message, fix,
 	))
 }
 

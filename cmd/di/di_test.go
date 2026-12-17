@@ -87,7 +87,7 @@ func TestCLIReportRedactsMCPLiteralValues(t *testing.T) {
 	validManifest := `api_version: chameleon.soulcodex.link/v1alpha
 mcp:
   servers:
-    local:
+    - id: local
       transport: stdio
       command: [example-mcp, --token, SUPER_SECRET_COMMAND_VALUE]
       environment:
@@ -105,7 +105,7 @@ mcp:
 	invalidManifest := `api_version: chameleon.soulcodex.link/v1alpha
 mcp:
   servers:
-    bad:
+    - id: bad
       transport: streamable-http
       url: https://user:SUPER_SECRET_URL_VALUE@example.invalid/mcp
       headers:

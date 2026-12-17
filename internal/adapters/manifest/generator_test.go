@@ -56,8 +56,8 @@ func TestFreshManifestHasPinnedHeaderAndValidatedModes(t *testing.T) {
 				string(*parsed.Locations.Skills.DefaultProfile) != "default" {
 				t.Fatalf("parsed generated manifest = %#v", parsed)
 			}
-			if !strings.Contains(string(data), "mcp:\n  servers: {}\n") {
-				t.Fatalf("generated manifest did not keep current checked MCP shape:\n%s", data)
+			if !strings.Contains(string(data), "mcp:\n  servers: []\n") || len(parsed.MCP.Servers) != 0 {
+				t.Fatalf("generated manifest did not keep empty ordered MCP shape:\n%s", data)
 			}
 		}
 	}

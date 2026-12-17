@@ -29,13 +29,18 @@ func (l *loader) loadManifest() error {
 	}
 	domainManifest, findings, err := manifest.Parse(projection, manifestName, l.validator)
 	if err != nil {
-		return safeError("validate manifest", err)
+		return safeError(messageValidateManifest, err)
 	}
 	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
 	if hasError(findings) {
 		return nil
 	}
+	states, err := mcpDirectoryStates(l.ctx, l.root, domainManifest)
+	if err != nil {
+		return err
+	}
 	l.snapshot.Manifest = domainManifest
+	l.snapshot.MCPDirectoryStates = states
 	l.snapshot.ManifestValid = true
 	return nil
 }

@@ -91,11 +91,17 @@ func validAgent(path, id string, status guidance.Status) check.Resource {
 
 func runSnapshot(t *testing.T, snapshot check.Snapshot) check.Report {
 	t.Helper()
-	report, err := check.New(staticSource{snapshot: snapshot}).Run(context.Background(), check.Request{})
+	report, err := check.New(staticSource{snapshot: snapshot}, testPresence{}).Run(context.Background(), check.Request{})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	return report
+}
+
+type testPresence struct{}
+
+func (testPresence) Has(string) bool {
+	return false
 }
 
 func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {

@@ -37,6 +37,7 @@ type Manifest struct {
 	Markdown  MarkdownPolicy
 	Router    RouterMode
 	Locations Locations
+	MCP       MCPRegistry
 }
 
 // Locations holds each category's colocated folder and relative options.
@@ -115,6 +116,7 @@ func DefaultManifest() Manifest {
 			Adapters: AdapterLocation{Folder: DefaultAdaptersFolder},
 			State:    DefaultStateFolder,
 		},
+		MCP: DefaultMCPRegistry(),
 	}
 }
 

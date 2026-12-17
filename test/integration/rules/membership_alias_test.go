@@ -16,7 +16,7 @@ const (
 	testEntryB         = "b.md"
 	testManifestHeader = "api_version: chameleon.soulcodex.link/v1alpha\n" +
 		"locations:\n"
-	testManifestTail = "mcp:\n  servers: {}\n"
+	testManifestTail = "mcp:\n  servers: []\n"
 )
 
 func TestMembershipEditorRefusesAffectedAliasesAndReferencedAnchors(t *testing.T) {

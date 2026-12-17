@@ -74,11 +74,17 @@ func loadSnapshot(t *testing.T, root string, selection check.RootSelection) chec
 func runReport(t *testing.T, root string, selection check.RootSelection) check.Report {
 	t.Helper()
 	snapshot := loadSnapshot(t, root, selection)
-	report, err := check.New(staticSnapshotSource{snapshot: snapshot}).Run(context.Background(), check.Request{Root: selection})
+	report, err := check.New(staticSnapshotSource{snapshot: snapshot}, testPresence{}).Run(context.Background(), check.Request{Root: selection})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	return report
+}
+
+type testPresence struct{}
+
+func (testPresence) Has(string) bool {
+	return false
 }
 
 type staticSnapshotSource struct {

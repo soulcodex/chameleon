@@ -85,7 +85,7 @@ func (l *categorySnapshotLoader) loadManifest() error {
 	}
 	domainManifest, findings, err := manifestadapter.Parse(projection, manifestName, l.validator)
 	if err != nil {
-		return safeError("validate manifest", err)
+		return safeError(messageValidateManifest, err)
 	}
 	l.findings = append(l.findings, findings...)
 	if hasError(findings) {

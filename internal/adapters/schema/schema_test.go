@@ -35,6 +35,8 @@ const (
 	exampleCommand   = "example-mcp"
 	sharedScope      = "shared"
 	keySourceType    = "type"
+	keyMCP           = "mcp"
+	keyServers       = "servers"
 )
 
 func newTestValidator(t *testing.T) *schemaadapter.Validator {
@@ -91,18 +93,35 @@ func TestValidatorCompilesEmbeddedEntrypoints(t *testing.T) {
 	if err != nil || len(standaloneStdio) != 0 {
 		t.Fatalf("standalone stdio issues = %#v, err = %v", standaloneStdio, err)
 	}
+	withID := func(id string, server map[string]any) map[string]any {
+		copied := make(map[string]any, len(server)+1)
+		for key, value := range server {
+			copied[key] = value
+		}
+		copied[keyID] = id
+		return copied
+	}
 	manifestWithMCP := map[string]any{
 		keyAPIVersion: testAPI,
-		"mcp": map[string]any{
-			"servers": map[string]any{
-				"local":  validStdioServer(),
-				"remote": validHTTPServer(),
+		keyMCP: map[string]any{
+			keyServers: []any{
+				withID("local", validStdioServer()),
+				withID("remote", validHTTPServer()),
 			},
 		},
 	}
 	issues, err = validator.ValidateManifest(manifestWithMCP)
 	if err != nil || len(issues) != 0 {
 		t.Fatalf("manifest MCP issues = %#v, err = %v", issues, err)
+	}
+	for _, invalid := range []map[string]any{
+		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: map[string]any{"local": validStdioServer()}}},
+		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: []any{validStdioServer()}}},
+	} {
+		issues, err = validator.ValidateManifest(invalid)
+		if err != nil || len(issues) == 0 {
+			t.Fatalf("invalid MCP collection issues = %#v, err = %v, want refusal", issues, err)
+		}
 	}
 }
 
@@ -177,9 +196,14 @@ func TestMCPSchemaAcceptsAndRefusesShapesWithoutValueLeak(t *testing.T) {
 			if err != nil || len(standaloneIssues) == 0 {
 				t.Fatalf("standalone issues = %#v, err = %v, want refusal", standaloneIssues, err)
 			}
+			withID := make(map[string]any, len(testCase.server)+1)
+			for key, value := range testCase.server {
+				withID[key] = value
+			}
+			withID[keyID] = "selected"
 			manifestIssues, err := validator.ValidateManifest(map[string]any{
 				keyAPIVersion: testAPI,
-				"mcp":         map[string]any{"servers": map[string]any{"selected": testCase.server}},
+				keyMCP:        map[string]any{keyServers: []any{withID}},
 			})
 			if err != nil || len(manifestIssues) == 0 {
 				t.Fatalf("manifest issues = %#v, err = %v, want refusal", manifestIssues, err)

@@ -43,6 +43,12 @@ const (
 	testDuplicateCode = "agent.duplicate_id"
 )
 
+type testPresence struct{}
+
+func (testPresence) Has(string) bool {
+	return false
+}
+
 func testValidator(t *testing.T) *schema.Validator {
 	t.Helper()
 	validator, err := schema.NewValidator()
@@ -94,7 +100,7 @@ func manifestText(agentsFolder string, agentEntries ...string) string {
 			builder.WriteString("      - path: " + entry + "\n")
 		}
 	}
-	builder.WriteString("mcp:\n  servers: {}\n")
+	builder.WriteString("mcp:\n  servers: []\n")
 	return builder.String()
 }
 

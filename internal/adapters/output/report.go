@@ -25,6 +25,7 @@ const (
 const (
 	errFormat           = "format must be text or json"
 	errWriteReport      = "write report: %w"
+	errEncodeReport     = "encode report: %w"
 	reportSectionFormat = "%s (%d):\n"
 	reportEmptyLine     = "  none\n"
 )
@@ -52,7 +53,7 @@ func (r Renderer) WriteReport(report check.Report, format Format) error {
 	case FormatJSON:
 		payload, err := renderJSON(report)
 		if err != nil {
-			return fmt.Errorf("encode report: %w", err)
+			return fmt.Errorf(errEncodeReport, err)
 		}
 		if _, err := io.WriteString(r.out, payload); err != nil {
 			return fmt.Errorf(errWriteReport, err)

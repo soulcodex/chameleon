@@ -30,8 +30,8 @@ const (
 		"  adapters:\n    folder: adapters\n    entries: []\n" +
 		"  state:\n    folder: .chameleon\n" +
 		"mcp:\n  servers:\n" +
-		"    one: &shared_server\n      transport: stdio\n      command: [example-mcp]\n" +
-		"    two: *shared_server\n"
+		"    - id: one\n      transport: stdio\n      command: &shared_server [example-mcp]\n" +
+		"    - id: two\n      transport: stdio\n      command: *shared_server\n"
 )
 
 func TestMembershipEditorPreservesManifestContextAndAliases(t *testing.T) {

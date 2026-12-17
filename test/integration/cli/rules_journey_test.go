@@ -39,6 +39,8 @@ const (
 	testCheck        = "check"
 	testRules        = "rules"
 	testInit         = "init"
+	testMkdirWorkFmt = "mkdir work: %v"
+	testInitExitFmt  = "init = exit %d stdout %q stderr %q"
 	testActiveSource = "---\ntype: Guidance\nstatus: stable\ndescription: CLI active guidance\n" +
 		"x-chameleon-when: [Writing prose]\nx-chameleon-unless: []\n---\n" + testBodySentinel + "\n"
 )
@@ -49,7 +51,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	buildCLI(t, binary)
 	work := filepath.Join(base, "work")
 	if err := os.Mkdir(work, 0o755); err != nil {
-		t.Fatalf("mkdir work: %v", err)
+		t.Fatalf(testMkdirWorkFmt, err)
 	}
 	restricted := filepath.Join(base, "restricted-path")
 	if err := os.Mkdir(restricted, 0o755); err != nil {
@@ -59,7 +61,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 
 	code, stdout, stderr := runPublicCLI(t, binary, work, restricted, testInit, testHarnessDir)
 	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("init = exit %d stdout %q stderr %q", code, stdout, stderr)
+		t.Fatalf(testInitExitFmt, code, stdout, stderr)
 	}
 	manifestPath := filepath.Join(root, testManifestFile)
 	initManifest := readFile(t, manifestPath)

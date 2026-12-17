@@ -7,6 +7,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
 
 // RootSelection carries explicit harness root selection intent.
@@ -56,10 +57,11 @@ type Resource struct {
 
 // Snapshot is the complete parsed read-only input to the check engine.
 type Snapshot struct {
-	Manifest      harness.Manifest
-	ManifestValid bool
-	Resources     []Resource
-	Findings      []diagnostic.Diagnostic
+	Manifest           harness.Manifest
+	ManifestValid      bool
+	Resources          []Resource
+	Findings           []diagnostic.Diagnostic
+	MCPDirectoryStates map[harness.PortableID]mcpdomain.DirectoryState
 }
 
 // Report is the stable aggregated result of one check run.
@@ -80,12 +82,13 @@ type Source interface {
 
 // UseCase runs the single offline check engine shared by check and doctor.
 type UseCase struct {
-	source Source
+	source   Source
+	presence mcpdomain.EnvPresence
 }
 
-// New constructs a check use case from an injected read-only source port.
-func New(source Source) UseCase {
-	return UseCase{source: source}
+// New constructs a check use case from injected read-only source and presence ports.
+func New(source Source, presence mcpdomain.EnvPresence) UseCase {
+	return UseCase{source: source, presence: presence}
 }
 
 // Run loads one read-only snapshot, applies domain checks and builds a report.
@@ -102,7 +105,7 @@ func (u UseCase) Run(ctx context.Context, request Request) (Report, error) {
 	}
 	findings := append([]diagnostic.Diagnostic(nil), snapshot.Findings...)
 	if snapshot.ManifestValid {
-		findings = append(findings, domainFindings(snapshot)...)
+		findings = append(findings, domainFindings(snapshot, u.presence)...)
 	}
 	return buildReport(findings), nil
 }

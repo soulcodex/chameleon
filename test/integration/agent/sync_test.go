@@ -55,7 +55,7 @@ func TestSyncRegistersAlternateNestedSourcePreservingMetadataBodyModeAndNoOp(t *
 	if readTestFile(t, root, testAgentsRoot) != agentsBefore || readTestFile(t, root, testRouterRoot) != routerBefore {
 		t.Fatal("agent sync changed root routing files")
 	}
-	checkReport, err := check.New(filesystem.New(base, validator)).Run(context.Background(), check.Request{Root: selection})
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
 	if err != nil || checkReport.HasErrors() || len(checkReport.Warnings) != 0 {
 		t.Fatalf("check after sync = report %#v err=%v", checkReport, err)
 	}
@@ -196,8 +196,8 @@ func TestSyncNoOpPreservesUnusualManifestBytes(t *testing.T) {
 		"  agents:\n    folder: 'roles'\n    entries:\n" +
 		"      - path: role.md # entry comment survives\n" +
 		"mcp:\n  servers:\n" +
-		"    one: &shared_server\n      transport: stdio\n      command: [example-mcp]\n" +
-		"    two: *shared_server\n"
+		"    - id: one\n      transport: stdio\n      command: &shared_server [example-mcp]\n" +
+		"    - id: two\n      transport: stdio\n      command: *shared_server\n"
 	base := t.TempDir()
 	root := filepath.Join(base, testHarnessDir)
 	initTestHarness(t, base, root)

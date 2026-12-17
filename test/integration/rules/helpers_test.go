@@ -40,6 +40,12 @@ const (
 	testDeleteReportFmt = "Delete() report=%#v err=%v"
 )
 
+type testPresence struct{}
+
+func (testPresence) Has(string) bool {
+	return false
+}
+
 func testValidator(t *testing.T) *schema.Validator {
 	t.Helper()
 	validator, err := schema.NewValidator()
@@ -90,7 +96,7 @@ func manifestText(folder, maxLines string, entries ...string) string {
 			builder.WriteString("      - path: " + entry + "\n")
 		}
 	}
-	builder.WriteString("mcp:\n  servers: {}\n")
+	builder.WriteString("mcp:\n  servers: []\n")
 	return builder.String()
 }
 

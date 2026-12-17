@@ -44,7 +44,7 @@ func (r Renderer) WriteInitReport(report initialize.Report, format Format) error
 	case FormatJSON:
 		payload, err = renderInitJSON(report)
 		if err != nil {
-			return fmt.Errorf("encode report: %w", err)
+			return fmt.Errorf(errEncodeReport, err)
 		}
 	default:
 		return errors.New(errFormat)

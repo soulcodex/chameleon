@@ -35,6 +35,11 @@ chameleon rules sync [--path <dotted>] [--dry-run]
 chameleon agent add <id> [--dry-run]
 chameleon agent delete <id> [--dry-run]
 chameleon agent sync [--dry-run]
+chameleon mcp add <id> --file <relative.yaml> [--dry-run]
+chameleon mcp delete <id> [--dry-run]
+chameleon mcp enable <id> [--dry-run]
+chameleon mcp disable <id> [--dry-run]
+chameleon mcp list [id] [--format text|json]
 ```
 
 `init` safely initializes a harness without overwriting an existing manifest.
@@ -47,9 +52,10 @@ builds require an explicitly verified immutable local schema source for
 `check` and `doctor` are one offline read-only validation engine. They validate
 the canonical `chameleon.yaml` manifest, location defaults, declared rule and
 agent sources, local skill Markdown resources, present `AGENTS.md` and
-`ROUTER.md`, readable adapter settings, OKF metadata profiles, duplicate role
-IDs, active Agent description/body requirements, Markdown physical-line
-budgets, and present lock structure. Without
+`ROUTER.md`, readable adapter settings, MCP syntax and environment-name
+presence, OKF metadata profiles, duplicate role IDs, active Agent
+description/body requirements, Markdown physical-line budgets, and present lock
+structure. Without
 `--root`, the nearest `chameleon.yaml` from the current directory upward is
 selected. An invalid explicit root is never bypassed.
 
@@ -68,9 +74,21 @@ derives and creates `<id>.md` as a minimal draft with relative membership,
 the whole configured category without requiring filenames to match ids. Active
 stable Agent sources require a non-whitespace description and body, while
 drafts and unknown statuses remain inactive. Agent mutations leave `AGENTS.md`
-and `ROUTER.md` byte-unchanged. All rule and agent mutations share preflight,
-category confinement, membership validation, locking, fail-fast partial
-reports, and dry-run without writes.
+and `ROUTER.md` byte-unchanged.
+
+`mcp add`, `mcp delete`, `mcp enable`, `mcp disable`, and `mcp list` manage the
+ordered `mcp.servers` array whose entries carry explicit unique portable ids.
+`add` imports one confined harness-relative YAML server object unchanged and
+persists it disabled, with stdio and streamable-http fields preserving
+environment references, explicit nonsecret literals and distinct auth intents.
+Mutations validate the complete proposed view and edit only declaration intent
+through locked fail-fast manifest replacement. `check` and `doctor` report
+enabled missing environment names as errors, disabled missing names and
+non-loopback plain HTTP as warnings, and never print values. List prints only
+id, transport and enabled. No MCP command starts, connects or authenticates a
+server, reads credential values, or fetches schemas. Rule, agent and MCP
+mutations share preflight, confinement, schema validation, locking, fail-fast
+partial reports, and dry-run without writes.
 
 Version output prints the product version and source identity. Local builds use
 the `VERSION` file value and source `dev`. Exit codes are `0` for success with

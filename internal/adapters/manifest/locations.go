@@ -174,7 +174,7 @@ func (d *decoder) decodeSkillEntry(raw map[string]any, pointer string) (harness.
 		return harness.SkillEntry{}, false
 	}
 	entry := harness.SkillEntry{ID: id, Scope: scope, Enabled: true}
-	if enabled, ok := raw["enabled"].(bool); ok {
+	if enabled, ok := raw[keyEnabled].(bool); ok {
 		entry.Enabled = enabled
 	}
 	if destination, ok := raw["destination"].(string); ok {

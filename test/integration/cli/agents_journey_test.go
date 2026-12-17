@@ -25,7 +25,7 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	buildCLI(t, binary)
 	work := filepath.Join(base, "work")
 	if err := os.Mkdir(work, 0o755); err != nil {
-		t.Fatalf("mkdir work: %v", err)
+		t.Fatalf(testMkdirWorkFmt, err)
 	}
 	restricted := filepath.Join(base, "restricted-path")
 	if err := os.Mkdir(restricted, 0o755); err != nil {
@@ -34,7 +34,7 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	root := filepath.Join(work, testHarnessDir)
 	code, stdout, stderr := runPublicCLI(t, binary, work, restricted, testInit, testHarnessDir)
 	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("init = exit %d stdout %q stderr %q", code, stdout, stderr)
+		t.Fatalf(testInitExitFmt, code, stdout, stderr)
 	}
 	manifestPath := filepath.Join(root, testManifestFile)
 	initManifest := readFile(t, manifestPath)

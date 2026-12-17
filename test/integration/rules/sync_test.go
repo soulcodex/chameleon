@@ -112,7 +112,7 @@ func TestSyncSelectedPrunesAddsPreservesAndIsIdempotent(t *testing.T) {
 			t.Fatalf("router unexpectedly contains %q:\n%s", unwanted, routerText)
 		}
 	}
-	checkReport, err := check.New(filesystem.New(base, validator)).Run(context.Background(), check.Request{Root: selection})
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
 	if err != nil || checkReport.HasErrors() {
 		t.Fatalf("check after sync = report %#v err=%v", checkReport, err)
 	}

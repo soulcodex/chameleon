@@ -29,10 +29,10 @@ const (
 		"      - path: keep.md # rule entry comment survives\n" +
 		"  agents:\n    folder: 'roles'\n    entries: []\n" +
 		"mcp:\n  servers:\n" +
-		"    one: &shared_server\n      transport: stdio\n      command: [example-mcp]\n" +
-		"    two: *shared_server\n"
+		"    - id: one\n      transport: stdio\n      command: &shared_server [example-mcp]\n" +
+		"    - id: two\n      transport: stdio\n      command: *shared_server\n"
 	testManifestPrefix = "api_version: chameleon.soulcodex.link/v1alpha\nlocations:\n"
-	testManifestTail   = "mcp:\n  servers: {}\n"
+	testManifestTail   = "mcp:\n  servers: []\n"
 )
 
 func TestAgentMembershipEditorPreservesManifestContextAndNoOp(t *testing.T) {

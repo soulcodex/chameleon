@@ -8,6 +8,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
 
 const (
@@ -16,10 +17,15 @@ const (
 	fixOverLineLimit     = "Reduce the file to %d or fewer physical lines, or adjust markdown.max_lines or its exact-path override."
 )
 
-func domainFindings(snapshot Snapshot) []diagnostic.Diagnostic {
+func domainFindings(snapshot Snapshot, presence mcpdomain.EnvPresence) []diagnostic.Diagnostic {
 	findings := make([]diagnostic.Diagnostic, 0)
 	findings = append(findings, lineBudgetFindings(snapshot)...)
 	findings = append(findings, conceptProfileFindings(snapshot)...)
+	if len(snapshot.Manifest.MCP.Servers) > 0 {
+		findings = append(findings, mcpdomain.Findings(
+			snapshot.Manifest.MCP, presence, snapshot.MCPDirectoryStates,
+		)...)
+	}
 	return findings
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 )
 
@@ -40,4 +41,28 @@ func (noopAgents) Delete(context.Context, agent.DeleteRequest) (agent.Report, er
 
 func (noopAgents) Sync(context.Context, agent.SyncRequest) (agent.Report, error) {
 	return agent.Report{}, nil
+}
+
+type noopMCP struct{}
+
+func (noopMCP) Add(context.Context, mcp.AddRequest) (mcp.Report, error) {
+	return mcp.Report{}, nil
+}
+
+func (noopMCP) Delete(context.Context, mcp.DeleteRequest) (mcp.Report, error) {
+	return mcp.Report{}, nil
+}
+
+func (noopMCP) SetEnabled(context.Context, mcp.SetEnabledRequest) (mcp.Report, error) {
+	return mcp.Report{}, nil
+}
+
+func (noopMCP) List(context.Context, mcp.ListRequest) (mcp.ListReport, error) {
+	return mcp.ListReport{}, nil
+}
+
+type noEnvPresence struct{}
+
+func (noEnvPresence) Has(string) bool {
+	return false
 }
