@@ -59,7 +59,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (change.Report, e
 	server.ID = id
 	server.Enabled = false
 	states := copyDirectoryStates(snapshot.CwdStates)
-	if server.Transport == harness.MCPTransportStdio && server.WorkingDirectory.Set && !server.WorkingDirectory.Root {
+	if server.Transport == harness.MCPTransportStdio && server.WorkingDirectory.Kind == harness.MCPWorkingDirectoryRelative {
 		state, err := s.store.DirectoryState(ctx, request.Selection, server.WorkingDirectory.Path)
 		if err != nil {
 			return change.Report{}, err

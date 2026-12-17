@@ -29,10 +29,19 @@ type MCPServer struct {
 	Auth             MCPAuth
 }
 
-// MCPWorkingDirectory preserves an omitted cwd separately from the root ".".
+// MCPWorkingDirectoryKind distinguishes omitted cwd from root and relative intent.
+type MCPWorkingDirectoryKind string
+
+// Supported MCP working-directory intents.
+const (
+	MCPWorkingDirectoryOmitted  MCPWorkingDirectoryKind = ""
+	MCPWorkingDirectoryRoot     MCPWorkingDirectoryKind = "root"
+	MCPWorkingDirectoryRelative MCPWorkingDirectoryKind = "relative"
+)
+
+// MCPWorkingDirectory preserves omitted cwd separately from the root "." and relative paths.
 type MCPWorkingDirectory struct {
-	Set  bool
-	Root bool
+	Kind MCPWorkingDirectoryKind
 	Path RelativePath
 }
 

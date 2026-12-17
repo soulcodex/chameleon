@@ -49,8 +49,8 @@ func TestAddImportPreservesIntentDisablesAndKeepsInput(t *testing.T) {
 	assert.Equal(t, harness.MCPTransportStdio, server.Transport)
 	assert.False(t, server.Enabled)
 	assert.Equal(t, []string{"example-mcp", "--stdio"}, server.Command)
-	assert.True(t, server.WorkingDirectory.Set)
-	assert.True(t, server.WorkingDirectory.Root)
+	assert.Equal(t, harness.MCPWorkingDirectoryRoot, server.WorkingDirectory.Kind)
+	assert.Empty(t, server.WorkingDirectory.Path)
 	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "safe-level"}, server.Environment["LOG_LEVEL"])
 	assert.Equal(t, harness.MCPValue{
 		Kind: harness.MCPValueEnvironment, Env: testTokenEnvName, Prefix: "PrefixMarker ",
@@ -199,4 +199,6 @@ func TestAddCreatesMissingMCPContainerAndDryRunWritesNothing(t *testing.T) {
 	require.True(t, snapshot.ManifestValid, "created MCP container findings=%#v", snapshot.Findings)
 	require.Len(t, snapshot.Manifest.MCP.Servers, 1)
 	assert.Equal(t, harness.PortableID(testTargetID), snapshot.Manifest.MCP.Servers[0].ID)
+	assert.Equal(t, harness.MCPWorkingDirectoryOmitted, snapshot.Manifest.MCP.Servers[0].WorkingDirectory.Kind)
+	assert.Empty(t, snapshot.Manifest.MCP.Servers[0].WorkingDirectory.Path)
 }

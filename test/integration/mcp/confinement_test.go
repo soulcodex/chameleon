@@ -57,8 +57,7 @@ func TestAddRefusesDisallowedCwdAndAllowsContainedDirectory(t *testing.T) {
 		snapshot := f.load()
 		server := snapshot.Manifest.MCP.Servers[0]
 		assert.Equal(t, harness.PortableID("contained"), server.ID)
-		assert.True(t, server.WorkingDirectory.Set)
-		assert.False(t, server.WorkingDirectory.Root)
+		assert.Equal(t, harness.MCPWorkingDirectoryRelative, server.WorkingDirectory.Kind)
 		assert.Equal(t, harness.RelativePath("tools/work"), server.WorkingDirectory.Path)
 		checkReport := f.check()
 		assert.False(t, checkReport.HasErrors(), "check after contained cwd = %#v", checkReport)

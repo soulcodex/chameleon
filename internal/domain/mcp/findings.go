@@ -44,7 +44,7 @@ func Findings(registry harness.MCPRegistry, presence EnvPresence, dirs map[harne
 }
 
 func cwdFindings(server harness.MCPServer, dirs map[harness.PortableID]DirectoryState) []diagnostic.Diagnostic {
-	if server.Transport != harness.MCPTransportStdio || !server.WorkingDirectory.Set || server.WorkingDirectory.Root {
+	if server.Transport != harness.MCPTransportStdio || server.WorkingDirectory.Kind != harness.MCPWorkingDirectoryRelative {
 		return nil
 	}
 	state, probed := dirs[server.ID]

@@ -163,31 +163,31 @@ func TestFindingsReportCwdStates(t *testing.T) {
 			ID:               "root",
 			Transport:        harness.MCPTransportStdio,
 			Command:          []string{testExampleCommand},
-			WorkingDirectory: harness.MCPWorkingDirectory{Set: true, Root: true},
+			WorkingDirectory: harness.MCPWorkingDirectory{Kind: harness.MCPWorkingDirectoryRoot},
 		},
 		{
 			ID:               "present",
 			Transport:        harness.MCPTransportStdio,
 			Command:          []string{testExampleCommand},
-			WorkingDirectory: harness.MCPWorkingDirectory{Set: true, Path: "tools"},
+			WorkingDirectory: harness.MCPWorkingDirectory{Kind: harness.MCPWorkingDirectoryRelative, Path: "tools"},
 		},
 		{
 			ID:               testIDMissing,
 			Transport:        harness.MCPTransportStdio,
 			Command:          []string{testExampleCommand},
-			WorkingDirectory: harness.MCPWorkingDirectory{Set: true, Path: testIDMissing},
+			WorkingDirectory: harness.MCPWorkingDirectory{Kind: harness.MCPWorkingDirectoryRelative, Path: testIDMissing},
 		},
 		{
 			ID:               testIDFile,
 			Transport:        harness.MCPTransportStdio,
 			Command:          []string{testExampleCommand},
-			WorkingDirectory: harness.MCPWorkingDirectory{Set: true, Path: testIDFile},
+			WorkingDirectory: harness.MCPWorkingDirectory{Kind: harness.MCPWorkingDirectoryRelative, Path: testIDFile},
 		},
 		{
 			ID:               testIDEscape,
 			Transport:        harness.MCPTransportStdio,
 			Command:          []string{testExampleCommand},
-			WorkingDirectory: harness.MCPWorkingDirectory{Set: true, Path: testIDEscape},
+			WorkingDirectory: harness.MCPWorkingDirectory{Kind: harness.MCPWorkingDirectoryRelative, Path: testIDEscape},
 		},
 	}}
 	states := map[harness.PortableID]mcpdomain.DirectoryState{

@@ -158,7 +158,7 @@ func mcpDirectoryStates(ctx context.Context, root *os.Root, manifest harness.Man
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if server.Transport != harness.MCPTransportStdio || !server.WorkingDirectory.Set || server.WorkingDirectory.Root {
+		if server.Transport != harness.MCPTransportStdio || server.WorkingDirectory.Kind != harness.MCPWorkingDirectoryRelative {
 			continue
 		}
 		state, err := directoryState(root, server.WorkingDirectory.Path)
