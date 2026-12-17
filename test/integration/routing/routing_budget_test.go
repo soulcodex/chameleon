@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -57,7 +57,7 @@ func TestProposedMarkdownBudgetAtLimitAndNull(t *testing.T) {
 	oversizedAgents := initialAgents + strings.Repeat("oversized outside line\n", 400)
 	writeTestFile(t, nullRoot, testAgentsName, oversizedAgents)
 	service := testRuleService(t, nullBase)
-	selection := check.RootSelection{Explicit: true, Path: nullRoot}
+	selection := source.RootSelection{Explicit: true, Path: nullRoot}
 	report, err := service.Sync(context.Background(), rule.SyncRequest{Selection: selection})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "null sync = report %#v", report)

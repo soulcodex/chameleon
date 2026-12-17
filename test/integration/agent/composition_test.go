@@ -12,6 +12,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	agentdomain "github.com/soulcodex/chameleon/internal/domain/agent"
 )
 
@@ -29,7 +30,7 @@ func TestAddCustomAgentDraftPreservesRoutingAndMembership(t *testing.T) {
 	routerBefore := readTestFile(t, root, testRouterRoot)
 	service := testAgentService(t, base)
 	report, err := service.Add(context.Background(), appagent.AddRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		ID:        testRoleID,
 	})
 	require.NoError(t, err)
@@ -53,7 +54,7 @@ func TestAddCustomAgentDraftPreservesRoutingAndMembership(t *testing.T) {
 	assert.Equal(t, testOldDefaultAgent, readTestFile(t, root, "agents/old.md"), "agent add moved or changed old default container source")
 	assert.Equal(t, unrelated, readTestFile(t, root, testRolesFolder+"/unrelated.md"), "agent add adopted or changed unrelated discovered source")
 	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
-		Root: check.RootSelection{Explicit: true, Path: root},
+		Root: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	assert.False(t, checkReport.HasErrors())
@@ -73,7 +74,7 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Add(context.Background(), appagent.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
 		require.NoError(t, err)
@@ -91,7 +92,7 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Add(context.Background(), appagent.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
 		require.NoError(t, err)
@@ -109,7 +110,7 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Add(context.Background(), appagent.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
 		require.NoError(t, err)
@@ -127,7 +128,7 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 		service := testAgentService(t, base)
 		for _, raw := range []string{"index", "log", "Bad Role"} {
 			_, err := service.Add(context.Background(), appagent.AddRequest{
-				Selection: check.RootSelection{Explicit: true, Path: root},
+				Selection: source.RootSelection{Explicit: true, Path: root},
 				ID:        raw,
 			})
 			assert.True(t, errors.Is(err, agentdomain.ErrAgentID), "Add(%q) error = %v, want ErrAgentID", raw, err)

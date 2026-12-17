@@ -11,6 +11,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -68,7 +69,7 @@ func TestSyncSelectedPrunesAddsPreservesAndIsIdempotent(t *testing.T) {
 	writeTestFile(t, root, testGuidancePrefix+testOutsidePlain, testPlainOutside)
 
 	service := testRuleService(t, base)
-	selection := check.RootSelection{Explicit: true, Path: root}
+	selection := source.RootSelection{Explicit: true, Path: root}
 	report, err := service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "first sync = report %#v", report)
@@ -119,7 +120,7 @@ func TestSyncRefusesInvalidScannedFilenameWithoutWrites(t *testing.T) {
 	manifestBefore := readTestFile(t, root, testManifest)
 	service := testRuleService(t, base)
 	report, err := service.Sync(context.Background(), rule.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	require.Len(t, report.Conflicts, 1)
@@ -139,7 +140,7 @@ func TestExternalActiveMetadataSyncUpdatesRouterAndPreservesManifest(t *testing.
 	initTestHarness(t, base, root)
 	writeManifest(t, root, testGuidance, "300")
 	service := testRuleService(t, base)
-	selection := check.RootSelection{Explicit: true, Path: root}
+	selection := source.RootSelection{Explicit: true, Path: root}
 	report, err := service.Add(context.Background(), rule.AddRequest{
 		Selection: selection, Name: testGoName, Path: testPathDdd, Format: rule.SourceFormatMarkdown,
 	})

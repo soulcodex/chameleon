@@ -4,11 +4,10 @@ import (
 	"context"
 	"os"
 
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
-func openSelectedHarnessRoot(selection check.RootSelection, cwd string) (string, *os.Root, error) {
+func openSelectedHarnessRoot(selection source.RootSelection, cwd string) (string, *os.Root, error) {
 	rootPath, err := resolveRoot(selection, cwd)
 	if err != nil {
 		return "", nil, err

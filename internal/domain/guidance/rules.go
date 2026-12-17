@@ -55,14 +55,6 @@ func ParseRuleSelection(dottedPath string) (RuleSelection, error) {
 	return RuleSelection{Prefix: harness.RelativePath(strings.Join(segments, "/"))}, nil
 }
 
-// Matches reports whether rel belongs to the selected subtree or the whole container.
-func (s RuleSelection) Matches(rel harness.RelativePath) bool {
-	if s.Prefix == "" {
-		return true
-	}
-	return strings.HasPrefix(string(rel), string(s.Prefix)+"/")
-}
-
 func parseRuleSegments(dottedPath string) ([]string, error) {
 	if dottedPath == "" {
 		return nil, nil

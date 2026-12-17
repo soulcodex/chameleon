@@ -5,10 +5,16 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
+
+// RootSelection carries explicit harness root selection intent.
+type RootSelection struct {
+	Explicit bool
+	Path     string
+}
 
 // Category identifies one manifest concept category.
 type Category string
@@ -47,7 +53,7 @@ const (
 
 // LoadRequest carries validated target or scan intent into one confined category snapshot.
 type LoadRequest struct {
-	Selection     check.RootSelection
+	Selection     RootSelection
 	Category      Category
 	InspectTarget bool
 	Target        harness.RelativePath
@@ -60,7 +66,7 @@ type EntrySnapshot struct {
 	Path     harness.RelativePath
 	Status   Status
 	Snapshot change.Snapshot
-	Document check.Document
+	Document guidance.Document
 	Raw      []byte
 	Findings []diagnostic.Diagnostic
 }
@@ -77,7 +83,7 @@ type TargetSnapshot struct {
 // ScannedSource is one Markdown source discovered in the confined category subtree.
 type ScannedSource struct {
 	Path     harness.RelativePath
-	Document check.Document
+	Document guidance.Document
 	Raw      []byte
 	Findings []diagnostic.Diagnostic
 }
@@ -104,7 +110,7 @@ type Snapshot struct {
 type Document struct {
 	Path     harness.RelativePath
 	Raw      []byte
-	Document check.Document
+	Document guidance.Document
 	Findings []diagnostic.Diagnostic
 }
 

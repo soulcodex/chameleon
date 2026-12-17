@@ -8,7 +8,6 @@ import (
 	yamlv4 "go.yaml.in/yaml/v4"
 
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 )
@@ -29,8 +28,8 @@ const (
 )
 
 // Parse frames exact OKF frontmatter and interprets selected metadata.
-func Parse(data []byte, path string) (check.Document, []diagnostic.Diagnostic) {
-	document := check.Document{
+func Parse(data []byte, path string) (guidance.Document, []diagnostic.Diagnostic) {
+	document := guidance.Document{
 		Body: data,
 		Metadata: guidance.Metadata{
 			Status: guidance.StatusStable,
@@ -49,7 +48,6 @@ func Parse(data []byte, path string) (check.Document, []diagnostic.Diagnostic) {
 		return document, nil
 	}
 	document.RawFrontmatter = frontmatter
-	document.Metadata.HasFrontmatter = true
 	if !closed {
 		return document, []diagnostic.Diagnostic{diagnostic.NewError(
 			codeUnclosed, path, diagnostic.Position{Line: 1, Column: 1}, messageUnclosed, fixFrontmatter,

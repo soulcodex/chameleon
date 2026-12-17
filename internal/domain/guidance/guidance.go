@@ -17,9 +17,17 @@ const (
 	StatusUnknown Status = "unknown"
 )
 
+// Document holds preserved frontmatter bytes, body bytes and parsed metadata.
+type Document struct {
+	HasFrontmatter bool
+	RawFrontmatter []byte
+	Body           []byte
+	Metadata       Metadata
+	ParseOK        bool
+}
+
 // Metadata holds parsed known frontmatter fields without reserialization.
 type Metadata struct {
-	HasFrontmatter bool
 	Type           string
 	TypePresent    bool
 	TypeInvalid    bool

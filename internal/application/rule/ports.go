@@ -5,10 +5,10 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -20,7 +20,7 @@ type Report = initialize.Report
 
 // AddRequest is one rules add invocation mapped from CLI input.
 type AddRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	Name      string
 	Path      string
 	Format    string
@@ -29,7 +29,7 @@ type AddRequest struct {
 
 // DeleteRequest is one rules delete invocation mapped from CLI input.
 type DeleteRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	Name      string
 	Path      string
 	DryRun    bool
@@ -37,14 +37,14 @@ type DeleteRequest struct {
 
 // SyncRequest is one rules sync invocation mapped from CLI input.
 type SyncRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	Path      string
 	DryRun    bool
 }
 
 // LoadRequest carries validated target or scan intent into the confined rule snapshot.
 type LoadRequest struct {
-	Selection     check.RootSelection
+	Selection     source.RootSelection
 	InspectTarget bool
 	Target        harness.RelativePath
 	Scan          bool
@@ -66,6 +66,6 @@ type Store interface {
 
 // Markdown parses source metadata and renders the minimal Guidance draft source.
 type Markdown interface {
-	Parse(data []byte, path string) (check.Document, []diagnostic.Diagnostic)
+	Parse(data []byte, path string) (guidance.Document, []diagnostic.Diagnostic)
 	GuidanceDraft() []byte
 }

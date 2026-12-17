@@ -16,7 +16,7 @@ func validateSources(manifest harness.Manifest, sources []source.Document) []dia
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	for _, document := range sources {
 		path := harnessPath(manifest, document.Path)
-		conflicts = append(conflicts, errorFindings(document.Findings)...)
+		conflicts = append(conflicts, diagnostic.Errors(document.Findings)...)
 		if document.Document.ParseOK {
 			for _, finding := range guidance.CheckRule(path, document.Document.Metadata, document.Document.Body) {
 				if finding.Severity == diagnostic.Error {
@@ -24,7 +24,7 @@ func validateSources(manifest harness.Manifest, sources []source.Document) []dia
 				}
 			}
 		}
-		conflicts = append(conflicts, source.MarkdownBudgetFindings(manifest.Markdown, path, document.Raw)...)
+		conflicts = append(conflicts, harness.MarkdownBudgetFindings(manifest.Markdown, path, document.Raw)...)
 	}
 	return conflicts
 }

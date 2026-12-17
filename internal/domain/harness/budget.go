@@ -1,10 +1,9 @@
-package source
+package harness
 
 import (
 	"fmt"
 
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 const (
@@ -13,13 +12,13 @@ const (
 	fixOverLineLimit      = "Reduce the file to %d or fewer physical lines, or adjust markdown.max_lines or its exact-path override."
 )
 
-// MarkdownBudgetFindings reports a proposed source exceeding its effective physical-line ceiling.
-func MarkdownBudgetFindings(policy harness.MarkdownPolicy, path string, raw []byte) []diagnostic.Diagnostic {
-	limit, enabled := policy.LimitFor(harness.RelativePath(path))
+// MarkdownBudgetFindings reports a proposed resource exceeding its effective physical-line ceiling.
+func MarkdownBudgetFindings(policy MarkdownPolicy, path string, raw []byte) []diagnostic.Diagnostic {
+	limit, enabled := policy.LimitFor(RelativePath(path))
 	if !enabled {
 		return nil
 	}
-	count := harness.CountPhysicalLines(raw)
+	count := CountPhysicalLines(raw)
 	if count <= limit {
 		return nil
 	}

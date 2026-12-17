@@ -7,8 +7,8 @@ import (
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	mcpapp "github.com/soulcodex/chameleon/internal/application/mcp"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
@@ -85,7 +85,7 @@ func parseMCPManifest(ctx context.Context, root *os.Root, validator *schema.Vali
 		return safeError(messageValidateManifest, err)
 	}
 	snapshot.Findings = append(snapshot.Findings, findings...)
-	if hasError(findings) {
+	if diagnostic.HasErrors(findings) {
 		return nil
 	}
 	states, err := mcpDirectoryStates(ctx, root, domainManifest)
@@ -99,7 +99,7 @@ func parseMCPManifest(ctx context.Context, root *os.Root, validator *schema.Vali
 }
 
 // ReadImport reads one harness-relative YAML import file through the confined root.
-func (m *Mutator) ReadImport(ctx context.Context, selection check.RootSelection, rel harness.RelativePath) (mcpapp.ImportFile, error) {
+func (m *Mutator) ReadImport(ctx context.Context, selection source.RootSelection, rel harness.RelativePath) (mcpapp.ImportFile, error) {
 	if err := ctx.Err(); err != nil {
 		return mcpapp.ImportFile{}, err
 	}
@@ -135,7 +135,7 @@ func (m *Mutator) ReadImport(ctx context.Context, selection check.RootSelection,
 }
 
 // DirectoryState probes one harness-relative directory through the confined root.
-func (m *Mutator) DirectoryState(ctx context.Context, selection check.RootSelection, rel harness.RelativePath) (mcpdomain.DirectoryState, error) {
+func (m *Mutator) DirectoryState(ctx context.Context, selection source.RootSelection, rel harness.RelativePath) (mcpdomain.DirectoryState, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}

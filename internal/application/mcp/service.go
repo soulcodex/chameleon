@@ -43,7 +43,7 @@ func (s *Service) finish(ctx context.Context, snapshot Snapshot, dryRun bool, ed
 }
 
 func (s *Service) proposedConflicts(manifest harness.Manifest, states map[harness.PortableID]mcpdomain.DirectoryState) []diagnostic.Diagnostic {
-	return errorFindings(mcpdomain.Findings(manifest.MCP, s.presence, states))
+	return diagnostic.Errors(mcpdomain.Findings(manifest.MCP, s.presence, states))
 }
 
 func copyDirectoryStates(states map[harness.PortableID]mcpdomain.DirectoryState) map[harness.PortableID]mcpdomain.DirectoryState {

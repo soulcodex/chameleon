@@ -32,7 +32,7 @@ func (l *loader) loadManifest() error {
 		return safeError(messageValidateManifest, err)
 	}
 	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
-	if hasError(findings) {
+	if diagnostic.HasErrors(findings) {
 		return nil
 	}
 	states, err := mcpDirectoryStates(l.ctx, l.root, domainManifest)
@@ -43,13 +43,4 @@ func (l *loader) loadManifest() error {
 	l.snapshot.MCPDirectoryStates = states
 	l.snapshot.ManifestValid = true
 	return nil
-}
-
-func hasError(findings []diagnostic.Diagnostic) bool {
-	for _, finding := range findings {
-		if finding.Severity == diagnostic.Error {
-			return true
-		}
-	}
-	return false
 }

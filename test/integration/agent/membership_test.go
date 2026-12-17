@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
-	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -29,7 +29,7 @@ func TestAgentAddRefusesAffectedAliasMembershipBeforeSourceWrite(t *testing.T) {
 	before := treeSnapshot(t, root)
 	service := testAgentService(t, base)
 	report, err := service.Add(context.Background(), appagent.AddRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		ID:        testRoleID,
 	})
 	require.NoError(t, err)

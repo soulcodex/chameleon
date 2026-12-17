@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
-	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 func TestDeleteResolvesCanonicalIDAtAlternatePath(t *testing.T) {
@@ -28,7 +28,7 @@ func TestDeleteResolvesCanonicalIDAtAlternatePath(t *testing.T) {
 	routerBefore := readTestFile(t, root, testRouterRoot)
 	service := testAgentService(t, base)
 	report, err := service.Delete(context.Background(), appagent.DeleteRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		ID:        testRoleID,
 	})
 	require.NoError(t, err)
@@ -59,7 +59,7 @@ func TestDeleteRefusesUnknownMissingSymlinkAndDuplicateSources(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Delete(context.Background(), appagent.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
 		require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestDeleteRefusesUnknownMissingSymlinkAndDuplicateSources(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Delete(context.Background(), appagent.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
 		require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestDeleteRefusesUnknownMissingSymlinkAndDuplicateSources(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Delete(context.Background(), appagent.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        "linked",
 		})
 		require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestDeleteRefusesUnknownMissingSymlinkAndDuplicateSources(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Delete(context.Background(), appagent.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			ID:        testDupRoleID,
 		})
 		require.NoError(t, err)

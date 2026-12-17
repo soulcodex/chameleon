@@ -4,13 +4,11 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	"github.com/soulcodex/chameleon/internal/domain/routing"
 )
 
-// Service owns safe init and reusable lazy-routing updates.
+// Service owns safe harness initialization and derived routing planning.
 type Service struct {
 	store     Store
 	generator Generator
@@ -83,65 +81,6 @@ func (s *Service) Init(ctx context.Context, request Request) (Report, error) {
 		return report, nil
 	}
 	outcome, err := s.store.Commit(ctx, snapshot.Root, plan)
-	applyOutcome(&report, outcome)
-	return report, err
-}
-
-// RefreshRouting recomputes lazy routing for the current manifest and commits owned changes.
-func (s *Service) RefreshRouting(ctx context.Context, request RefreshRequest) (Report, error) {
-	if err := ctx.Err(); err != nil {
-		return Report{}, err
-	}
-	if request.Selection.Positional != "" && request.Selection.Explicit {
-		return Report{}, ErrAmbiguousRoot
-	}
-	snapshot, err := s.store.LoadRouting(ctx, request.Selection)
-	if err != nil {
-		return Report{}, err
-	}
-	conflicts := errorFindings(snapshot.Findings)
-	if !snapshot.ManifestValid && len(conflicts) == 0 {
-		conflicts = append(conflicts, conflict(
-			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,
-		))
-	}
-	if len(conflicts) > 0 {
-		return Report{Conflicts: sortConflicts(conflicts)}, nil
-	}
-	for _, document := range snapshot.Rules {
-		for _, finding := range guidance.CheckRule(string(document.Path), document.Metadata, document.Body) {
-			if finding.Severity == diagnostic.Error {
-				conflicts = append(conflicts, finding)
-			}
-		}
-	}
-	conflicts = append(conflicts, targetConflicts(snapshot.Agents, snapshot.Router)...)
-	if len(conflicts) > 0 {
-		return Report{Conflicts: sortConflicts(conflicts)}, nil
-	}
-	routingRules := make([]routing.Rule, 0, len(snapshot.Rules))
-	for _, document := range snapshot.Rules {
-		routingRules = append(routingRules, routing.Rule{
-			Path:     document.Path,
-			Metadata: document.Metadata,
-			Body:     document.Body,
-		})
-	}
-	routingConflicts, actions := s.planner.Plan(RoutingInput{
-		Agents: snapshot.Agents,
-		Router: snapshot.Router,
-		Mode:   snapshot.Manifest.Router,
-		Plan:   routing.Build(routingRules),
-		Policy: snapshot.Manifest.Markdown,
-	})
-	if len(routingConflicts) > 0 {
-		return Report{Conflicts: sortConflicts(routingConflicts)}, nil
-	}
-	report := Report{Proposed: change.Summarize(actions)}
-	if len(actions) == 0 {
-		return report, nil
-	}
-	outcome, err := s.store.Commit(ctx, snapshot.Root, change.Plan{Actions: actions})
 	applyOutcome(&report, outcome)
 	return report, err
 }

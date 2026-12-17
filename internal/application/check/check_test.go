@@ -57,7 +57,7 @@ func validRule(path string, meta guidance.Metadata) check.Resource {
 		Kind: check.ResourceRule,
 		Path: path,
 		Raw:  []byte("---\ntype: Guidance\n---\nbody\n"),
-		Document: &check.Document{
+		Document: &guidance.Document{
 			Body:     []byte(testDocumentBody),
 			ParseOK:  true,
 			Metadata: meta,
@@ -83,7 +83,7 @@ func validAgent(path, id string, status guidance.Status) check.Resource {
 		Kind: check.ResourceAgent,
 		Path: path,
 		Raw:  []byte("---\ntype: Agent\nid: role\n---\nbody\n"),
-		Document: &check.Document{
+		Document: &guidance.Document{
 			Body:     []byte(testDocumentBody),
 			ParseOK:  true,
 			Metadata: meta,
@@ -160,7 +160,7 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 				Kind:     check.ResourceRule,
 				Path:     overPath,
 				Raw:      []byte(raw),
-				Document: &check.Document{Body: []byte("body\n"), ParseOK: true, Metadata: overMeta},
+				Document: &guidance.Document{Body: []byte("body\n"), ParseOK: true, Metadata: overMeta},
 			},
 		}
 	}
@@ -218,7 +218,7 @@ func TestCheckRoutingProfileFindings(t *testing.T) {
 				Kind: check.ResourceRule,
 				Path: "rules/incomplete.md",
 				Raw:  []byte("---\ntype: Guidance\n---\n   \n"),
-				Document: &check.Document{
+				Document: &guidance.Document{
 					Body:     []byte("   \n"),
 					ParseOK:  true,
 					Metadata: incompleteMeta,
@@ -228,7 +228,7 @@ func TestCheckRoutingProfileFindings(t *testing.T) {
 				Kind: check.ResourceRule,
 				Path: "rules/draft-incomplete.md",
 				Raw:  []byte("---\ntype: Guidance\nstatus: draft\n---\n"),
-				Document: &check.Document{
+				Document: &guidance.Document{
 					ParseOK: true,
 					Metadata: guidance.Metadata{
 						Type: testGuidanceType, TypePresent: true, TypePos: diagnostic.Position{Line: 1, Column: 1},

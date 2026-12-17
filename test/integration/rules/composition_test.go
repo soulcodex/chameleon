@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -27,7 +27,7 @@ func TestAddRefusesEditedGeneratedRouterWithoutWrites(t *testing.T) {
 	before := treeSnapshot(t, root)
 	service := testRuleService(t, base)
 	report, err := service.Add(context.Background(), rule.AddRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		Name:      testGoName,
 		Path:      testPathDdd,
 		Format:    rule.SourceFormatMarkdown,
@@ -48,7 +48,7 @@ func TestSyncRefusesPlainSelectedMarkdownWithoutPartialPruning(t *testing.T) {
 	before := treeSnapshot(t, root)
 	service := testRuleService(t, base)
 	report, err := service.Sync(context.Background(), rule.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		Path:      testPathDdd,
 	})
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestSyncRefusesOverBudgetProposalWithoutWrites(t *testing.T) {
 	before := treeSnapshot(t, root)
 	service := testRuleService(t, base)
 	report, err := service.Sync(context.Background(), rule.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		Path:      testPathDdd,
 	})
 	require.NoError(t, err)

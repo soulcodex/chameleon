@@ -13,6 +13,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -35,7 +36,7 @@ func TestSyncRegistersAlternateNestedSourcePreservingMetadataBodyModeAndNoOp(t *
 	agentsBefore := readTestFile(t, root, testAgentsRoot)
 	routerBefore := readTestFile(t, root, testRouterRoot)
 	service := testAgentService(t, base)
-	selection := check.RootSelection{Explicit: true, Path: root}
+	selection := source.RootSelection{Explicit: true, Path: root}
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{Selection: selection})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), testSyncReport, report)
@@ -75,7 +76,7 @@ func TestSyncReconcilesMissingMembershipBeforeValidatingAndAddsValid(t *testing.
 	routerBefore := readTestFile(t, root, testRouterRoot)
 	service := testAgentService(t, base)
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), testSyncReport, report)
@@ -142,7 +143,7 @@ func TestSyncRefusesInvalidCategoryScanWithoutWrites(t *testing.T) {
 			before := treeSnapshot(t, root)
 			service := testAgentService(t, base)
 			report, err := service.Sync(context.Background(), appagent.SyncRequest{
-				Selection: check.RootSelection{Explicit: true, Path: root},
+				Selection: source.RootSelection{Explicit: true, Path: root},
 			})
 			require.NoError(t, err)
 			require.True(t, report.HasConflicts(), testSyncReport, report)
@@ -160,7 +161,7 @@ func TestSyncRefusesInvalidCategoryScanWithoutWrites(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		report, err := service.Sync(context.Background(), appagent.SyncRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 		})
 		require.NoError(t, err)
 		require.True(t, report.HasConflicts(), testSyncReport, report)
@@ -191,7 +192,7 @@ func TestSyncNoOpPreservesUnusualManifestBytes(t *testing.T) {
 	before := treeSnapshot(t, root)
 	service := testAgentService(t, base)
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), testSyncReport, report)

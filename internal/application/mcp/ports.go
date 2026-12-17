@@ -5,8 +5,8 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
@@ -17,7 +17,7 @@ type Report = initialize.Report
 
 // AddRequest is one mcp add invocation mapped from CLI input.
 type AddRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	ID        string
 	File      string
 	DryRun    bool
@@ -25,14 +25,14 @@ type AddRequest struct {
 
 // DeleteRequest is one mcp delete invocation mapped from CLI input.
 type DeleteRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	ID        string
 	DryRun    bool
 }
 
 // SetEnabledRequest is one mcp enable or disable invocation mapped from CLI input.
 type SetEnabledRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	ID        string
 	Enabled   bool
 	DryRun    bool
@@ -40,7 +40,7 @@ type SetEnabledRequest struct {
 
 // ListRequest is one read-only mcp list invocation mapped from CLI input.
 type ListRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 	ID        string
 }
 
@@ -56,7 +56,7 @@ type Snapshot struct {
 
 // LoadRequest carries selected harness root intent into one confined snapshot.
 type LoadRequest struct {
-	Selection check.RootSelection
+	Selection source.RootSelection
 }
 
 // Reader is the read-only MCP snapshot capability consumed by list.
@@ -74,8 +74,8 @@ type ImportFile struct {
 // Store is the narrow confined MCP snapshot, import, cwd probe and commit port.
 type Store interface {
 	LoadMCP(ctx context.Context, request LoadRequest) (Snapshot, error)
-	ReadImport(ctx context.Context, selection check.RootSelection, path harness.RelativePath) (ImportFile, error)
-	DirectoryState(ctx context.Context, selection check.RootSelection, path harness.RelativePath) (mcpdomain.DirectoryState, error)
+	ReadImport(ctx context.Context, selection source.RootSelection, path harness.RelativePath) (ImportFile, error)
+	DirectoryState(ctx context.Context, selection source.RootSelection, path harness.RelativePath) (mcpdomain.DirectoryState, error)
 	Commit(ctx context.Context, root string, plan change.Plan) (change.Outcome, error)
 }
 

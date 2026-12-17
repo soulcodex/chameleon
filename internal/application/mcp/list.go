@@ -35,7 +35,7 @@ func (l Lister) List(ctx context.Context, request ListRequest) (ListReport, erro
 	if err != nil {
 		return ListReport{}, err
 	}
-	conflicts := errorFindings(snapshot.Findings)
+	conflicts := diagnostic.Errors(snapshot.Findings)
 	if !snapshot.ManifestValid && len(conflicts) == 0 {
 		conflicts = append(conflicts, conflict(
 			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,

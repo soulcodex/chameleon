@@ -6,6 +6,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/source"
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 )
 
@@ -30,7 +31,7 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error)
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
-	conflicts = append(conflicts, errorFindings(snapshot.Scan.Findings)...)
+	conflicts = append(conflicts, diagnostic.Errors(snapshot.Scan.Findings)...)
 	reconciled := source.Reconcile(
 		snapshot.Manifest,
 		source.CategoryRules,
@@ -50,7 +51,7 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error)
 		if err != nil {
 			return Report{}, err
 		}
-		if editConflicts := errorFindings(edited.Findings); len(editConflicts) > 0 {
+		if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 			return conflictReport(request.DryRun, editConflicts), nil
 		}
 		if !edited.Changed {

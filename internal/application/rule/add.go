@@ -70,7 +70,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if editConflicts := errorFindings(edited.Findings); len(editConflicts) > 0 {
+	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {
@@ -89,7 +89,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 }
 
 func addPreflightConflicts(snapshot Snapshot, rel harness.RelativePath, sourcePath string) []diagnostic.Diagnostic {
-	conflicts := errorFindings(snapshot.Target.Findings)
+	conflicts := diagnostic.Errors(snapshot.Target.Findings)
 	conflicts = append(conflicts, membershipCollisionConflicts(snapshot.Manifest, snapshot.Manifest.Locations.Rules.Entries)...)
 	if snapshot.Target.Exists {
 		conflicts = append(conflicts, conflict(

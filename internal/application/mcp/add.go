@@ -39,7 +39,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if importConflicts := errorFindings(imported.Findings); len(importConflicts) > 0 {
+	if importConflicts := diagnostic.Errors(imported.Findings); len(importConflicts) > 0 {
 		return conflictReport(request.DryRun, importConflicts), nil
 	}
 	importPath := string(rel)
@@ -47,7 +47,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if parseConflicts := errorFindings(parseFindings); len(parseConflicts) > 0 {
+	if parseConflicts := diagnostic.Errors(parseFindings); len(parseConflicts) > 0 {
 		return conflictReport(request.DryRun, parseConflicts), nil
 	}
 	if server.ID != "" && server.ID != id {
@@ -69,7 +69,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if editConflicts := errorFindings(edit.Findings); len(editConflicts) > 0 {
+	if editConflicts := diagnostic.Errors(edit.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edit.Changed {

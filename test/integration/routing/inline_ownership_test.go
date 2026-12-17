@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 func setupOwnedInlineHarness(t *testing.T, base string) (string, *rule.Service) {
@@ -23,7 +23,7 @@ func setupOwnedInlineHarness(t *testing.T, base string) (string, *rule.Service) 
 	writeTestFile(t, root, filepath.Join(testRulesFolder, testActiveFileName), testActiveRule)
 	service := testRuleService(t, base)
 	report, err := service.Sync(context.Background(), rule.SyncRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "inline setup sync = report %#v", report)
@@ -56,7 +56,7 @@ func TestInlineRefreshRefusesEditedInlinePayload(t *testing.T) {
 			}
 			before := treeSnapshot(t, root)
 			report, err := service.Sync(context.Background(), rule.SyncRequest{
-				Selection: check.RootSelection{Explicit: true, Path: root},
+				Selection: source.RootSelection{Explicit: true, Path: root},
 			})
 			require.NoError(t, err)
 			require.Len(t, report.Conflicts, 1)

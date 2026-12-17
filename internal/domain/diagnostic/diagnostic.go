@@ -53,3 +53,24 @@ func NewWarning(code, path string, pos Position, message, fix string) Diagnostic
 		Fix:      fix,
 	}
 }
+
+// Errors returns error findings in input order without normalization or sorting.
+func Errors(findings []Diagnostic) []Diagnostic {
+	errors := make([]Diagnostic, 0)
+	for _, finding := range findings {
+		if finding.Severity == Error {
+			errors = append(errors, finding)
+		}
+	}
+	return errors
+}
+
+// HasErrors reports whether any finding has error severity.
+func HasErrors(findings []Diagnostic) bool {
+	for _, finding := range findings {
+		if finding.Severity == Error {
+			return true
+		}
+	}
+	return false
+}

@@ -9,6 +9,14 @@ import (
 // ManifestFileName is the sole authoring manifest filename.
 const ManifestFileName = "chameleon.yaml"
 
+// Root control filenames owned by harness locations and mutation roots.
+const (
+	AgentsFileName    = "AGENTS.md"
+	RouterFileName    = "ROUTER.md"
+	LockFileName      = "chameleon.skills.lock.json"
+	GitignoreFileName = ".gitignore"
+)
+
 // Default folder values used when a manifest or location omits a folder.
 const (
 	DefaultRulesFolder    Folder = "rules"

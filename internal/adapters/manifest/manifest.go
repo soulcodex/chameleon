@@ -54,7 +54,7 @@ func Parse(projection yaml.Projection, path string, validator *schema.Validator)
 	decoder.decodePolicy(root)
 	decoder.decodeLocations(root)
 	decoder.decodeMCP(root)
-	if hasErrors(decoder.findings) {
+	if diagnostic.HasErrors(decoder.findings) {
 		return decoder.manifest, decoder.findings, nil
 	}
 	decoder.findings = append(decoder.findings, decoder.manifest.Validate()...)
@@ -162,13 +162,4 @@ func positionForPointer(positions map[string]diagnostic.Position, pointer string
 		}
 		pointer = pointer[:index]
 	}
-}
-
-func hasErrors(findings []diagnostic.Diagnostic) bool {
-	for _, finding := range findings {
-		if finding.Severity == diagnostic.Error {
-			return true
-		}
-	}
-	return false
 }

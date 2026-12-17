@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -137,27 +136,11 @@ func verifyOwnedRouter(router change.Snapshot, digest string, conflicts *[]diagn
 
 func budgetConflicts(policy harness.MarkdownPolicy, agentsData, routerData []byte, mode harness.RouterMode) []diagnostic.Diagnostic {
 	conflicts := make([]diagnostic.Diagnostic, 0)
-	conflicts = append(conflicts, lineBudgetConflict(policy, agentsName, agentsData)...)
+	conflicts = append(conflicts, harness.MarkdownBudgetFindings(policy, agentsName, agentsData)...)
 	if mode == harness.RouterFile {
-		conflicts = append(conflicts, lineBudgetConflict(policy, routerName, routerData)...)
+		conflicts = append(conflicts, harness.MarkdownBudgetFindings(policy, routerName, routerData)...)
 	}
 	return conflicts
-}
-
-func lineBudgetConflict(policy harness.MarkdownPolicy, path string, data []byte) []diagnostic.Diagnostic {
-	limit, enabled := policy.LimitFor(harness.RelativePath(path))
-	if !enabled {
-		return nil
-	}
-	count := harness.CountPhysicalLines(data)
-	if count <= limit {
-		return nil
-	}
-	return []diagnostic.Diagnostic{conflict(
-		codeMarkdownOverLimit, path,
-		fmt.Sprintf(messageOverLineLimit, count, limit),
-		fmt.Sprintf(fixOverLineLimit, limit),
-	)}
 }
 
 func sha256Hex(data []byte) string {

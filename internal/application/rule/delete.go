@@ -64,7 +64,7 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 	if err != nil {
 		return Report{}, err
 	}
-	if editConflicts := errorFindings(edited.Findings); len(editConflicts) > 0 {
+	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {
@@ -92,7 +92,7 @@ func deletePreflightConflicts(snapshot Snapshot, rel harness.RelativePath, sourc
 			codeNotRegistered, sourcePath, messageNotRegistered, fixNotRegistered,
 		))
 	}
-	targetFindings := errorFindings(snapshot.Target.Findings)
+	targetFindings := diagnostic.Errors(snapshot.Target.Findings)
 	if len(targetFindings) > 0 {
 		conflicts = append(conflicts, targetFindings...)
 		return conflicts

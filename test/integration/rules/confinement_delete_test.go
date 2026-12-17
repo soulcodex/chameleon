@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -46,7 +46,7 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		service := testRuleService(t, base)
 		report, err := service.Sync(context.Background(), rule.SyncRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 		})
 		require.NoError(t, err)
 		require.Len(t, report.Conflicts, 1)
@@ -69,7 +69,7 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		service := testRuleService(t, base)
 		report, err := service.Add(context.Background(), rule.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      testLeafName, Format: rule.SourceFormatMarkdown,
 		})
 		require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		before := treeSnapshot(t, root)
 		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		report, err := service.Add(context.Background(), rule.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      testGoName, Path: "linked", Format: rule.SourceFormatMarkdown,
 		})
 		require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		writeTestFile(t, root, testCaseFile, testCaseSource)
 		beforeCase := treeSnapshot(t, root)
 		report, err = service.Add(context.Background(), rule.AddRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      testGoName, Format: rule.SourceFormatMarkdown,
 		})
 		require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestDeleteRemovesOnlyRegisteredRegularSource(t *testing.T) {
 	writeTestFile(t, root, testDeleteOutsidePath, outsideSource)
 	service := testRuleService(t, base)
 	report, err := service.Delete(context.Background(), rule.DeleteRequest{
-		Selection: check.RootSelection{Explicit: true, Path: root},
+		Selection: source.RootSelection{Explicit: true, Path: root},
 		Name:      testGoName, Path: testPathDdd,
 	})
 	require.NoError(t, err)
@@ -183,7 +183,7 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testRuleService(t, base)
 		report, err := service.Delete(context.Background(), rule.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      "unregistered", Path: testPathDdd,
 		})
 		require.NoError(t, err)
@@ -201,7 +201,7 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testRuleService(t, base)
 		report, err := service.Delete(context.Background(), rule.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      "ghost", Path: testPathDdd,
 		})
 		require.NoError(t, err)
@@ -221,7 +221,7 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 		before := treeSnapshot(t, root)
 		service := testRuleService(t, base)
 		report, err := service.Delete(context.Background(), rule.DeleteRequest{
-			Selection: check.RootSelection{Explicit: true, Path: root},
+			Selection: source.RootSelection{Explicit: true, Path: root},
 			Name:      "link", Path: testPathDdd,
 		})
 		require.NoError(t, err)

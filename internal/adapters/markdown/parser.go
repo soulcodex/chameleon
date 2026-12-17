@@ -1,8 +1,8 @@
 package markdown
 
 import (
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -26,7 +26,7 @@ const (
 type Parser struct{}
 
 // Parse frames source frontmatter and extracts selected OKF metadata.
-func (Parser) Parse(data []byte, path string) (check.Document, []diagnostic.Diagnostic) {
+func (Parser) Parse(data []byte, path string) (guidance.Document, []diagnostic.Diagnostic) {
 	return Parse(data, path)
 }
 

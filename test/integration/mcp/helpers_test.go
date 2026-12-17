@@ -16,6 +16,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	appmcp "github.com/soulcodex/chameleon/internal/application/mcp"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
 
@@ -97,8 +98,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 }
 
-func (f *fixture) selection() check.RootSelection {
-	return check.RootSelection{Explicit: true, Path: f.root}
+func (f *fixture) selection() source.RootSelection {
+	return source.RootSelection{Explicit: true, Path: f.root}
 }
 
 func (f *fixture) add(id, file string, dryRun bool) (appmcp.Report, error) {

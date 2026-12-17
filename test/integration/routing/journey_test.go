@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 func TestRoutingFileInlineFileJourney(t *testing.T) {
@@ -28,7 +28,7 @@ func TestRoutingFileInlineFileJourney(t *testing.T) {
 	writeTestFile(t, root, filepath.Join(testGuidanceFolder, "nested", "other.md"), testNestedRule)
 
 	service := testRuleService(t, base)
-	selection := check.RootSelection{Explicit: true, Path: root}
+	selection := source.RootSelection{Explicit: true, Path: root}
 	report, err := service.Sync(context.Background(), rule.SyncRequest{Selection: selection})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "first sync = report %#v", report)

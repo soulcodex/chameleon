@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	lockFileName        = "chameleon.skills.lock.json"
-	agentsRootName      = "AGENTS.md"
-	routerRootName      = "ROUTER.md"
+	lockFileName        = harness.LockFileName
+	agentsRootName      = harness.AgentsFileName
+	routerRootName      = harness.RouterFileName
 	codeLockDuplicate   = "lock.duplicate_key"
 	codeLockInvalidJSON = "lock.invalid_json"
 	codeLockSchema      = "lock.schema_invalid"
@@ -123,10 +123,9 @@ func (l *loader) loadAdapters() error {
 			continue
 		}
 		l.snapshot.Resources = append(l.snapshot.Resources, check.Resource{
-			Kind:      check.ResourceAdapterSettings,
-			Path:      harnessPath,
-			Raw:       data,
-			AdapterID: string(entry.ID),
+			Kind: check.ResourceAdapterSettings,
+			Path: harnessPath,
+			Raw:  data,
 		})
 	}
 	return nil

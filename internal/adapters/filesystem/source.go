@@ -10,6 +10,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -77,7 +78,7 @@ func (s *Source) Load(ctx context.Context, request check.Request) (check.Snapsho
 	return loader.snapshot, nil
 }
 
-func resolveRoot(selection check.RootSelection, cwd string) (string, error) {
+func resolveRoot(selection source.RootSelection, cwd string) (string, error) {
 	if selection.Explicit {
 		if selection.Path == "" {
 			return "", errRootNotDirectory

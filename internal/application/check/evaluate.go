@@ -1,7 +1,6 @@
 package check
 
 import (
-	"fmt"
 	"sort"
 
 	"github.com/soulcodex/chameleon/internal/domain/agent"
@@ -9,12 +8,6 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
-)
-
-const (
-	codeOverLineLimit    = "markdown.over_line_limit"
-	messageOverLineLimit = "Resource has %d physical lines, exceeding the %d-line limit."
-	fixOverLineLimit     = "Reduce the file to %d or fewer physical lines, or adjust markdown.max_lines or its exact-path override."
 )
 
 func domainFindings(snapshot Snapshot, presence mcpdomain.EnvPresence) []diagnostic.Diagnostic {
@@ -35,21 +28,9 @@ func lineBudgetFindings(snapshot Snapshot) []diagnostic.Diagnostic {
 		if !isMarkdownKind(resource.Kind) {
 			continue
 		}
-		limit, enabled := snapshot.Manifest.Markdown.LimitFor(harness.RelativePath(resource.Path))
-		if !enabled {
-			continue
-		}
-		count := harness.CountPhysicalLines(resource.Raw)
-		if count <= limit {
-			continue
-		}
-		findings = append(findings, diagnostic.NewError(
-			codeOverLineLimit,
-			resource.Path,
-			diagnostic.Position{},
-			fmt.Sprintf(messageOverLineLimit, count, limit),
-			fmt.Sprintf(fixOverLineLimit, limit),
-		))
+		findings = append(findings, harness.MarkdownBudgetFindings(
+			snapshot.Manifest.Markdown, resource.Path, resource.Raw,
+		)...)
 	}
 	return findings
 }

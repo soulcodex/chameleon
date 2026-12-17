@@ -4,21 +4,16 @@ package check
 import (
 	"context"
 
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
 
-// RootSelection carries explicit harness root selection intent.
-type RootSelection struct {
-	Explicit bool
-	Path     string
-}
-
 // Request is one offline check invocation.
 type Request struct {
-	Root RootSelection
+	Root source.RootSelection
 }
 
 // ResourceKind classifies one read resource in the current resource set.
@@ -37,22 +32,12 @@ const (
 	ResourceAdapterSettings ResourceKind = "adapter_settings"
 )
 
-// Document holds preserved frontmatter bytes, body bytes and parsed metadata.
-type Document struct {
-	HasFrontmatter bool
-	RawFrontmatter []byte
-	Body           []byte
-	Metadata       guidance.Metadata
-	ParseOK        bool
-}
-
 // Resource is one read-only source file available to the selected resource set.
 type Resource struct {
-	Kind      ResourceKind
-	Path      string
-	Raw       []byte
-	Document  *Document
-	AdapterID string
+	Kind     ResourceKind
+	Path     string
+	Raw      []byte
+	Document *guidance.Document
 }
 
 // Snapshot is the complete parsed read-only input to the check engine.

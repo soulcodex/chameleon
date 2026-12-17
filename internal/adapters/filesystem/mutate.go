@@ -11,9 +11,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
-	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -60,81 +58,19 @@ func (m *Mutator) Inspect(ctx context.Context, selection initialize.RootSelectio
 	} else if !errors.Is(manifestErr, fs.ErrNotExist) {
 		return initialize.Snapshot{}, safeError("inspect manifest path", manifestErr)
 	}
-	if snapshot.Agents, err = readMutationSnapshot(root, "AGENTS.md"); err != nil {
+	if snapshot.Agents, err = readMutationSnapshot(root, harness.AgentsFileName); err != nil {
 		return initialize.Snapshot{}, err
 	}
-	if snapshot.Router, err = readMutationSnapshot(root, "ROUTER.md"); err != nil {
+	if snapshot.Router, err = readMutationSnapshot(root, harness.RouterFileName); err != nil {
 		return initialize.Snapshot{}, err
 	}
-	if snapshot.Gitignore, err = readMutationSnapshot(root, ".gitignore"); err != nil {
+	if snapshot.Gitignore, err = readMutationSnapshot(root, harness.GitignoreFileName); err != nil {
 		return initialize.Snapshot{}, err
 	}
-	if snapshot.Lock, err = readMutationSnapshot(root, "chameleon.skills.lock.json"); err != nil {
+	if snapshot.Lock, err = readMutationSnapshot(root, harness.LockFileName); err != nil {
 		return initialize.Snapshot{}, err
 	}
 	return snapshot, nil
-}
-
-// LoadRouting reads the existing manifest, declared rules and routing targets without locking.
-func (m *Mutator) LoadRouting(ctx context.Context, selection initialize.RootSelection) (initialize.RoutingSnapshot, error) {
-	if err := ctx.Err(); err != nil {
-		return initialize.RoutingSnapshot{}, err
-	}
-	checkSelection := check.RootSelection{Explicit: selection.Explicit, Path: selection.Path}
-	if selection.Positional != "" {
-		checkSelection = check.RootSelection{Explicit: true, Path: selection.Positional}
-	}
-	rootPath, err := resolveRoot(checkSelection, m.cwd)
-	if err != nil {
-		return initialize.RoutingSnapshot{}, err
-	}
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return initialize.RoutingSnapshot{}, safeError(messageOpenHarnessRoot, err)
-	}
-	defer func() { _ = root.Close() }()
-	loader := &loader{
-		ctx:       ctx,
-		root:      root,
-		validator: m.validator,
-		snapshot: check.Snapshot{
-			Resources: make([]check.Resource, 0),
-			Findings:  make([]diagnostic.Diagnostic, 0),
-		},
-	}
-	if err := loader.loadManifest(); err != nil {
-		return initialize.RoutingSnapshot{}, err
-	}
-	result := initialize.RoutingSnapshot{
-		Root:          rootPath,
-		Manifest:      loader.snapshot.Manifest,
-		ManifestValid: loader.snapshot.ManifestValid,
-		Rules:         make([]initialize.RuleDocument, 0),
-	}
-	if result.ManifestValid {
-		locations := loader.snapshot.Manifest.Locations
-		if err := loader.loadConceptCategory(check.ResourceRule, locations.Rules.Folder, locations.Rules.Entries); err != nil {
-			return initialize.RoutingSnapshot{}, err
-		}
-		for _, resource := range loader.snapshot.Resources {
-			if resource.Kind != check.ResourceRule || resource.Document == nil {
-				continue
-			}
-			result.Rules = append(result.Rules, initialize.RuleDocument{
-				Path:     harness.ResourcePath(resource.Path),
-				Metadata: resource.Document.Metadata,
-				Body:     resource.Document.Body,
-			})
-		}
-	}
-	result.Findings = append(result.Findings, loader.snapshot.Findings...)
-	if result.Agents, err = readMutationSnapshot(root, "AGENTS.md"); err != nil {
-		return initialize.RoutingSnapshot{}, err
-	}
-	if result.Router, err = readMutationSnapshot(root, "ROUTER.md"); err != nil {
-		return initialize.RoutingSnapshot{}, err
-	}
-	return result, nil
 }
 
 func resolveInitRoot(selection initialize.RootSelection, cwd string) (string, bool, error) {

@@ -65,7 +65,7 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 	if err != nil {
 		return Report{}, err
 	}
-	if editConflicts := errorFindings(edited.Findings); len(editConflicts) > 0 {
+	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {

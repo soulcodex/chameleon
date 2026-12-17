@@ -88,7 +88,7 @@ func (l *categorySnapshotLoader) loadManifest() error {
 		return safeError(messageValidateManifest, err)
 	}
 	l.findings = append(l.findings, findings...)
-	if hasError(findings) {
+	if diagnostic.HasErrors(findings) {
 		return nil
 	}
 	l.result.Manifest = domainManifest

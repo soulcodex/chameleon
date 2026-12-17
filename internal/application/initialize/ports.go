@@ -7,7 +7,6 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	"github.com/soulcodex/chameleon/internal/domain/routing"
 )
@@ -29,11 +28,6 @@ type Request struct {
 	DryRun         bool
 }
 
-// RefreshRequest is one reusable lazy-routing update invocation.
-type RefreshRequest struct {
-	Selection RootSelection
-}
-
 // Snapshot holds read-only preflight state for init.
 type Snapshot struct {
 	Root           string
@@ -43,24 +37,6 @@ type Snapshot struct {
 	Router         change.Snapshot
 	Gitignore      change.Snapshot
 	Lock           change.Snapshot
-}
-
-// RuleDocument is one declared rule source read for routing planning.
-type RuleDocument struct {
-	Path     harness.ResourcePath
-	Metadata guidance.Metadata
-	Body     []byte
-}
-
-// RoutingSnapshot holds read-only preflight state for a routing update.
-type RoutingSnapshot struct {
-	Root          string
-	Manifest      harness.Manifest
-	ManifestValid bool
-	Findings      []diagnostic.Diagnostic
-	Rules         []RuleDocument
-	Agents        change.Snapshot
-	Router        change.Snapshot
 }
 
 // Report distinguishes proposed, committed, failed and remaining actions.
@@ -87,7 +63,6 @@ func (r Report) Renderable() bool {
 // Store is the narrow mutation preflight and commit port separate from check reads.
 type Store interface {
 	Inspect(ctx context.Context, selection RootSelection) (Snapshot, error)
-	LoadRouting(ctx context.Context, selection RootSelection) (RoutingSnapshot, error)
 	Commit(ctx context.Context, root string, plan change.Plan) (change.Outcome, error)
 }
 

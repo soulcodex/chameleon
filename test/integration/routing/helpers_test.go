@@ -18,6 +18,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -121,7 +122,7 @@ func runRoutingCheck(t *testing.T, base, root string) check.Report {
 	t.Helper()
 	validator := testValidator(t)
 	report, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
-		Root: check.RootSelection{Explicit: true, Path: root},
+		Root: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)
 	return report

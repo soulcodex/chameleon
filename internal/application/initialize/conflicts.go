@@ -44,16 +44,6 @@ func targetConflicts(agents, router change.Snapshot) []diagnostic.Diagnostic {
 	return conflicts
 }
 
-func errorFindings(findings []diagnostic.Diagnostic) []diagnostic.Diagnostic {
-	errors := make([]diagnostic.Diagnostic, 0)
-	for _, finding := range findings {
-		if finding.Severity == diagnostic.Error {
-			errors = append(errors, finding)
-		}
-	}
-	return errors
-}
-
 func sortConflicts(conflicts []diagnostic.Diagnostic) []diagnostic.Diagnostic {
 	ordered := append([]diagnostic.Diagnostic(nil), conflicts...)
 	sort.SliceStable(ordered, func(i, j int) bool {

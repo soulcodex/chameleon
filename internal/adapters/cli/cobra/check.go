@@ -5,6 +5,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -42,7 +43,7 @@ func (c *CLI) runCheck(command *spf13cobra.Command, rawFormat string) error {
 		return err
 	}
 	request := check.Request{
-		Root: check.RootSelection{
+		Root: source.RootSelection{
 			Explicit: command.Root().PersistentFlags().Changed(rootFlagName),
 			Path:     rootPath,
 		},

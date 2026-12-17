@@ -9,6 +9,7 @@ import (
 	jsonadapter "github.com/soulcodex/chameleon/internal/adapters/json"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
@@ -113,7 +114,7 @@ func (g *Generator) validateManifest(data []byte, mode harness.RouterMode) error
 		return errGeneratedYAML
 	}
 	parsed, findings, err := Parse(projection, harness.ManifestFileName, g.validator)
-	if err != nil || hasErrors(findings) || parsed.Router != mode {
+	if err != nil || diagnostic.HasErrors(findings) || parsed.Router != mode {
 		return errGeneratedYAML
 	}
 	return nil

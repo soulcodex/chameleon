@@ -6,9 +6,9 @@ import (
 	spf13cobra "github.com/spf13/cobra"
 
 	"github.com/soulcodex/chameleon/internal/adapters/output"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
 const (
@@ -121,12 +121,12 @@ func (c *CLI) rulesSyncCommand() *spf13cobra.Command {
 	return command
 }
 
-func rootSelection(command *spf13cobra.Command) (check.RootSelection, error) {
+func rootSelection(command *spf13cobra.Command) (source.RootSelection, error) {
 	rootPath, err := command.Flags().GetString(rootFlagName)
 	if err != nil {
-		return check.RootSelection{}, err
+		return source.RootSelection{}, err
 	}
-	return check.RootSelection{
+	return source.RootSelection{
 		Explicit: command.Root().PersistentFlags().Changed(rootFlagName),
 		Path:     rootPath,
 	}, nil

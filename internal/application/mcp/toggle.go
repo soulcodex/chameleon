@@ -37,7 +37,7 @@ func (s *Service) SetEnabled(ctx context.Context, request SetEnabledRequest) (Re
 	if err != nil {
 		return Report{}, err
 	}
-	if editConflicts := errorFindings(edit.Findings); len(editConflicts) > 0 {
+	if editConflicts := diagnostic.Errors(edit.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edit.Changed {
