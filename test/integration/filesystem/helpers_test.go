@@ -32,6 +32,8 @@ const (
 	testFileB         = "b.txt"
 	testFileC         = "c.txt"
 	testCreateA       = "create a.txt"
+	testCreateC       = "create c.txt"
+	testHarnessRoot   = "harness"
 	testDirectoryRoot = "directory ."
 	testRulesDir      = "rules"
 	testNewContent    = "NEW"

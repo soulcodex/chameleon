@@ -24,7 +24,7 @@ func rootPlan(file string) change.Plan {
 
 func TestCommitCreatesRootExclusivelyAndReportsFailures(t *testing.T) {
 	parent := t.TempDir()
-	root := filepath.Join(parent, "harness")
+	root := filepath.Join(parent, testHarnessRoot)
 	outcome, err := commitForTest(t, root, rootPlan(testFileA))
 	require.NoError(t, err)
 	assert.Equal(t, []string{testDirectoryRoot, testCreateA}, summaryList(outcome.Committed))
@@ -35,7 +35,7 @@ func TestCommitCreatesRootExclusivelyAndReportsFailures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "DATA", string(data))
 
-	missing := filepath.Join(parent, "missing", "harness")
+	missing := filepath.Join(parent, "missing", testHarnessRoot)
 	outcome, err = commitForTest(t, missing, rootPlan(testFileB))
 	require.Error(t, err, "Commit() created root with missing parent")
 	assert.Empty(t, outcome.Committed)
@@ -50,9 +50,36 @@ func TestCommitCreatesRootExclusivelyAndReportsFailures(t *testing.T) {
 	require.Error(t, err, "Commit() ignored root that appeared before exclusive creation")
 	assert.Empty(t, outcome.Committed)
 	assert.Equal(t, []string{testDirectoryRoot}, summaryList(outcome.Failed))
-	assert.Equal(t, []string{"create c.txt"}, summaryList(outcome.Remaining))
+	assert.Equal(t, []string{testCreateC}, summaryList(outcome.Remaining))
 	_, statErr = os.Lstat(filepath.Join(raced, testFileC))
 	assert.True(t, errors.Is(statErr, os.ErrNotExist), "raced root got content: %v", statErr)
+}
+
+func TestCommitRefusesSymlinkParentForExclusiveRootWithoutOutsideCreation(t *testing.T) {
+	parent := t.TempDir()
+	outside := filepath.Join(parent, "outside")
+	require.NoError(t, os.Mkdir(outside, 0o755))
+	writeHarnessFile(t, outside, "keep.txt", "OUTSIDE_KEEP")
+	linkPath := filepath.Join(parent, "linked-parent")
+	require.NoError(t, os.Symlink(outside, linkPath))
+	root := filepath.Join(linkPath, testHarnessRoot)
+	outcome, err := commitForTest(t, root, rootPlan(testFileA))
+	require.Error(t, err, "Commit() created root through symlink parent")
+	assert.Empty(t, outcome.Committed)
+	assert.Equal(t, []string{testDirectoryRoot}, summaryList(outcome.Failed))
+	assert.Equal(t, []string{testCreateA}, summaryList(outcome.Remaining))
+	entries, err := os.ReadDir(outside)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "keep.txt", entries[0].Name())
+	_, err = os.Lstat(filepath.Join(outside, testHarnessRoot))
+	assert.True(t, errors.Is(err, os.ErrNotExist), "symlink parent created outside root: %v", err)
+	info, err := os.Lstat(linkPath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink)
+	gotTarget, err := os.Readlink(linkPath)
+	require.NoError(t, err)
+	assert.Equal(t, outside, gotTarget)
 }
 
 func TestCommitCreatesPlannedDirectoriesOnly(t *testing.T) {

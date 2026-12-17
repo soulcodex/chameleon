@@ -13,12 +13,12 @@ func TestTypedSkillPathResolutionUsesOneRoot(t *testing.T) {
 	skills := harness.SkillLocations{
 		Folder: "skill-store",
 		Scopes: map[harness.PortableID]harness.RelativePath{
-			"team": "team-root",
+			testTeamScope: testTeamRoot,
 		},
 	}
 	local := harness.SkillEntry{
 		ID:    "local-skill",
-		Scope: "team",
+		Scope: testTeamScope,
 		Source: harness.SkillSource{
 			Kind: harness.SkillSourceLocal,
 			Path: "bundle",
@@ -39,7 +39,7 @@ func TestTypedSkillPathResolutionUsesOneRoot(t *testing.T) {
 	remote.Source.Kind = harness.SkillSourceGit
 	_, ok = skills.LocalSourcePath(remote)
 	assert.False(t, ok, "git skill source resolved as a local harness source")
-	remote.Scope = "missing"
+	remote.Scope = testMissingScope
 	_, ok = skills.ScopeRootPath(remote.Scope)
 	assert.False(t, ok, "undeclared scope resolved")
 	_, ok = skills.DestinationPath(remote)

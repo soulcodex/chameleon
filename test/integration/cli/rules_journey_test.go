@@ -76,6 +76,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.Contains(t, stdout, "Conflicts (")
 	assert.Equal(t, beforeRepeat, treeSnapshot(t, root), "repeat add conflict changed tree")
 
+	beforeCheck := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
 	require.Equal(t, 0, code, "check after add = exit %d stdout %q stderr %q", code, stdout, stderr)
 	require.Empty(t, stderr)
@@ -83,6 +84,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.Contains(t, stdout, "[rule.draft]")
 	assert.Contains(t, stdout, testDraftRule)
 	assert.Contains(t, stdout, testErrorsZero)
+	assert.Equal(t, beforeCheck, treeSnapshot(t, root), "check after add changed tree")
 
 	writeFile(t, filepath.Join(root, testActiveRule), testActiveSource)
 	beforeSyncDry := treeSnapshot(t, root)
@@ -109,7 +111,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testRules, testDelete, testGoName, testPathFlag, testPathDdd, testRootFlag, testHarnessDir)
-	require.Equal(t, 0, code, "delete = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Equal(t, 0, code, testDeleteExitFmt, code, stdout, stderr)
 	require.Empty(t, stderr)
 	assert.Contains(t, stdout, testCommitted)
 	_, err := os.Lstat(filepath.Join(root, testDraftRule))
@@ -121,9 +123,11 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.NotContains(t, manifest, testMemberGo)
 	assert.Contains(t, manifest, testMemberActive)
 	assert.Equal(t, testActiveSource, readFile(t, filepath.Join(root, testActiveRule)))
+	beforeFinalCheck := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
 	require.Equal(t, 0, code, "final check = exit %d stdout %q stderr %q", code, stdout, stderr)
 	require.Empty(t, stderr)
 	assert.Contains(t, stdout, testErrorsZero)
 	assert.Contains(t, stdout, testWarningsZero)
+	assert.Equal(t, beforeFinalCheck, treeSnapshot(t, root), "final check changed tree")
 }

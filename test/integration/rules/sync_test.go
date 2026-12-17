@@ -109,6 +109,30 @@ func TestSyncSelectedPrunesAddsPreservesAndIsIdempotent(t *testing.T) {
 	assert.Equal(t, beforeRepeat, treeSnapshot(t, root), "repeat sync changed tree")
 }
 
+func TestSyncRefusesInvalidScannedFilenameWithoutWrites(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, testHarnessDir)
+	initTestHarness(t, base, root)
+	writeManifest(t, root, testRules, "300")
+	writeTestFile(t, root, testRules+"/bad name.md", activeRule("Invalid scanned name", testSelectedBody))
+	before := treeSnapshot(t, root)
+	manifestBefore := readTestFile(t, root, testManifest)
+	service := testRuleService(t, base)
+	report, err := service.Sync(context.Background(), rule.SyncRequest{
+		Selection: check.RootSelection{Explicit: true, Path: root},
+	})
+	require.NoError(t, err)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "rule.scan_path_invalid", report.Conflicts[0].Code)
+	assert.Equal(t, "rules/bad name.md", report.Conflicts[0].Path)
+	assert.Empty(t, report.Proposed)
+	assert.Empty(t, report.Committed)
+	assert.Empty(t, report.Failed)
+	assert.Empty(t, report.Remaining)
+	assert.Equal(t, manifestBefore, readTestFile(t, root, testManifest))
+	assert.Equal(t, before, treeSnapshot(t, root))
+}
+
 func TestExternalActiveMetadataSyncUpdatesRouterAndPreservesManifest(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, testHarnessDir)

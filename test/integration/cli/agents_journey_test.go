@@ -77,6 +77,7 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.Equal(t, agentsBefore, readFile(t, agentsPath))
 	assert.Equal(t, routerBefore, readFile(t, routerPath))
 
+	beforeCheck := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
 	require.Equal(t, 0, code, "check after add = exit %d stdout %q stderr %q", code, stdout, stderr)
 	require.Empty(t, stderr)
@@ -84,6 +85,7 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.Contains(t, stdout, "[agent.draft]")
 	assert.Contains(t, stdout, testAgentDraftPath)
 	assert.Contains(t, stdout, testErrorsZero)
+	assert.Equal(t, beforeCheck, treeSnapshot(t, root), "check after add changed tree")
 
 	writeFile(t, filepath.Join(root, testAgentAlternate), testAlternateAgentSrc)
 	beforeSyncDry := treeSnapshot(t, root)
@@ -107,7 +109,7 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testDelete, testReviewerID, testRootFlag, testHarnessDir)
-	require.Equal(t, 0, code, "delete = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Equal(t, 0, code, testDeleteExitFmt, code, stdout, stderr)
 	require.Empty(t, stderr)
 	assert.Contains(t, stdout, testCommitted)
 	_, err := os.Lstat(filepath.Join(root, testAgentDraftPath))
@@ -119,9 +121,11 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	assert.Contains(t, manifest, testAlternateMember)
 	assert.Equal(t, agentsBefore, readFile(t, agentsPath))
 	assert.Equal(t, routerBefore, readFile(t, routerPath))
+	beforeFinalCheck := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
 	require.Equal(t, 0, code, "final check = exit %d stdout %q stderr %q", code, stdout, stderr)
 	require.Empty(t, stderr)
 	assert.Contains(t, stdout, testErrorsZero)
 	assert.Contains(t, stdout, testWarningsZero)
+	assert.Equal(t, beforeFinalCheck, treeSnapshot(t, root), "final check changed tree")
 }

@@ -56,7 +56,7 @@ func TestFreshManifestRejectsUnconfiguredOrInvalidSchemaSource(t *testing.T) {
 	}
 }
 
-func TestFreshLockMatchesEmbeddedLockSchema(t *testing.T) {
+func TestFreshLockSerializesCanonicalEmptyLockBytes(t *testing.T) {
 	generator := manifest.NewGenerator(testCommitRef, testValidator(t))
 	data, err := generator.FreshLock()
 	require.NoError(t, err)

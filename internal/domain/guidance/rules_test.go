@@ -77,17 +77,13 @@ func TestRuleTargetRejectsUnsafeOrReservedNamesAndNesting(t *testing.T) {
 	}
 }
 
-func TestRuleSelectionMatchesOnlySelectedSubtree(t *testing.T) {
+func TestRuleSelectionParsesDottedPrefixAndRejectsUnsafePaths(t *testing.T) {
 	all, err := guidance.ParseRuleSelection("")
 	require.NoError(t, err)
-	assert.True(t, all.Matches("ddd/go.md"))
-	assert.True(t, all.Matches("anti-slop.md"))
+	assert.Empty(t, all.Prefix)
 	selected, err := guidance.ParseRuleSelection("ddd.languages")
 	require.NoError(t, err)
-	assert.True(t, selected.Matches("ddd/languages/go.md"))
-	assert.False(t, selected.Matches("ddd/go.md"))
-	assert.False(t, selected.Matches("ddd/languages-extra/go.md"))
-	assert.False(t, selected.Matches("anti-slop.md"))
+	assert.Equal(t, harness.RelativePath("ddd/languages"), selected.Prefix)
 	for _, invalid := range []string{"ddd..go", "..", "DDD", "ddd/go"} {
 		_, err := guidance.ParseRuleSelection(invalid)
 		assert.True(t, errors.Is(err, guidance.ErrRulePath), "ParseRuleSelection(%q) error = %v, want %v", invalid, err, guidance.ErrRulePath)

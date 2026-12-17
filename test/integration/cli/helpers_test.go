@@ -47,6 +47,7 @@ const (
 	testActiveSource = "---\ntype: Guidance\nstatus: stable\ndescription: CLI active guidance\n" +
 		"x-chameleon-when: [Writing prose]\nx-chameleon-unless: []\n---\n" + testBodySentinel + "\n"
 	testErrorPrefix    = "Error:"
+	testDeleteExitFmt  = "delete = exit %d stdout %q stderr %q"
 	testCLIVersion     = "0.1.0"
 	testDevIdentity    = "dev"
 	testReleaseChannel = "release"

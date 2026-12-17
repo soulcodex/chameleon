@@ -113,6 +113,7 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 		Resources: []check.Resource{
 			validRule("rules/valid.md", guidance.Metadata{Status: guidance.StatusStable}),
 			validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft}),
+			validRule("rules/deprecated.md", guidance.Metadata{Status: guidance.StatusDeprecated}),
 			validRule("rules/unknown-status.md", guidance.Metadata{Status: guidance.StatusUnknown, StatusRaw: secretStatus}),
 			validRule("rules/unknown-type.md", guidance.Metadata{Status: guidance.StatusStable, Type: "Reference"}),
 			validAgent("agents/a.md", "shared-id", guidance.StatusStable),
@@ -134,6 +135,7 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 	}
 	wantWarnings := []string{
 		"agents/draft.md:agent.draft",
+		"rules/deprecated.md:rule.deprecated",
 		"rules/draft.md:rule.draft",
 		"rules/unknown-status.md:okf.status_unknown",
 	}

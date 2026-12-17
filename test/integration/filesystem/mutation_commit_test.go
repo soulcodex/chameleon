@@ -67,7 +67,7 @@ func TestCommitRefusesSnapshotDriftBeforeContentWrites(t *testing.T) {
 	require.Error(t, err, "Commit() succeeded despite drifted target")
 	assert.Empty(t, outcome.Committed)
 	assert.Equal(t, []string{"replace b.txt"}, summaryList(outcome.Failed))
-	assert.Equal(t, []string{testCreateA, "create c.txt"}, summaryList(outcome.Remaining))
+	assert.Equal(t, []string{testCreateA, testCreateC}, summaryList(outcome.Remaining))
 	_, err = os.Lstat(filepath.Join(root, testFileA))
 	assert.True(t, errors.Is(err, os.ErrNotExist), "drift still wrote earlier action: %v", err)
 	_, err = os.Lstat(filepath.Join(root, testFileC))
@@ -75,6 +75,33 @@ func TestCommitRefusesSnapshotDriftBeforeContentWrites(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(root, testFileB))
 	require.NoError(t, err)
 	assert.Equal(t, "DRIFTED", string(data))
+}
+
+func TestCommitRefusesModeOnlySnapshotDriftBeforeWrites(t *testing.T) {
+	root := t.TempDir()
+	writeHarnessFile(t, root, testFileB, "SAME")
+	expectedB := existingSnapshot(t, root, testFileB)
+	require.NoError(t, os.Chmod(filepath.Join(root, testFileB), 0o640))
+	plan := change.Plan{Actions: []change.Action{
+		{Kind: change.Create, Path: testFileA, Data: []byte("A")},
+		{Kind: change.Replace, Path: testFileB, Data: []byte("REPLACEMENT"), Expected: expectedB},
+		{Kind: change.Create, Path: testFileC, Data: []byte("C")},
+	}}
+	outcome, err := commitForTest(t, root, plan)
+	require.Error(t, err, "Commit() succeeded despite mode-only drifted target")
+	assert.Empty(t, outcome.Committed)
+	assert.Equal(t, []string{"replace b.txt"}, summaryList(outcome.Failed))
+	assert.Equal(t, []string{testCreateA, testCreateC}, summaryList(outcome.Remaining))
+	_, err = os.Lstat(filepath.Join(root, testFileA))
+	assert.True(t, errors.Is(err, os.ErrNotExist), "mode drift still wrote earlier action: %v", err)
+	_, err = os.Lstat(filepath.Join(root, testFileC))
+	assert.True(t, errors.Is(err, os.ErrNotExist), "mode drift still wrote later action: %v", err)
+	data, err := os.ReadFile(filepath.Join(root, testFileB))
+	require.NoError(t, err)
+	assert.Equal(t, "SAME", string(data))
+	info, err := os.Lstat(filepath.Join(root, testFileB))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 }
 
 func TestCommitRefusesFinalSymlinkMutationTarget(t *testing.T) {
