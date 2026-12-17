@@ -124,11 +124,7 @@ func (e *MembershipEditor) validateEncoded(data []byte) ([]diagnostic.Diagnostic
 }
 
 func (e *MembershipEditor) validateDocument(document *yamlv4.Node) ([]diagnostic.Diagnostic, error) {
-	projection, projectionFindings := yaml.ProjectJSON(document, manifestName)
-	if len(projectionFindings) > 0 {
-		return projectionFindings, nil
-	}
-	_, findings, err := Parse(projection, manifestName, e.validator)
+	_, findings, err := interpretDocument(document, manifestName, e.validator)
 	if err != nil {
 		return nil, err
 	}

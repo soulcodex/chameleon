@@ -6,7 +6,6 @@ import (
 
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
-	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	mcpapp "github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -57,9 +56,7 @@ func (m *Mutator) LoadMCP(ctx context.Context, request mcpapp.LoadRequest) (mcpa
 			return mcpapp.Snapshot{}, err
 		}
 		if outcome != outcomeOK {
-			if err := recordOutcomeFinding(&snapshot.Findings, outcome, manifestName, nil); err != nil {
-				return mcpapp.Snapshot{}, err
-			}
+			appendOutcomeFinding(&snapshot.Findings, outcome, manifestName)
 			return snapshot, nil
 		}
 	}
@@ -70,17 +67,7 @@ func (m *Mutator) LoadMCP(ctx context.Context, request mcpapp.LoadRequest) (mcpa
 }
 
 func parseMCPManifest(ctx context.Context, root *os.Root, validator *schema.Validator, data []byte, snapshot *mcpapp.Snapshot) error {
-	node, parseFindings := yaml.Parse(data, manifestName)
-	if len(parseFindings) > 0 {
-		snapshot.Findings = append(snapshot.Findings, parseFindings...)
-		return nil
-	}
-	projection, projectionFindings := yaml.ProjectJSON(node, manifestName)
-	if len(projectionFindings) > 0 {
-		snapshot.Findings = append(snapshot.Findings, projectionFindings...)
-		return nil
-	}
-	domainManifest, findings, err := manifestadapter.Parse(projection, manifestName, validator)
+	domainManifest, findings, err := manifestadapter.ParseManifest(data, manifestName, validator)
 	if err != nil {
 		return safeError(messageValidateManifest, err)
 	}
@@ -128,8 +115,6 @@ func (m *Mutator) ReadImport(ctx context.Context, selection source.RootSelection
 		result.Findings = append(result.Findings, diagnostic.NewError(
 			codeImportEscape, string(rel), diagnostic.Position{}, messageImportEscape, fixImportEscape,
 		))
-	case outcomeFatal:
-		return mcpapp.ImportFile{}, safeError(messageReadConfined, nil)
 	}
 	return result, nil
 }

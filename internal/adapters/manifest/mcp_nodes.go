@@ -42,17 +42,16 @@ type mcpNavigator struct {
 	referenced map[*yamlv4.Node]bool
 }
 
-func mcpRefusal(node *yamlv4.Node, referenced map[*yamlv4.Node]bool, code, message, fix string) *diagnostic.Diagnostic {
-	if node == nil || (node.Kind != yamlv4.AliasNode && !referenced[node]) {
-		return nil
+func (n mcpNavigator) policy() aliasRefusalPolicy {
+	return aliasRefusalPolicy{
+		code:    codeMCPManifestAlias,
+		message: messageMCPManifestAlias,
+		fix:     fixMCPManifestAlias,
 	}
-	pos := diagnostic.Position{Line: node.Line, Column: node.Column}
-	finding := diagnostic.NewError(code, manifestName, pos, message, fix)
-	return &finding
 }
 
 func (n mcpNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
-	return mcpRefusal(node, n.referenced, codeMCPManifestAlias, messageMCPManifestAlias, fixMCPManifestAlias)
+	return aliasTargetRefusal(node, n.referenced, n.policy())
 }
 
 func (n mcpNavigator) serversSequence(root *yamlv4.Node, create bool) (*yamlv4.Node, *diagnostic.Diagnostic, error) {
@@ -96,18 +95,7 @@ func (n mcpNavigator) serversSequence(root *yamlv4.Node, create bool) (*yamlv4.N
 }
 
 func (n mcpNavigator) subtreeRefusal(node *yamlv4.Node) *diagnostic.Diagnostic {
-	if node == nil {
-		return nil
-	}
-	if refusal := n.refusal(node); refusal != nil {
-		return refusal
-	}
-	for _, child := range node.Content {
-		if refusal := n.subtreeRefusal(child); refusal != nil {
-			return refusal
-		}
-	}
-	return nil
+	return subtreeAliasRefusal(node, n.referenced, n.policy())
 }
 
 func rawServerID(entry *yamlv4.Node) (harness.PortableID, bool) {
@@ -218,13 +206,9 @@ func stripSchemaHintComments(node *yamlv4.Node, seen map[*yamlv4.Node]bool) {
 }
 
 func importMutationRefusal(node *yamlv4.Node, referenced map[*yamlv4.Node]bool) *diagnostic.Diagnostic {
-	if node == nil {
-		return nil
-	}
-	if node.Kind == yamlv4.AliasNode || referenced[node] {
-		pos := diagnostic.Position{Line: node.Line, Column: node.Column}
-		finding := diagnostic.NewError(codeMCPImportUnsafe, manifestName, pos, messageMCPImportUnsafe, fixMCPImportUnsafe)
-		return &finding
-	}
-	return nil
+	return aliasTargetRefusal(node, referenced, aliasRefusalPolicy{
+		code:    codeMCPImportUnsafe,
+		message: messageMCPImportUnsafe,
+		fix:     fixMCPImportUnsafe,
+	})
 }

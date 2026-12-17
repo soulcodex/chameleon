@@ -41,10 +41,11 @@ func (l *loader) loadCategories() error {
 }
 
 func (l *loader) checkStateLocation() error {
-	root, _, err := l.openCategory(l.snapshot.Manifest.Locations.State)
+	root, _, findings, err := openCategory(l.root, l.snapshot.Manifest.Locations.State)
 	if err != nil {
 		return err
 	}
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
 	if root != nil {
 		_ = root.Close()
 	}
@@ -52,10 +53,11 @@ func (l *loader) checkStateLocation() error {
 }
 
 func (l *loader) loadConceptCategory(kind check.ResourceKind, folder harness.Folder, entries []harness.RelativePath) error {
-	root, state, err := l.openCategory(folder)
+	root, state, findings, err := openCategory(l.root, folder)
 	if err != nil {
 		return err
 	}
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
 	if root != nil {
 		defer func() { _ = root.Close() }()
 	}
@@ -68,7 +70,7 @@ func (l *loader) loadConceptCategory(kind check.ResourceKind, folder harness.Fol
 		}
 		harnessPath := string(harness.ResolveResource(folder, entry))
 		if state == categoryAbsent {
-			l.addError(codeResourceMissing, harnessPath, messageMissing, fixMissing)
+			appendOutcomeFinding(&l.snapshot.Findings, outcomeMissing, harnessPath)
 			continue
 		}
 		data, outcome, err := readContained(root, string(entry))
@@ -96,10 +98,11 @@ func (l *loader) addMarkdownResource(kind check.ResourceKind, path string, data 
 
 func (l *loader) loadAdapters() error {
 	location := l.snapshot.Manifest.Locations.Adapters
-	root, state, err := l.openCategory(location.Folder)
+	root, state, findings, err := openCategory(l.root, location.Folder)
 	if err != nil {
 		return err
 	}
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
 	if root != nil {
 		defer func() { _ = root.Close() }()
 	}
@@ -112,7 +115,7 @@ func (l *loader) loadAdapters() error {
 		}
 		harnessPath := string(harness.ResolveResource(location.Folder, entry.Path))
 		if state == categoryAbsent {
-			l.addError(codeResourceMissing, harnessPath, messageMissing, fixMissing)
+			appendOutcomeFinding(&l.snapshot.Findings, outcomeMissing, harnessPath)
 			continue
 		}
 		data, outcome, err := readContained(root, string(entry.Path))

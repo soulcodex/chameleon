@@ -7,9 +7,7 @@ import (
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
-	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -67,23 +65,11 @@ func (l *categorySnapshotLoader) loadManifest() error {
 			return err
 		}
 		if outcome != outcomeOK {
-			if err := recordOutcomeFinding(&l.findings, outcome, manifestName, nil); err != nil {
-				return err
-			}
+			appendOutcomeFinding(&l.findings, outcome, manifestName)
 			return nil
 		}
 	}
-	node, parseFindings := yaml.Parse(data, manifestName)
-	if len(parseFindings) > 0 {
-		l.findings = append(l.findings, parseFindings...)
-		return nil
-	}
-	projection, projectionFindings := yaml.ProjectJSON(node, manifestName)
-	if len(projectionFindings) > 0 {
-		l.findings = append(l.findings, projectionFindings...)
-		return nil
-	}
-	domainManifest, findings, err := manifestadapter.Parse(projection, manifestName, l.validator)
+	domainManifest, findings, err := manifestadapter.ParseManifest(data, manifestName, l.validator)
 	if err != nil {
 		return safeError(messageValidateManifest, err)
 	}
@@ -105,17 +91,11 @@ func (l *categorySnapshotLoader) loadCategory(request source.LoadRequest) error 
 	if err != nil {
 		return err
 	}
-	loader := &loader{
-		ctx:       l.ctx,
-		root:      l.root,
-		validator: l.validator,
-		snapshot:  check.Snapshot{Findings: make([]diagnostic.Diagnostic, 0)},
-	}
-	categoryRoot, state, err := loader.openCategory(location.Folder)
+	categoryRoot, state, findings, err := openCategory(l.root, location.Folder)
 	if err != nil {
 		return err
 	}
-	l.findings = append(l.findings, loader.snapshot.Findings...)
+	l.findings = append(l.findings, findings...)
 	if categoryRoot != nil {
 		defer func() { _ = categoryRoot.Close() }()
 	}
@@ -153,9 +133,7 @@ func readCategoryEntry(ctx context.Context, categoryRoot *os.Root, state categor
 	harnessPath := string(harness.ResolveResource(folder, entry))
 	snapshot := source.EntrySnapshot{Path: entry, Status: source.StatusMissing}
 	if state == categoryAbsent {
-		snapshot.Findings = append(snapshot.Findings, diagnostic.NewError(
-			codeResourceMissing, harnessPath, diagnostic.Position{}, messageMissing, fixMissing,
-		))
+		appendOutcomeFinding(&snapshot.Findings, outcomeMissing, harnessPath)
 		return snapshot, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -168,17 +146,13 @@ func readCategoryEntry(ctx context.Context, categoryRoot *os.Root, state categor
 			return source.EntrySnapshot{}, safe
 		}
 		snapshot.Status = statusForOutcome(outcome)
-		if err := recordOutcomeFinding(&snapshot.Findings, outcome, harnessPath, nil); err != nil {
-			return source.EntrySnapshot{}, err
-		}
+		appendOutcomeFinding(&snapshot.Findings, outcome, harnessPath)
 		return snapshot, nil
 	}
 	if info.Mode()&os.ModeSymlink == 0 && !info.Mode().IsRegular() {
 		snapshot.Status = source.StatusNotRegular
 		snapshot.Snapshot = change.Snapshot{Exists: true, Regular: false}
-		snapshot.Findings = append(snapshot.Findings, diagnostic.NewError(
-			codeResourceType, harnessPath, diagnostic.Position{}, messageNotRegular, fixNotRegular,
-		))
+		appendOutcomeFinding(&snapshot.Findings, outcomeNotRegular, harnessPath)
 		return snapshot, nil
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
@@ -190,9 +164,7 @@ func readCategoryEntry(ctx context.Context, categoryRoot *os.Root, state categor
 	}
 	if outcome != outcomeOK {
 		snapshot.Status = statusForOutcome(outcome)
-		if err := recordOutcomeFinding(&snapshot.Findings, outcome, harnessPath, nil); err != nil {
-			return source.EntrySnapshot{}, err
-		}
+		appendOutcomeFinding(&snapshot.Findings, outcome, harnessPath)
 		return snapshot, nil
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
@@ -217,25 +189,4 @@ func statusForOutcome(outcome pathOutcome) source.Status {
 	default:
 		return source.StatusNotRegular
 	}
-}
-
-func recordOutcomeFinding(findings *[]diagnostic.Diagnostic, outcome pathOutcome, path string, cause error) error {
-	var finding diagnostic.Diagnostic
-	switch outcome {
-	case outcomeMissing:
-		finding = diagnostic.NewError(codeResourceMissing, path, diagnostic.Position{}, messageMissing, fixMissing)
-	case outcomeEscape, outcomeInvalidLink:
-		finding = diagnostic.NewError(codePathEscape, path, diagnostic.Position{}, messagePathEscape, fixPathEscape)
-	case outcomeNotRegular:
-		finding = diagnostic.NewError(codeResourceType, path, diagnostic.Position{}, messageNotRegular, fixNotRegular)
-	case outcomeFatal:
-		if cause != nil {
-			return cause
-		}
-		return safeError(messageReadConfined, nil)
-	default:
-		return nil
-	}
-	*findings = append(*findings, finding)
-	return nil
 }

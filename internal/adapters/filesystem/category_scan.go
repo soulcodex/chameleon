@@ -38,9 +38,7 @@ func scanCategorySources(ctx context.Context, categoryRoot *os.Root, state categ
 				if outcome == outcomeMissing {
 					return scan, nil
 				}
-				if err := recordOutcomeFinding(&scan.Findings, outcome, harnessDir, nil); err != nil {
-					return scan, err
-				}
+				appendOutcomeFinding(&scan.Findings, outcome, harnessDir)
 				return scan, nil
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
@@ -78,7 +76,8 @@ func categorySelectionSymlink(categoryRoot *os.Root, rel, harnessPath string, po
 		))
 		return nil
 	}
-	return recordOutcomeFinding(findings, outcome, harnessPath, nil)
+	appendOutcomeFinding(findings, outcome, harnessPath)
+	return nil
 }
 
 type categoryScanWalker struct {
@@ -121,9 +120,7 @@ func (w *categoryScanWalker) walk(relDir string) error {
 			if outcome == outcomeFatal {
 				return safe
 			}
-			if err := recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil); err != nil {
-				return err
-			}
+			appendOutcomeFinding(&w.scan.Findings, outcome, harnessPath)
 			continue
 		}
 		switch {
@@ -143,9 +140,7 @@ func (w *categoryScanWalker) walk(relDir string) error {
 			}
 		default:
 			if isCategoryMarkdown(name) {
-				w.scan.Findings = append(w.scan.Findings, diagnostic.NewError(
-					codeResourceType, harnessPath, diagnostic.Position{}, messageNotRegular, fixNotRegular,
-				))
+				appendOutcomeFinding(&w.scan.Findings, outcomeNotRegular, harnessPath)
 			}
 		}
 	}
@@ -159,15 +154,17 @@ func (w *categoryScanWalker) walkSymlink(rel, name, harnessPath string) error {
 	}
 	switch outcome {
 	case outcomeEscape, outcomeInvalidLink:
-		return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
+		appendOutcomeFinding(&w.scan.Findings, outcome, harnessPath)
+		return nil
 	case outcomeMissing:
 		if isCategoryMarkdown(name) {
-			return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
+			appendOutcomeFinding(&w.scan.Findings, outcome, harnessPath)
 		}
 		return nil
 	case outcomeOK:
 	default:
-		return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
+		appendOutcomeFinding(&w.scan.Findings, outcome, harnessPath)
+		return nil
 	}
 	if info.IsDir() {
 		return nil
@@ -176,9 +173,7 @@ func (w *categoryScanWalker) walkSymlink(rel, name, harnessPath string) error {
 		return w.addSource(rel, harnessPath)
 	}
 	if isCategoryMarkdown(name) {
-		w.scan.Findings = append(w.scan.Findings, diagnostic.NewError(
-			codeResourceType, harnessPath, diagnostic.Position{}, messageNotRegular, fixNotRegular,
-		))
+		appendOutcomeFinding(&w.scan.Findings, outcomeNotRegular, harnessPath)
 	}
 	return nil
 }
@@ -189,7 +184,8 @@ func (w *categoryScanWalker) addSource(rel, harnessPath string) error {
 		return err
 	}
 	if outcome != outcomeOK {
-		return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
+		appendOutcomeFinding(&w.scan.Findings, outcome, harnessPath)
+		return nil
 	}
 	document, findings := markdown.Parse(data, harnessPath)
 	w.scan.Sources = append(w.scan.Sources, source.ScannedSource{

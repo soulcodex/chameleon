@@ -2,7 +2,6 @@ package filesystem
 
 import (
 	"github.com/soulcodex/chameleon/internal/adapters/manifest"
-	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
 
@@ -17,17 +16,7 @@ func (l *loader) loadManifest() error {
 		}
 		return l.recordOutcome(outcome, manifestName, err)
 	}
-	node, parseFindings := yaml.Parse(data, manifestName)
-	if len(parseFindings) > 0 {
-		l.snapshot.Findings = append(l.snapshot.Findings, parseFindings...)
-		return nil
-	}
-	projection, projectionFindings := yaml.ProjectJSON(node, manifestName)
-	if len(projectionFindings) > 0 {
-		l.snapshot.Findings = append(l.snapshot.Findings, projectionFindings...)
-		return nil
-	}
-	domainManifest, findings, err := manifest.Parse(projection, manifestName, l.validator)
+	domainManifest, findings, err := manifest.ParseManifest(data, manifestName, l.validator)
 	if err != nil {
 		return safeError(messageValidateManifest, err)
 	}

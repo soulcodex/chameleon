@@ -81,28 +81,28 @@ func (l *loader) addError(code, path, message, fix string) {
 	l.addFinding(diagnostic.NewError(code, path, diagnostic.Position{}, message, fix))
 }
 
-func (l *loader) openCategory(folder harness.Folder) (*os.Root, categoryState, error) {
+func openCategory(root *os.Root, folder harness.Folder) (*os.Root, categoryState, []diagnostic.Diagnostic, error) {
 	path := string(folder)
-	info, err := l.root.Lstat(path)
+	info, err := root.Lstat(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, categoryAbsent, nil
+			return nil, categoryAbsent, nil, nil
 		}
-		return nil, categoryInvalid, safeError("inspect configured location", err)
+		return nil, categoryInvalid, nil, safeError("inspect configured location", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		l.addError(codeLocationSymlink, path, messageLocationLink, fixLocationLink)
-		return nil, categoryInvalid, nil
+		finding := diagnostic.NewError(codeLocationSymlink, path, diagnostic.Position{}, messageLocationLink, fixLocationLink)
+		return nil, categoryInvalid, []diagnostic.Diagnostic{finding}, nil
 	}
 	if !info.IsDir() {
-		l.addError(codeLocationDir, path, messageLocationDir, fixLocationLink)
-		return nil, categoryInvalid, nil
+		finding := diagnostic.NewError(codeLocationDir, path, diagnostic.Position{}, messageLocationDir, fixLocationLink)
+		return nil, categoryInvalid, []diagnostic.Diagnostic{finding}, nil
 	}
-	opened, err := l.root.OpenRoot(path)
+	opened, err := root.OpenRoot(path)
 	if err != nil {
-		return nil, categoryInvalid, safeError("open configured location", err)
+		return nil, categoryInvalid, nil, safeError("open configured location", err)
 	}
-	return opened, categoryPresent, nil
+	return opened, categoryPresent, nil, nil
 }
 
 func (l *loader) openScope(skillsRoot *os.Root, scopePath harness.RelativePath, harnessPath string) (*os.Root, categoryState, error) {
@@ -192,20 +192,34 @@ func isPathEscape(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "path escapes from parent")
 }
 
-func (l *loader) recordOutcome(outcome pathOutcome, path string, cause error) error {
+func resourceOutcomeFinding(outcome pathOutcome, path string) (diagnostic.Diagnostic, bool) {
 	switch outcome {
 	case outcomeMissing:
-		l.addError(codeResourceMissing, path, messageMissing, fixMissing)
+		return diagnostic.NewError(codeResourceMissing, path, diagnostic.Position{}, messageMissing, fixMissing), true
 	case outcomeEscape, outcomeInvalidLink:
-		l.addError(codePathEscape, path, messagePathEscape, fixPathEscape)
+		return diagnostic.NewError(codePathEscape, path, diagnostic.Position{}, messagePathEscape, fixPathEscape), true
 	case outcomeNotRegular:
-		l.addError(codeResourceType, path, messageNotRegular, fixNotRegular)
-	case outcomeFatal:
+		return diagnostic.NewError(codeResourceType, path, diagnostic.Position{}, messageNotRegular, fixNotRegular), true
+	default:
+		return diagnostic.Diagnostic{}, false
+	}
+}
+
+func appendOutcomeFinding(findings *[]diagnostic.Diagnostic, outcome pathOutcome, path string) {
+	if finding, ok := resourceOutcomeFinding(outcome, path); ok {
+		*findings = append(*findings, finding)
+	}
+}
+
+func (l *loader) recordOutcome(outcome pathOutcome, path string, cause error) error {
+	if outcome == outcomeFatal {
 		if cause != nil {
 			return cause
 		}
 		return safeError(messageReadConfined, nil)
-	case outcomeOK:
+	}
+	if finding, ok := resourceOutcomeFinding(outcome, path); ok {
+		l.addFinding(finding)
 	}
 	return nil
 }

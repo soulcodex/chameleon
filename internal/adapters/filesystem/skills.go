@@ -16,10 +16,11 @@ type skillScope struct {
 
 func (l *loader) loadSkills() error {
 	skills := l.snapshot.Manifest.Locations.Skills
-	root, state, err := l.openCategory(skills.Folder)
+	root, state, findings, err := openCategory(l.root, skills.Folder)
 	if err != nil {
 		return err
 	}
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
 	if root != nil {
 		defer func() { _ = root.Close() }()
 	}
@@ -59,7 +60,7 @@ func (l *loader) loadSkills() error {
 		baseHarness := string(basePath)
 		scope := scopes[entry.Scope]
 		if state == categoryAbsent || scope.state == categoryAbsent {
-			l.addError(codeResourceMissing, baseHarness, messageMissing, fixMissing)
+			appendOutcomeFinding(&l.snapshot.Findings, outcomeMissing, baseHarness)
 			continue
 		}
 		if scope.state == categoryInvalid || scope.root == nil {
@@ -81,7 +82,7 @@ func (l *loader) loadSkillSource(scopeRoot *os.Root, sourcePath harness.Relative
 		return l.walkSkillDirectory(scopeRoot, string(sourcePath), baseHarness, seen)
 	}
 	if !info.Mode().IsRegular() {
-		l.addError(codeResourceType, baseHarness, messageNotRegular, fixNotRegular)
+		appendOutcomeFinding(&l.snapshot.Findings, outcomeNotRegular, baseHarness)
 		return nil
 	}
 	if !strings.HasSuffix(string(sourcePath), markdownExtension) {
@@ -142,7 +143,7 @@ func (l *loader) walkSkillDirectory(scopeRoot *os.Root, relDir, harnessDir strin
 			continue
 		}
 		if isMarkdown {
-			l.addError(codeResourceType, childHarness, messageNotRegular, fixNotRegular)
+			appendOutcomeFinding(&l.snapshot.Findings, outcomeNotRegular, childHarness)
 		}
 	}
 	return nil

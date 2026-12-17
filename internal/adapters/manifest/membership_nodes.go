@@ -127,18 +127,51 @@ func appendMappingEntry(mapping *yamlv4.Node, key string, value *yamlv4.Node) {
 	mapping.Content = append(mapping.Content, freshScalar(key), value)
 }
 
+type aliasRefusalPolicy struct {
+	code    string
+	message string
+	fix     string
+}
+
+func aliasTargetRefusal(node *yamlv4.Node, referenced map[*yamlv4.Node]bool, policy aliasRefusalPolicy) *diagnostic.Diagnostic {
+	if node == nil || (node.Kind != yamlv4.AliasNode && !referenced[node]) {
+		return nil
+	}
+	pos := diagnostic.Position{Line: node.Line, Column: node.Column}
+	finding := diagnostic.NewError(policy.code, manifestName, pos, policy.message, policy.fix)
+	return &finding
+}
+
+func subtreeAliasRefusal(node *yamlv4.Node, referenced map[*yamlv4.Node]bool, policy aliasRefusalPolicy) *diagnostic.Diagnostic {
+	if node == nil {
+		return nil
+	}
+	if refusal := aliasTargetRefusal(node, referenced, policy); refusal != nil {
+		return refusal
+	}
+	for _, child := range node.Content {
+		if refusal := subtreeAliasRefusal(child, referenced, policy); refusal != nil {
+			return refusal
+		}
+	}
+	return nil
+}
+
 type membershipNavigator struct {
 	referenced map[*yamlv4.Node]bool
 	category   membershipCategory
 }
 
-func (n membershipNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
-	if node == nil || (node.Kind != yamlv4.AliasNode && !n.referenced[node]) {
-		return nil
+func (n membershipNavigator) policy() aliasRefusalPolicy {
+	return aliasRefusalPolicy{
+		code:    n.category.aliasCode,
+		message: n.category.aliasMessage,
+		fix:     n.category.aliasFix,
 	}
-	pos := diagnostic.Position{Line: node.Line, Column: node.Column}
-	finding := diagnostic.NewError(n.category.aliasCode, manifestName, pos, n.category.aliasMessage, n.category.aliasFix)
-	return &finding
+}
+
+func (n membershipNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
+	return aliasTargetRefusal(node, n.referenced, n.policy())
 }
 
 func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*yamlv4.Node, *diagnostic.Diagnostic, error) {
@@ -197,33 +230,7 @@ func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*y
 }
 
 func (n membershipNavigator) removalRefusal(entry *yamlv4.Node) *diagnostic.Diagnostic {
-	if entry == nil {
-		return nil
-	}
-	if refusal := n.refusal(entry); refusal != nil {
-		return refusal
-	}
-	var visit func(*yamlv4.Node) *diagnostic.Diagnostic
-	visit = func(node *yamlv4.Node) *diagnostic.Diagnostic {
-		if node == nil {
-			return nil
-		}
-		if refusal := n.refusal(node); refusal != nil {
-			return refusal
-		}
-		for _, child := range node.Content {
-			if refusal := visit(child); refusal != nil {
-				return refusal
-			}
-		}
-		return nil
-	}
-	for _, child := range entry.Content {
-		if refusal := visit(child); refusal != nil {
-			return refusal
-		}
-	}
-	return nil
+	return subtreeAliasRefusal(entry, n.referenced, n.policy())
 }
 
 func rawEntryPath(entry *yamlv4.Node) (harness.RelativePath, bool) {

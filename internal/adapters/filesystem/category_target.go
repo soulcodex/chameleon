@@ -47,9 +47,7 @@ func inspectCategoryTarget(ctx context.Context, categoryRoot *os.Root, state cat
 				current = next
 				continue
 			}
-			if err := recordOutcomeFinding(&target.Findings, outcome, harnessDir, nil); err != nil {
-				return source.TargetSnapshot{}, err
-			}
+			appendOutcomeFinding(&target.Findings, outcome, harnessDir)
 			return target, nil
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
@@ -81,9 +79,7 @@ func inspectCategoryTarget(ctx context.Context, categoryRoot *os.Root, state cat
 			return source.TargetSnapshot{}, safe
 		}
 		if outcome != outcomeMissing {
-			if err := recordOutcomeFinding(&target.Findings, outcome, targetPath, nil); err != nil {
-				return source.TargetSnapshot{}, err
-			}
+			appendOutcomeFinding(&target.Findings, outcome, targetPath)
 		}
 		return target, nil
 	}
@@ -99,9 +95,7 @@ func inspectCategoryTarget(ctx context.Context, categoryRoot *os.Root, state cat
 		return source.TargetSnapshot{}, err
 	}
 	if outcome != outcomeOK {
-		if err := recordOutcomeFinding(&target.Findings, outcome, targetPath, nil); err != nil {
-			return source.TargetSnapshot{}, err
-		}
+		appendOutcomeFinding(&target.Findings, outcome, targetPath)
 		return target, nil
 	}
 	target.Snapshot.Data = data

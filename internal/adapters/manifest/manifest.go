@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	yamlv4 "go.yaml.in/yaml/v4"
+
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -21,6 +23,23 @@ const (
 	fixSchema         = "Update the indicated manifest field to satisfy schemas/chameleon.schema.json."
 	fixInvalidValue   = "Use the documented value type and range for the manifest field."
 )
+
+// ParseManifest parses, projects and validates one YAML manifest document.
+func ParseManifest(data []byte, path string, validator *schema.Validator) (harness.Manifest, []diagnostic.Diagnostic, error) {
+	document, parseFindings := yaml.Parse(data, path)
+	if len(parseFindings) > 0 {
+		return harness.Manifest{}, parseFindings, nil
+	}
+	return interpretDocument(document, path, validator)
+}
+
+func interpretDocument(document *yamlv4.Node, path string, validator *schema.Validator) (harness.Manifest, []diagnostic.Diagnostic, error) {
+	projection, projectionFindings := yaml.ProjectJSON(document, path)
+	if len(projectionFindings) > 0 {
+		return harness.Manifest{}, projectionFindings, nil
+	}
+	return Parse(projection, path, validator)
+}
 
 // Parse validates and converts a projected manifest to the typed domain model.
 func Parse(projection yaml.Projection, path string, validator *schema.Validator) (harness.Manifest, []diagnostic.Diagnostic, error) {

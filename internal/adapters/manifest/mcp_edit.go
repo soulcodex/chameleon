@@ -163,11 +163,7 @@ func (e *MCPEditor) parseManifest(data []byte) (*yamlv4.Node, harness.Manifest, 
 	if len(parseFindings) > 0 {
 		return nil, harness.Manifest{}, parseFindings, nil
 	}
-	projection, projectionFindings := yaml.ProjectJSON(node, manifestName)
-	if len(projectionFindings) > 0 {
-		return node, harness.Manifest{}, projectionFindings, nil
-	}
-	parsed, findings, err := Parse(projection, manifestName, e.validator)
+	parsed, findings, err := interpretDocument(node, manifestName, e.validator)
 	if err != nil {
 		return nil, harness.Manifest{}, nil, err
 	}
