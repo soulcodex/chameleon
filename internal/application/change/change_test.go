@@ -23,24 +23,40 @@ func TestSortActionsStableByPath(t *testing.T) {
 }
 
 const (
-	testConflictCode    = "code"
-	testConflictMessage = "message"
-	testConflictAPath   = "a.md"
-	testConflictBPath   = "b.md"
+	testConflictCode         = "code"
+	testConflictMessage      = "message"
+	testConflictAlphaCode    = "alpha-code"
+	testConflictZetCode      = "zeta-code"
+	testConflictAlphaMessage = "alpha-message"
+	testConflictZetaMessage  = "zeta-message"
+	testConflictAPath        = "a.md"
+	testConflictBPath        = "b.md"
+	testConflictCPath        = "c.md"
 )
 
 func TestSortConflictsStableExactOrdering(t *testing.T) {
-	first := diagnostic.NewError(testConflictCode, testConflictBPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "first-fix")
-	second := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "second-fix")
-	third := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "third-fix")
-	line := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 2, Column: 1}, testConflictMessage, "line-fix")
-	column := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 2}, testConflictMessage, "column-fix")
-	input := []diagnostic.Diagnostic{first, second, third, line, column}
+	firstTie := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "first-tie")
+	secondTie := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "second-tie")
+	line := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 2, Column: 1}, testConflictMessage, "line")
+	column := diagnostic.NewError(testConflictCode, testConflictAPath, diagnostic.Position{Line: 1, Column: 2}, testConflictMessage, "column")
+	codePriority := diagnostic.NewError(testConflictAlphaCode, testConflictBPath, diagnostic.Position{Line: 9, Column: 9}, testConflictMessage, "code-priority")
+	codeLaterPosition := diagnostic.NewError(testConflictZetCode, testConflictBPath, diagnostic.Position{Line: 1, Column: 1}, testConflictMessage, "code-later-position")
+	messageEarly := diagnostic.NewError(testConflictCode, testConflictCPath, diagnostic.Position{Line: 1, Column: 1}, testConflictAlphaMessage, "message-early")
+	messageLate := diagnostic.NewError(testConflictCode, testConflictCPath, diagnostic.Position{Line: 1, Column: 1}, testConflictZetaMessage, "message-late")
+	input := []diagnostic.Diagnostic{
+		messageLate, firstTie, codeLaterPosition, column, messageEarly, codePriority, line, secondTie,
+	}
 	original := append([]diagnostic.Diagnostic(nil), input...)
 
 	ordered := change.SortConflicts(input)
 	assert.Equal(t, original, input, "SortConflicts must clone without mutating input")
-	assert.Equal(t, []string{second.Fix, third.Fix, column.Fix, line.Fix, first.Fix}, []string{
-		ordered[0].Fix, ordered[1].Fix, ordered[2].Fix, ordered[3].Fix, ordered[4].Fix,
-	})
+	wantOrder := []string{
+		firstTie.Fix, secondTie.Fix, column.Fix, line.Fix,
+		codePriority.Fix, codeLaterPosition.Fix, messageEarly.Fix, messageLate.Fix,
+	}
+	gotOrder := make([]string, 0, len(ordered))
+	for _, finding := range ordered {
+		gotOrder = append(gotOrder, finding.Fix)
+	}
+	assert.Equal(t, wantOrder, gotOrder)
 }
