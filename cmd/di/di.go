@@ -9,12 +9,14 @@ import (
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
+	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
@@ -41,9 +43,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	checker := check.New(source)
 	mutator := filesystem.NewMutator(cwd, validator)
 	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
-	initializer := initialize.NewService(mutator, generator, routeradapter.New())
-	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
 	renderer := output.New(stdout)
-	cli := cobracli.New(identity, checker, initializer, renderer, stdout, stderr)
+	routerRenderer := routeradapter.New()
+	initializer := initialize.NewService(mutator, generator, routerRenderer)
+	rules := rule.NewService(
+		mutator,
+		manifestadapter.NewMembershipEditor(validator),
+		markdownadapter.Parser{},
+		initialize.NewRoutingPlanner(routerRenderer),
+	)
+	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
+	cli := cobracli.New(identity, checker, initializer, rules, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

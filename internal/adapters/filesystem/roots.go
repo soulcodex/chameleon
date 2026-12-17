@@ -26,6 +26,8 @@ const (
 	messageLocationDir  = "Configured location root must be a directory."
 	messageMissing      = "Declared source is missing at the resolved harness-relative location."
 	messageNotRegular   = "Declared source must be a regular file or a contained link to one."
+	messageReadConfined = "read confined resource"
+	markdownExtension   = ".md"
 	fixPathEscape       = "Replace the link with a contained resource or remove the escaping path."
 	fixLocationLink     = "Make the configured location a real child directory and relocate sources explicitly."
 	fixMissing          = "Restore the source at the resolved path or update the manifest location or entry."
@@ -180,7 +182,7 @@ func readContained(root *os.Root, rel string) ([]byte, pathOutcome, error) {
 	}
 	data, err := io.ReadAll(file)
 	if err != nil {
-		return nil, outcomeFatal, safeError("read confined resource", err)
+		return nil, outcomeFatal, safeError(messageReadConfined, err)
 	}
 	return data, outcomeOK, nil
 }
@@ -201,7 +203,7 @@ func (l *loader) recordOutcome(outcome pathOutcome, path string, cause error) er
 		if cause != nil {
 			return cause
 		}
-		return safeError("read confined resource", nil)
+		return safeError(messageReadConfined, nil)
 	case outcomeOK:
 	}
 	return nil

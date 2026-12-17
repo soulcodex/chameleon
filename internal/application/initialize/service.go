@@ -15,11 +15,12 @@ type Service struct {
 	store     Store
 	generator Generator
 	renderer  Renderer
+	planner   RoutingPlanner
 }
 
 // NewService constructs the use case from small injected ports.
 func NewService(store Store, generator Generator, renderer Renderer) *Service {
-	return &Service{store: store, generator: generator, renderer: renderer}
+	return &Service{store: store, generator: generator, renderer: renderer, planner: NewRoutingPlanner(renderer)}
 }
 
 // Init validates the complete proposed harness before creating directories or files.
@@ -50,7 +51,7 @@ func (s *Service) Init(ctx context.Context, request Request) (Report, error) {
 	if len(conflicts) > 0 {
 		return Report{DryRun: request.DryRun, Conflicts: sortConflicts(conflicts)}, nil
 	}
-	routingConflicts, routingActions := s.planRoutingUpdate(routingInput{
+	routingConflicts, routingActions := s.planner.Plan(RoutingInput{
 		Agents: snapshot.Agents,
 		Router: snapshot.Router,
 		Mode:   mode,
@@ -126,7 +127,7 @@ func (s *Service) RefreshRouting(ctx context.Context, request RefreshRequest) (R
 			Body:     document.Body,
 		})
 	}
-	routingConflicts, actions := s.planRoutingUpdate(routingInput{
+	routingConflicts, actions := s.planner.Plan(RoutingInput{
 		Agents: snapshot.Agents,
 		Router: snapshot.Router,
 		Mode:   snapshot.Manifest.Router,

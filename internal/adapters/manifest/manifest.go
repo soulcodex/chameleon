@@ -15,6 +15,7 @@ import (
 const (
 	codeSchemaInvalid = "manifest.schema_invalid"
 	codeInvalidValue  = "manifest.invalid_value"
+	ruleLocationKey   = "rules"
 	fixSchema         = "Update the indicated manifest field to satisfy schemas/chameleon.schema.json."
 	fixInvalidValue   = "Use the documented value type and range for the manifest field."
 )

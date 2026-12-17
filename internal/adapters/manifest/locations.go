@@ -23,7 +23,7 @@ func (d *decoder) decodeLocations(root map[string]any) {
 	if !ok {
 		return
 	}
-	if rules, ok := locations["rules"].(map[string]any); ok {
+	if rules, ok := locations[ruleLocationKey].(map[string]any); ok {
 		d.manifest.Locations.Rules = d.decodeCategory(rules, "/locations/rules", harness.DefaultRulesFolder)
 	}
 	if agents, ok := locations["agents"].(map[string]any); ok {

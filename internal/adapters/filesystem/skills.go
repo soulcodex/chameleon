@@ -84,7 +84,7 @@ func (l *loader) loadSkillSource(scopeRoot *os.Root, sourcePath harness.Relative
 		l.addError(codeResourceType, baseHarness, messageNotRegular, fixNotRegular)
 		return nil
 	}
-	if !strings.HasSuffix(string(sourcePath), ".md") {
+	if !strings.HasSuffix(string(sourcePath), markdownExtension) {
 		return nil
 	}
 	data, outcome, err := readContained(scopeRoot, string(sourcePath))
@@ -124,7 +124,7 @@ func (l *loader) walkSkillDirectory(scopeRoot *os.Root, relDir, harnessDir strin
 			}
 			continue
 		}
-		isMarkdown := strings.HasSuffix(name, ".md")
+		isMarkdown := strings.HasSuffix(name, markdownExtension)
 		if info.Mode()&os.ModeSymlink != 0 {
 			if isMarkdown {
 				if err := l.readSkillMarkdown(scopeRoot, childRel, childHarness, seen); err != nil {

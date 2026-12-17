@@ -1,0 +1,220 @@
+package manifest
+
+import (
+	"errors"
+
+	yamlv4 "go.yaml.in/yaml/v4"
+
+	"github.com/soulcodex/chameleon/internal/adapters/yaml"
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
+)
+
+const (
+	membershipMappingWidth = 2
+	codeMembershipAlias    = "rule.membership_alias"
+	messageMembershipAlias = "Manifest rule membership edit would modify or remove a YAML alias or shared anchor target."
+	fixMembershipAlias     = "Keep rule membership nodes independent from aliased manifest nodes before retrying."
+)
+
+var (
+	errMembershipManifest  = errors.New("manifest membership edit requires a valid mapping manifest")
+	errMembershipMissing   = errors.New("manifest rule membership removal target was not found")
+	errMembershipValidator = errors.New("manifest membership editor requires a schema validator")
+)
+
+func rawRoot(document *yamlv4.Node) *yamlv4.Node {
+	if document == nil {
+		return nil
+	}
+	node := document
+	if node.Kind == yamlv4.StreamNode {
+		if len(node.Content) == 0 {
+			return nil
+		}
+		node = node.Content[0]
+	}
+	if node.Kind == yamlv4.DocumentNode {
+		if len(node.Content) == 0 {
+			return nil
+		}
+		return node.Content[0]
+	}
+	return node
+}
+
+func aliasTargets(document *yamlv4.Node) map[*yamlv4.Node]bool {
+	targets := make(map[*yamlv4.Node]bool)
+	seen := make(map[*yamlv4.Node]bool)
+	var walk func(*yamlv4.Node)
+	walk = func(node *yamlv4.Node) {
+		if node == nil || seen[node] {
+			return
+		}
+		seen[node] = true
+		if node.Kind == yamlv4.AliasNode {
+			if node.Alias != nil {
+				targets[node.Alias] = true
+			}
+			return
+		}
+		for _, child := range node.Content {
+			walk(child)
+		}
+	}
+	walk(document)
+	return targets
+}
+
+func rawMappingValue(mapping *yamlv4.Node, key string) (*yamlv4.Node, bool) {
+	if mapping == nil || mapping.Kind != yamlv4.MappingNode {
+		return nil, false
+	}
+	for index := 0; index+1 < len(mapping.Content); index += membershipMappingWidth {
+		scalar, err := yaml.DecodeScalar(mapping.Content[index])
+		if err == nil && scalar.Kind == yaml.ScalarString && scalar.String == key {
+			return mapping.Content[index+1], true
+		}
+	}
+	return nil, false
+}
+
+func freshScalar(value string) *yamlv4.Node {
+	return &yamlv4.Node{Kind: yamlv4.ScalarNode, Tag: "!!str", Value: value}
+}
+
+func freshMapping() *yamlv4.Node {
+	return &yamlv4.Node{Kind: yamlv4.MappingNode, Tag: "!!map"}
+}
+
+func freshEntry(path harness.RelativePath) *yamlv4.Node {
+	return &yamlv4.Node{
+		Kind: yamlv4.MappingNode,
+		Tag:  "!!map",
+		Content: []*yamlv4.Node{
+			freshScalar("path"),
+			freshScalar(string(path)),
+		},
+	}
+}
+
+func appendMappingEntry(mapping *yamlv4.Node, key string, value *yamlv4.Node) {
+	mapping.Content = append(mapping.Content, freshScalar(key), value)
+}
+
+type membershipNavigator struct {
+	referenced map[*yamlv4.Node]bool
+}
+
+func (n membershipNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
+	if node == nil || (node.Kind != yamlv4.AliasNode && !n.referenced[node]) {
+		return nil
+	}
+	pos := diagnostic.Position{Line: node.Line, Column: node.Column}
+	finding := diagnostic.NewError(codeMembershipAlias, manifestName, pos, messageMembershipAlias, fixMembershipAlias)
+	return &finding
+}
+
+func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*yamlv4.Node, *diagnostic.Diagnostic, error) {
+	if refusal := n.refusal(root); refusal != nil {
+		return nil, refusal, nil
+	}
+	if root == nil || root.Kind != yamlv4.MappingNode {
+		return nil, nil, errMembershipManifest
+	}
+	locations, found := rawMappingValue(root, "locations")
+	if found {
+		if refusal := n.refusal(locations); refusal != nil {
+			return nil, refusal, nil
+		}
+		if locations.Kind != yamlv4.MappingNode {
+			return nil, nil, errMembershipManifest
+		}
+	} else {
+		if !create {
+			return nil, nil, errMembershipMissing
+		}
+		locations = freshMapping()
+		appendMappingEntry(root, "locations", locations)
+	}
+	rules, found := rawMappingValue(locations, ruleLocationKey)
+	if found {
+		if refusal := n.refusal(rules); refusal != nil {
+			return nil, refusal, nil
+		}
+		if rules.Kind != yamlv4.MappingNode {
+			return nil, nil, errMembershipManifest
+		}
+	} else {
+		if !create {
+			return nil, nil, errMembershipMissing
+		}
+		rules = freshMapping()
+		appendMappingEntry(locations, ruleLocationKey, rules)
+	}
+	entries, found := rawMappingValue(rules, "entries")
+	if found {
+		if refusal := n.refusal(entries); refusal != nil {
+			return nil, refusal, nil
+		}
+		if entries.Kind != yamlv4.SequenceNode {
+			return nil, nil, errMembershipManifest
+		}
+		return entries, nil, nil
+	}
+	if !create {
+		return nil, nil, errMembershipMissing
+	}
+	entries = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: "!!seq"}
+	appendMappingEntry(rules, "entries", entries)
+	return entries, nil, nil
+}
+
+func (n membershipNavigator) removalRefusal(entry *yamlv4.Node) *diagnostic.Diagnostic {
+	if entry == nil {
+		return nil
+	}
+	if refusal := n.refusal(entry); refusal != nil {
+		return refusal
+	}
+	var visit func(*yamlv4.Node) *diagnostic.Diagnostic
+	visit = func(node *yamlv4.Node) *diagnostic.Diagnostic {
+		if node == nil {
+			return nil
+		}
+		if refusal := n.refusal(node); refusal != nil {
+			return refusal
+		}
+		for _, child := range node.Content {
+			if refusal := visit(child); refusal != nil {
+				return refusal
+			}
+		}
+		return nil
+	}
+	for _, child := range entry.Content {
+		if refusal := visit(child); refusal != nil {
+			return refusal
+		}
+	}
+	return nil
+}
+
+func rawEntryPath(entry *yamlv4.Node) (harness.RelativePath, bool) {
+	node := entry
+	if node != nil && node.Kind == yamlv4.AliasNode {
+		node = yaml.Resolve(node)
+	}
+	if node == nil || node.Kind != yamlv4.MappingNode {
+		return "", false
+	}
+	value, found := rawMappingValue(node, "path")
+	if !found {
+		return "", false
+	}
+	scalar, err := yaml.DecodeScalar(value)
+	if err != nil || scalar.Kind != yaml.ScalarString {
+		return "", false
+	}
+	return harness.RelativePath(scalar.String), true
+}

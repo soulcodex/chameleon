@@ -26,7 +26,7 @@ func (s *recordingSource) Load(_ context.Context, request check.Request) (check.
 }
 
 func newCheckCLI(source check.Source, stdout, stderr *bytes.Buffer) *cobracli.CLI {
-	return cobracli.New(testIdentity(), check.New(source), noopInitializer{}, output.New(stdout), stdout, stderr)
+	return cobracli.New(testIdentity(), check.New(source), noopInitializer{}, noopRules{}, output.New(stdout), stdout, stderr)
 }
 
 func runArgs(t *testing.T, source check.Source, args ...string) (int, string, string) {
@@ -145,7 +145,7 @@ func TestCheckInvocationAndOutputFailures(t *testing.T) {
 	}
 
 	var stdoutBuffer, stderrBuffer bytes.Buffer
-	cli := cobracli.New(testIdentity(), check.New(&recordingSource{snapshot: mixedFindingSnapshot()}), noopInitializer{},
+	cli := cobracli.New(testIdentity(), check.New(&recordingSource{snapshot: mixedFindingSnapshot()}), noopInitializer{}, noopRules{},
 		output.New(failingWriter{}), &stdoutBuffer, &stderrBuffer)
 	code = cli.Run(context.Background(), []string{testCheckCommand, testFormatFlag, testJSONFormat})
 	if code != cobracli.ExitInvocation || !strings.Contains(stderrBuffer.String(), testOutputUnavailable) {

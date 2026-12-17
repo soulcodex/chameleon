@@ -12,7 +12,8 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/routing"
 )
 
-type routingInput struct {
+// RoutingInput is the complete read-only state for one derived routing plan.
+type RoutingInput struct {
 	Agents change.Snapshot
 	Router change.Snapshot
 	Mode   harness.RouterMode
@@ -20,11 +21,22 @@ type routingInput struct {
 	Policy harness.MarkdownPolicy
 }
 
-func (s *Service) planRoutingUpdate(input routingInput) ([]diagnostic.Diagnostic, []change.Action) {
+// RoutingPlanner owns derived routing ownership, digest and budget validation.
+type RoutingPlanner struct {
+	renderer Renderer
+}
+
+// NewRoutingPlanner constructs the shared routing planner from its renderer port.
+func NewRoutingPlanner(renderer Renderer) RoutingPlanner {
+	return RoutingPlanner{renderer: renderer}
+}
+
+// Plan validates existing routing ownership and returns derived AGENTS/ROUTER actions or conflicts.
+func (p RoutingPlanner) Plan(input RoutingInput) ([]diagnostic.Diagnostic, []change.Action) {
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	section := AgentsSection{}
 	if input.Agents.Exists {
-		section = s.renderer.ParseAgentsSection(input.Agents.Data)
+		section = p.renderer.ParseAgentsSection(input.Agents.Data)
 		if section.Malformed {
 			return []diagnostic.Diagnostic{conflict(
 				codeMarkersMalformed, agentsName, messageMarkersMalformed, fixMarkersMalformed,
@@ -60,18 +72,18 @@ func (s *Service) planRoutingUpdate(input routingInput) ([]diagnostic.Diagnostic
 	if len(conflicts) > 0 {
 		return conflicts, nil
 	}
-	eol := s.renderer.LineEnding(input.Agents.Data)
+	eol := p.renderer.LineEnding(input.Agents.Data)
 	var routerData []byte
 	switch input.Mode {
 	case harness.RouterFile:
-		routerData = s.renderer.RenderRouterFile(input.Plan, eol)
+		routerData = p.renderer.RenderRouterFile(input.Plan, eol)
 	case harness.RouterInline:
 	default:
 		return []diagnostic.Diagnostic{conflict(
 			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,
 		)}, nil
 	}
-	agentsData := s.renderer.RenderAgents(input.Agents.Data, !input.Agents.Exists, input.Mode, input.Plan, eol)
+	agentsData := p.renderer.RenderAgents(input.Agents.Data, !input.Agents.Exists, input.Mode, input.Plan, eol)
 	conflicts = append(conflicts, budgetConflicts(input.Policy, agentsData, routerData, input.Mode)...)
 	if len(conflicts) > 0 {
 		return conflicts, nil

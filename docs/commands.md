@@ -101,6 +101,47 @@ read `.env` or OAuth stores, or resolve credential values.
 
 `--format` defaults to `text` and accepts `text` or `json`.
 
+### Rule sources
+
+```bash
+chameleon rules add <name> [--path <dotted>] [--format markdown] [--dry-run]
+chameleon rules delete <name> [--path <dotted>] [--dry-run]
+chameleon rules sync [--path <dotted>] [--dry-run]
+```
+
+Rules resolve once through `locations.rules.folder`. The positional `name` is
+the leaf stem and `--path` is directory-only lower-case dotted nesting:
+`add anti-slop` writes `rules/anti-slop.md` and registers `anti-slop.md`; with
+`folder: guidance`, `add go --path=ddd` writes `guidance/ddd/go.md` and
+registers `ddd/go.md`. Invalid names, reserved/case-colliding paths, existing
+targets or registrations, and non-Markdown `--format` values refuse before
+writes. `--format markdown` is the add source format, not a report selector.
+
+`add` creates a minimal draft OKF Guidance source with description and
+applicability placeholders, registers relative membership, and refreshes
+derived routing. Drafts are reported as inactive. `delete` requires exactly one
+registered regular selected source and removes only that source, its membership
+and stale routing; parent directories and unrelated files stay. Missing targets
+refuse instead of repairing membership.
+
+`sync` scans only the configured container or selected `--path` subtree. It
+registers valid selected Guidance sources, prunes selected missing membership
+after a valid proposed view, and preserves unselected memberships and source
+bytes. Invalid or plain selected Markdown blocks reconciliation without partial
+writes. Active complete metadata reaches the router without bodies; draft,
+deprecated and unknown statuses remain inactive. Manifest membership edits may
+normalize YAML presentation while preserving semantic values, schema hints,
+unrelated comments, supported styles and read-only aliases; affected aliases or
+referenced anchors refuse before writes. No-op sync does not reserialize.
+
+Rule mutations reuse bounded preflight, directory locking, snapshot checking and
+fail-fast reporting. Reports list `conflicts`, `proposed`, `committed`, `failed`
+and `remaining` actions without bodies; `--dry-run` creates no directories,
+locks, staging or files. `--root` selects an explicit or nearest harness. Exit
+`0` is success or preview, `1` a known conflict, and `2` invalid invocation,
+root selection or incomplete I/O including a partial commit. `check` and
+`doctor` remain offline and read-only.
+
 Root selection:
 
 - `--root <dir>` selects an explicit harness directory containing
@@ -223,6 +264,7 @@ internal/domain/                 typed paths, policies, metadata and findings
 internal/application/change/     bounded mutation plans and partial results
 internal/application/check/      shared offline check use case and report
 internal/application/initialize/ safe init and lazy-routing updates
+internal/application/rule/       rule source, membership and routing planning
 internal/adapters/cli/cobra/     Cobra input and exit mapping
 internal/adapters/filesystem/    confined os.Root reads, locks and commits
 internal/adapters/router/        lazy-routing tables and owned AGENTS sections
@@ -232,6 +274,7 @@ internal/adapters/manifest/      manifest validation, decoding and scaffolds
 internal/adapters/schema/        embedded schema compilation and validation
 internal/adapters/output/        text and JSON report rendering
 internal/pkg/buildversion/       injected product and schema source identity
+test/                            public-boundary integration and CLI journeys
 scripts/setup.sh                 local developer tool bootstrap
 docs/dev/                        setup and quality documentation
 ```

@@ -29,6 +29,9 @@ chameleon --version
 chameleon init [path] [--omit-router-file] [--dry-run] [--format text|json]
 chameleon --root <harness> check [--format text|json]
 chameleon --root <harness> doctor [--format text|json]
+chameleon rules add <name> [--path <dotted>] [--format markdown] [--dry-run]
+chameleon rules delete <name> [--path <dotted>] [--dry-run]
+chameleon rules sync [--path <dotted>] [--dry-run]
 ```
 
 `init` safely initializes a harness without overwriting an existing manifest.
@@ -46,12 +49,21 @@ IDs, Markdown physical-line budgets, and present lock structure. Without
 `--root`, the nearest `chameleon.yaml` from the current directory upward is
 selected. An invalid explicit root is never bypassed.
 
+`rules add`, `rules delete`, and `rules sync` manage rule sources only inside
+`locations.rules.folder`. The leaf name plus directory-only dotted `--path`
+resolve once to a container-relative source and membership. `add` creates a
+minimal draft Guidance source and refreshes lazy routing; `delete` removes one
+registered regular source and its membership; `sync` reconciles only the
+configured container or selected `--path` subtree, pruning selected missing
+membership and preserving unselected sources. All rule mutations share
+preflight, locking, fail-fast partial reports, and dry-run without writes.
+
 Version output prints the product version and source identity. Local builds use
 the `VERSION` file value and source `dev`. Exit codes are `0` for success with
 no errors (warnings may exist), `1` for validation findings or domain conflicts,
 and `2` for invocation, schema identity, root-selection, read, or incomplete I/O
-errors including a partial init commit. Warnings are reported separately from
-errors.
+errors including a partial mutation commit. Warnings are reported separately
+from errors.
 
 The canonical draft 2020-12 schema suite is embedded from `schemas/`. Editor
 modelines and `$schema` comments are hints only and never select offline CLI

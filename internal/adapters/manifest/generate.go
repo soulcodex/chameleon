@@ -69,7 +69,7 @@ func renderFreshManifest(mode harness.RouterMode, header string) []byte {
 	writeLine("", "router:")
 	writeLine(manifestIndent, "mode: "+string(mode))
 	writeLine("", "locations:")
-	writeLocation(&builder, manifestIndent, "rules", harness.DefaultRulesFolder, emptyEntriesLine)
+	writeLocation(&builder, manifestIndent, ruleLocationKey, harness.DefaultRulesFolder, emptyEntriesLine)
 	writeLocation(&builder, manifestIndent, "agents", harness.DefaultAgentsFolder, emptyEntriesLine)
 	writeSkillsLocation(&builder)
 	writeLocation(&builder, manifestIndent, "adapters", harness.DefaultAdaptersFolder, emptyEntriesLine)

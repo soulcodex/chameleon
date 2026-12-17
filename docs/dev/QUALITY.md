@@ -14,9 +14,11 @@ golangci-lint config verify
 golangci-lint run ./...
 ```
 
-`just lint-go` checks `gofmt -l cmd internal schemas`, runs `go vet ./...`, verifies the
+`just lint-go` checks `gofmt -l cmd internal schemas test`, runs `go vet ./...`, verifies the
 configuration, and runs all configured linters. Standard Go linters remain
-enabled alongside revive, mnd, goconst, depguard, and nolintlint.
+enabled alongside revive, mnd, goconst, depguard, and nolintlint. Pure unit
+tests stay beside their domain, application, or adapter owner; integration,
+acceptance, and end-to-end suites live under root `test/` by observable boundary.
 
 - `run.tests` is explicitly `true`, so authored tests are analyzed.
 - Revive keeps default rules via `enable-default-rules: true` and adds native
@@ -98,10 +100,10 @@ Native lint probes are disposable and do not belong in the repository.
 
 Normal code and main validation uses the same pinned versions: setup-go 1.27.5,
 golangci-lint 2.16.0 through its pinned action (configuration verify and run),
-just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go formatting,
-vet, build, focused tests, and Markdown gates fail the job on error with no
-`continue-on-error`. SAST security checks and the website docs publisher are
-owned separately from these CLI gates.
+just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go formatting
+over `cmd internal schemas test`, vet, build, tests, and Markdown gates fail the
+job on error with no `continue-on-error`. SAST security checks and the website
+docs publisher are owned separately from these CLI gates.
 
 ## Setup and recovery
 
