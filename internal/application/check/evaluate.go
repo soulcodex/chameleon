@@ -8,12 +8,17 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
+	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
 func domainFindings(snapshot Snapshot, presence mcpdomain.EnvPresence) []diagnostic.Diagnostic {
 	findings := make([]diagnostic.Diagnostic, 0)
 	findings = append(findings, lineBudgetFindings(snapshot)...)
 	findings = append(findings, conceptProfileFindings(snapshot)...)
+	findings = append(findings, skilldomain.IntegrityFindings(
+		snapshot.Manifest, snapshot.Lock, snapshot.Skills,
+	)...)
+	findings = append(findings, skilldomain.DefaultProfileFindings(snapshot.Manifest.Locations.Skills)...)
 	if len(snapshot.Manifest.MCP.Servers) > 0 {
 		findings = append(findings, mcpdomain.Findings(
 			snapshot.Manifest.MCP, presence, snapshot.MCPDirectoryStates,
@@ -37,9 +42,9 @@ func lineBudgetFindings(snapshot Snapshot) []diagnostic.Diagnostic {
 
 func isMarkdownKind(kind ResourceKind) bool {
 	switch kind {
-	case ResourceRule, ResourceAgent, ResourceSkillMarkdown, ResourceRootMarkdown:
+	case ResourceRule, ResourceAgent, ResourceRootMarkdown:
 		return true
-	case ResourceAdapterSettings:
+	case ResourceSkillMarkdown, ResourceAdapterSettings:
 		return false
 	default:
 		return false

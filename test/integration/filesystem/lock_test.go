@@ -15,8 +15,10 @@ func TestPresenceAndStructureOfSkillsLock(t *testing.T) {
 	writeHarnessFile(t, root, testAgentsFile, "# Instructions\n")
 
 	report := runReport(t, root, explicitRoot(root))
-	assert.False(t, report.HasErrors(), "missing lock should not fail Slice03 check: %#v", report)
-	assert.Empty(t, report.Warnings)
+	require.True(t, report.HasErrors(), "missing lock must be an offline finding: %#v", report)
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, "lock.missing", report.Errors[0].Code)
+	assert.Equal(t, testLockFile, report.Errors[0].Path)
 
 	writeHarnessFile(t, root, testLockFile, `{"schema_version":1,"entries":[]}`)
 	report = runReport(t, root, explicitRoot(root))
@@ -52,6 +54,7 @@ func TestPresenceAndStructureOfSkillsLock(t *testing.T) {
 
 func TestMissingDeclaredRuleStillFailsUnderDisabledMarkdownPolicy(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 markdown:
   max_lines: null

@@ -77,10 +77,6 @@ func (l *loader) addFinding(finding diagnostic.Diagnostic) {
 	l.snapshot.Findings = append(l.snapshot.Findings, finding)
 }
 
-func (l *loader) addError(code, path, message, fix string) {
-	l.addFinding(diagnostic.NewError(code, path, diagnostic.Position{}, message, fix))
-}
-
 func openCategory(root *os.Root, folder harness.Folder) (*os.Root, categoryState, []diagnostic.Diagnostic, error) {
 	path := string(folder)
 	info, err := root.Lstat(path)
@@ -105,10 +101,11 @@ func openCategory(root *os.Root, folder harness.Folder) (*os.Root, categoryState
 	return opened, categoryPresent, nil, nil
 }
 
-func (l *loader) openScope(skillsRoot *os.Root, scopePath harness.RelativePath, harnessPath string) (*os.Root, categoryState, error) {
+func openScopeRoot(skillsRoot *os.Root, scopePath harness.RelativePath, harnessPath string) (*os.Root, categoryState, []diagnostic.Diagnostic, error) {
 	raw := string(scopePath)
 	segments := strings.Split(raw, "/")
 	current := ""
+	findings := make([]diagnostic.Diagnostic, 0)
 	for _, segment := range segments {
 		if current == "" {
 			current = segment
@@ -118,24 +115,28 @@ func (l *loader) openScope(skillsRoot *os.Root, scopePath harness.RelativePath, 
 		info, err := skillsRoot.Lstat(current)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-				return nil, categoryAbsent, nil
+				return nil, categoryAbsent, findings, nil
 			}
-			return nil, categoryInvalid, safeError("inspect skill scope root", err)
+			return nil, categoryInvalid, findings, safeError("inspect skill scope root", err)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			l.addError(codeLocationSymlink, harnessPath, messageLocationLink, fixLocationLink)
-			return nil, categoryInvalid, nil
+			findings = append(findings, diagnostic.NewError(
+				codeLocationSymlink, harnessPath, diagnostic.Position{}, messageLocationLink, fixLocationLink,
+			))
+			return nil, categoryInvalid, findings, nil
 		}
 		if !info.IsDir() {
-			l.addError(codeLocationDir, harnessPath, messageLocationDir, fixLocationLink)
-			return nil, categoryInvalid, nil
+			findings = append(findings, diagnostic.NewError(
+				codeLocationDir, harnessPath, diagnostic.Position{}, messageLocationDir, fixLocationLink,
+			))
+			return nil, categoryInvalid, findings, nil
 		}
 	}
 	opened, err := skillsRoot.OpenRoot(raw)
 	if err != nil {
-		return nil, categoryInvalid, safeError("open skill scope root", err)
+		return nil, categoryInvalid, findings, safeError("open skill scope root", err)
 	}
-	return opened, categoryPresent, nil
+	return opened, categoryPresent, findings, nil
 }
 
 func classifyPathError(err error, action string) (pathOutcome, error) {

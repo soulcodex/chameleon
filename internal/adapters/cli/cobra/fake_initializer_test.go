@@ -8,6 +8,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/skill"
 )
 
 type noopInitializer struct{}
@@ -60,6 +61,44 @@ func (noopMCP) SetEnabled(context.Context, mcp.SetEnabledRequest) (change.Report
 
 func (noopMCP) List(context.Context, mcp.ListRequest) (mcp.ListReport, error) {
 	return mcp.ListReport{}, nil
+}
+
+type noopScopes struct{}
+
+func (noopScopes) AddScope(context.Context, skill.ScopeAddRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopScopes) DeleteScope(context.Context, skill.ScopeDeleteRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopScopes) ListScopes(context.Context, skill.ScopeListRequest) (skill.ScopeListReport, error) {
+	return skill.ScopeListReport{}, nil
+}
+
+type noopSkillProfiles struct{}
+
+func (noopSkillProfiles) AddProfile(context.Context, skill.ProfileAddRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkillProfiles) DeleteProfile(context.Context, skill.ProfileDeleteRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkillProfiles) ListProfiles(context.Context, skill.ProfileListRequest) (skill.ProfileListReport, error) {
+	return skill.ProfileListReport{}, nil
+}
+
+type noopSkills struct{}
+
+func (noopSkills) Declare(context.Context, skill.DeclareRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkills) Lock(context.Context, skill.LockRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 type noEnvPresence struct{}

@@ -55,6 +55,7 @@ func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	writeHarnessFile(t, root, "adapters/opencode/settings.jsonc", "OLD_ADAPTER_MARKER\n")
 	writeHarnessFile(t, root, "skills/team-root/bundle/SKILL.md", "OLD_SKILL_MARKER\n")
 
+	lockSkills(t, root)
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
 	require.True(t, snapshot.ManifestValid)
 	assert.Empty(t, snapshot.Findings)
@@ -119,6 +120,22 @@ locations:
 			file:     testAgentsFile,
 			content:  "# Instructions\n",
 		},
+		{
+			name: "skill payload resource",
+			manifest: `api_version: chameleon.soulcodex.link/v1alpha
+locations:
+  skills:
+    folder: skill-store
+    scopes:
+      team: {path: team-root}
+    entries:
+      - id: local-skill
+        scope: team
+        source: {type: local, path: bundle}
+`,
+			file:    "skill-store/team-root/bundle/docs/ref.md",
+			content: "# ref\n",
+		},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -142,8 +159,9 @@ func TestFolderRelocationReportsMissingWithoutOldRootFallback(t *testing.T) {
 	writeHarnessFile(t, root, testRulesA, "OLD_DEFAULT_MARKER\n")
 	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\ndescription: Relocated fixture agent\n---\nbody\n")
 	writeHarnessFile(t, root, testAdapterPath, "{}\n")
-	writeHarnessFile(t, root, testSkillMainPath, "# skill\n")
+	writeHarnessFile(t, root, testSkillMainPath, "---\nname: local-skill\ndescription: custom\n---\n# CUSTOM_SKILL_MARKER\n")
 
+	lockSkills(t, root)
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
 	require.True(t, snapshot.ManifestValid, "manifest should be valid, findings = %#v", snapshot.Findings)
 	for _, resource := range snapshot.Resources {

@@ -24,6 +24,7 @@ func TestCheckActiveAgentRequiresDescriptionAndBody(t *testing.T) {
 	snapshot := check.Snapshot{
 		Manifest:      harness.DefaultManifest(),
 		ManifestValid: true,
+		Lock:          readyLock(),
 		Resources:     []check.Resource{active, incomplete, draft},
 	}
 	report := runSnapshot(t, snapshot)

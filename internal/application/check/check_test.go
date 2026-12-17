@@ -13,6 +13,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
 type staticSource struct {
@@ -98,6 +99,14 @@ func runSnapshot(t *testing.T, snapshot check.Snapshot) check.Report {
 	return report
 }
 
+func readyLock() skilldomain.LockState {
+	return skilldomain.LockState{
+		Present: true,
+		Valid:   true,
+		Lock:    skilldomain.Lock{SchemaVersion: skilldomain.LockSchemaVersion, Entries: []skilldomain.LockEntry{}},
+	}
+}
+
 type testPresence struct{}
 
 func (testPresence) Has(string) bool {
@@ -110,6 +119,7 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 	snapshot := check.Snapshot{
 		Manifest:      harness.DefaultManifest(),
 		ManifestValid: true,
+		Lock:          readyLock(),
 		Resources: []check.Resource{
 			validRule("rules/valid.md", guidance.Metadata{Status: guidance.StatusStable}),
 			validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft}),
@@ -167,7 +177,7 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 
 	t.Run("default omitted reports over limit", func(t *testing.T) {
 		report := runSnapshot(t, check.Snapshot{
-			Manifest: harness.DefaultManifest(), ManifestValid: true, Resources: resources(long),
+			Manifest: harness.DefaultManifest(), ManifestValid: true, Lock: readyLock(), Resources: resources(long),
 		})
 		require.Len(t, report.Errors, 1)
 		assert.Equal(t, "markdown.over_line_limit", report.Errors[0].Code)
@@ -179,7 +189,7 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 	t.Run("exact override applies to path only", func(t *testing.T) {
 		manifest := harness.DefaultManifest()
 		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 301
-		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Lock: readyLock(), Resources: resources(long)})
 		assert.Empty(t, report.Errors)
 	})
 
@@ -189,7 +199,7 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 2
 		items := resources(strings.Repeat("line\n", 600))
 		items = append(items, validRule("rules/bad.md", guidance.Metadata{Status: guidance.StatusStable, Type: "Reference"}))
-		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: items})
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Lock: readyLock(), Resources: items})
 		require.Len(t, report.Errors, 1)
 		assert.Equal(t, "rule.profile_type", report.Errors[0].Code)
 	})
@@ -198,7 +208,7 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 		manifest := harness.DefaultManifest()
 		manifest.Markdown.Limit = harness.LineLimit{Present: true, Value: 400}
 		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 300
-		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
+		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Lock: readyLock(), Resources: resources(long)})
 		require.Len(t, report.Errors, 1)
 		assert.Equal(t, "markdown.over_line_limit", report.Errors[0].Code)
 		assert.Contains(t, report.Errors[0].Message, "300")
@@ -213,6 +223,7 @@ func TestCheckRoutingProfileFindings(t *testing.T) {
 	snapshot := check.Snapshot{
 		Manifest:      harness.DefaultManifest(),
 		ManifestValid: true,
+		Lock:          readyLock(),
 		Resources: []check.Resource{
 			{
 				Kind: check.ResourceRule,
@@ -259,6 +270,7 @@ func TestCheckWarningOnlyReportIsSuccessful(t *testing.T) {
 	snapshot := check.Snapshot{
 		Manifest:      harness.DefaultManifest(),
 		ManifestValid: true,
+		Lock:          readyLock(),
 		Resources:     []check.Resource{validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft})},
 	}
 	report := runSnapshot(t, snapshot)

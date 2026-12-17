@@ -72,6 +72,7 @@ mcp:
         FAKE: {literal: SUPER_SECRET_ENV_VALUE}
 `
 	writeFile(t, filepath.Join(root, testManifestFile), validManifest)
+	writeFile(t, filepath.Join(root, initLockName), testEmptyLockJSON)
 	code, stdout, stderr := runDI(t, testRootFlag, root, testCheck, testFormatFlag, mcpJSONFormat)
 	require.Equal(t, 0, code, "valid MCP check = exit %d stderr %q stdout %q", code, stderr, stdout)
 	require.Empty(t, stderr)
@@ -109,7 +110,7 @@ mcp:
 		format string
 	}{
 		{args: []string{testRootFlag, root, testCheck, testFormatFlag, mcpJSONFormat}, format: mcpJSONFormat},
-		{args: []string{"doctor", testRootFlag, root, testFormatFlag, diTextFormat}, format: diTextFormat},
+		{args: []string{testDoctorName, testRootFlag, root, testFormatFlag, diTextFormat}, format: diTextFormat},
 	}
 	for _, testCase := range testCases {
 		code, stdout, stderr := runDI(t, testCase.args...)

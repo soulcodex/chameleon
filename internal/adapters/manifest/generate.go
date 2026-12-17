@@ -1,15 +1,14 @@
 package manifest
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
-	jsonadapter "github.com/soulcodex/chameleon/internal/adapters/json"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
@@ -17,7 +16,6 @@ const (
 	schemaHeaderPrefix = "# yaml-language-server: $schema="
 	schemaRawBase      = "https://raw.githubusercontent.com/soulcodex/chameleon/"
 	manifestSchemaPath = "/schemas/chameleon.schema.json"
-	lockSchemaVersion  = 1
 	manifestIndent     = "  "
 	emptyEntriesLine   = "entries: []"
 	messageFreshLock   = "validate fresh lock"
@@ -111,27 +109,13 @@ func (g *Generator) validateManifest(data []byte, mode harness.RouterMode) error
 	return nil
 }
 
-type freshLock struct {
-	SchemaVersion int   `json:"schema_version"`
-	Entries       []any `json:"entries"`
-}
-
 // FreshLock renders the validated empty skills lock.
 func (g *Generator) FreshLock() ([]byte, error) {
-	data, err := json.Marshal(freshLock{SchemaVersion: lockSchemaVersion, Entries: []any{}})
+	data, err := EncodeLock(g.validator, skilldomain.Lock{
+		SchemaVersion: skilldomain.LockSchemaVersion,
+		Entries:       []skilldomain.LockEntry{},
+	})
 	if err != nil {
-		return nil, errors.New("encode fresh lock")
-	}
-	data = append(data, '\n')
-	if g.validator == nil {
-		return nil, errors.New(messageFreshLock)
-	}
-	value, decodeErr := jsonadapter.Decode(data)
-	if decodeErr != nil {
-		return nil, errors.New(messageFreshLock)
-	}
-	issues, validateErr := g.validator.ValidateLock(value)
-	if validateErr != nil || len(issues) > 0 {
 		return nil, errors.New(messageFreshLock)
 	}
 	return data, nil

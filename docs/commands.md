@@ -27,34 +27,29 @@ non-regular targets, final symlinks and over-budget proposed Markdown. Target
 root must be a real directory or absent beneath a real parent. Missing parents
 are not created and unrelated files are preserved.
 
-A fresh harness receives `chameleon.yaml` with `api_version`,
-`markdown.max_lines: 300`, selected `router.mode`, nested `locations` defaults
-with empty entries, shared/default skill intent, empty `mcp.servers: []`, and
-an empty `chameleon.skills.lock.json`, a minimal `AGENTS.md` when absent or one
-owned section between `<!-- chameleon:router:start -->` and
-`<!-- chameleon:router:end -->` preserving outside bytes and line endings,
-`ROUTER.md` in file mode or embedded for `--omit-router-file` with a generated
-digest, and the state `.gitignore` entry preserving existing content. Only
-needed directories are created. Init adopts no existing rules, skills or
-adapter settings and activates no native tools. `--dry-run` validates and
+A fresh harness receives `chameleon.yaml` with `api_version`, `markdown.max_lines: 300`,
+selected `router.mode`, nested `locations` defaults with empty entries, shared/default skill
+intent, empty `mcp.servers: []`, and an empty `chameleon.skills.lock.json`, a minimal `AGENTS.md`
+when absent or one owned section between `<!-- chameleon:router:start -->` and
+`<!-- chameleon:router:end -->` preserving outside bytes and line endings, `ROUTER.md` in file
+mode or embedded for `--omit-router-file` with a generated digest, and the state `.gitignore`
+entry preserving existing content. Only needed directories are created. Init adopts no existing
+rules, skills or adapter settings and activates no native tools. `--dry-run` validates and
 previews without directories, locks, staging or files.
 
-Generated YAML starts with a version-pinned schema modeline. Release builds
-derive a strict `vX.Y.Z` tag from `VERSION`. Explicit development builds inject
-a full commit through `CHAMELEON_SCHEMA_SOURCE_REF` and `just build` verifies
-canonical `schemas/` suite bytes. Channel metadata is explicit, so `VERSION`
-alone never emits a release tag. A dev build without immutable schema identity
-refuses `init` and `init --dry-run` before locks or writes. Help, version,
-`check` and `doctor` remain available. No runtime Git or network schema fetch.
+Generated YAML starts with a version-pinned schema modeline. Release builds derive a strict
+`vX.Y.Z` tag from `VERSION`. Explicit development builds inject a full commit through
+`CHAMELEON_SCHEMA_SOURCE_REF` and `just build` verifies canonical `schemas/` suite bytes. Channel
+metadata is explicit, so `VERSION` alone never emits a release tag. A dev build without immutable
+schema identity refuses `init` and `init --dry-run` before locks or writes. Help, version, `check`
+and `doctor` remain available. No runtime Git or network schema fetch.
 
-Init reports `conflicts`, `proposed`, `committed`, `failed` and `remaining`
-with kind and path and never bodies. JSON uses snake_case keys including
-`dry_run`. Exit `0` is completed init or preview, `1` a known preflight or
-ownership conflict, and `2` invocation, schema identity or incomplete-I/O
-failure including partial commit. Partial or failed commits render committed,
-failed and remaining state before a concise `Error:` line. Per-file replacement
-is not multi-file or crash atomicity. Failed operations stop without rollback
-and do not restore stale preimages.
+Init reports `conflicts`, `proposed`, `committed`, `failed` and `remaining` with kind and path and
+never bodies. JSON uses snake_case keys including `dry_run`. Exit `0` is completed init or
+preview, `1` a known preflight or ownership conflict, and `2` invocation, schema identity or
+incomplete-I/O failure including partial commit. Partial or failed commits render committed,
+failed and remaining state before a concise `Error:` line. Per-file replacement is not multi-file
+or crash atomicity. Failed operations stop without rollback and do not restore stale preimages.
 
 ### Offline validation
 
@@ -64,11 +59,13 @@ chameleon doctor [--root <dir>] [--format text|json]
 ```
 
 `check` and `doctor` share one offline read-only validation engine. They read
-the manifest, declared rule and agent sources, declared local skill Markdown,
-present `AGENTS.md` and `ROUTER.md`, readable adapter settings, MCP syntax and
-environment-name presence, and a present `chameleon.skills.lock.json`. They
-never write, stage, receipt, launch processes, open connections, read `.env` or
-OAuth stores, or resolve credential values. `--format` defaults to `text`.
+the manifest, declared rule and agent sources, full local and installed remote
+skill payloads, present `AGENTS.md` and `ROUTER.md`, readable adapter settings,
+MCP syntax and environment-name presence, and `chameleon.skills.lock.json`.
+They report missing, stale, duplicate, orphan and drifted lock entries plus
+skill metadata, resource and Markdown policy findings. They never write, stage,
+receipt, launch processes, open connections, read `.env` or OAuth stores, or
+resolve credential values. `--format` defaults to `text`.
 
 ### Rule sources
 
@@ -182,10 +179,47 @@ MCP edits reuse raw YAML nodes and locked manifest replacement, preserving
 unrelated values, comments, schema-hint presence, styles and modes while
 rejecting affected aliases, shared ancestors, selected values and anchors.
 
+### Skill scopes, profiles, declarations and lock
+
+```bash
+chameleon scope add <id> --path <relative-scope-root> [--dry-run] [--format text|json]
+chameleon scope delete <id> [--dry-run] [--format text|json]
+chameleon scope list [--format text|json]
+chameleon skill-profile add <id> --scopes <scope,...> [--dry-run] [--format text|json]
+chameleon skill-profile delete <id> [--dry-run] [--format text|json]
+chameleon skill-profile list [--format text|json]
+chameleon skill declare <id> --scope <id> --path <relative-source-tree> [--destination <relative-destination>] [--dry-run] [--format text|json]
+chameleon skill lock [--dry-run] [--format text|json]
+```
+
+Scopes are generic user-defined portable IDs under `locations.skills.scopes` with paths relative
+to `locations.skills.folder`, not a fixed shared/work/personal whitelist. Scope add creates no
+directory or scan, and scope delete removes only an unreferenced definition without its files.
+Missing or duplicate definitions, unknown scope references, overlapping scope roots, referenced
+scope deletion and default profile deletion conflict before writes. Profiles list explicit scopes
+without ordering override, and duplicate or unknown scopes, existing IDs and default profile
+deletion conflict. Profile deletion leaves payloads and lock untouched. Lists return sorted
+ID/path or ID/scope JSON arrays including empty arrays. Scope and profile edits preserve unrelated
+YAML values, comments, schema-hint presence, supported styles and modes while refusing affected
+aliases or shared anchors.
+
+`skill declare` registers one existing local tree under its selected scope through confined scope
+roots. It requires root `SKILL.md` with meaningful string `name` and `description` using portable
+skill metadata rules rather than OKF concept rules, preserves payload bytes and modes and never
+rewrites or executes resources. Escaping links, directory links, special files, unsafe names,
+invalid metadata, duplicate scope/id declarations and over-budget payload Markdown conflict before
+planning. Declare plans manifest then lock in one preflight and commits fail-fast without rollback.
+`skill lock` generates missing locks for local-only or empty harnesses and refreshes validated
+local bytes or source intent. It preserves matching remote pins unchanged and refuses missing
+remote evidence, changed remote declarations, selectors or installed digests, orphan remote
+entries and invalid or duplicate lock bytes without overwriting them. No `skill add` alias
+exists. See [skills lock](dev/SKILLS_LOCK.md).
+
 ### Shared mutation and root selection
 
-Rule, agent and MCP mutations share preflight, confinement, final-symlink
-refusal, Markdown budgets, directory locking and fail-fast body-free reporting.
+Rule, agent, MCP, skill scope, profile, declaration and lock mutations share
+preflight, confinement, final-symlink refusal, Markdown budgets, directory
+locking and fail-fast body-free reporting.
 `--dry-run` creates no directories, locks, staging or files. `--root <dir>`
 selects an explicit harness containing `chameleon.yaml` and never falls back.
 Without it Chameleon finds the nearest manifest upward without scanning home or
@@ -226,7 +260,7 @@ values. Text outputs `Errors (N):` and `Warnings (N):`. JSON has top-level
 `errors`/`warnings` arrays with snake_case `code`, `severity`, `path`,
 `location`, `message`, `fix`. Warnings are separate. Draft, deprecated or
 unknown concepts are non-active warnings, OKF advisories are not profile errors,
-and a missing lock is not a structural error.
+and missing, stale, duplicate, orphan or drifted lock entries are errors.
 
 | Exit | Meaning |
 | --- | --- |
@@ -253,48 +287,13 @@ bytes at build time and never fetches schema URLs in generation or validation.
 
 ## Development commands
 
-Run `scripts/setup.sh --install` once to prepare pinned tools under `.tools/`.
-See [local quality setup](dev/LOCAL_QUALITY_SETUP.md) and [quality gates](dev/QUALITY.md).
-
-```bash
-scripts/setup.sh --check     # offline read-only pinned-tool check
-scripts/setup.sh --install   # prepare pinned tools under .tools/
-just setup                   # run setup script from a prepared checkout
-just build                   # build bin/chameleon with VERSION/dev metadata
-CHAMELEON_SCHEMA_SOURCE_REF=<full-commit> just build  # verified dev schema source
-just test                    # run Go tests
-just lint                    # run lint-go and lint-markdown
-just lint-go                 # gofmt, go vet, golangci-lint verify and run
-just lint-markdown           # rumdl check and format plus 300-line cap
-just fmt-markdown            # format Chameleon Markdown with pinned rumdl
-```
-
-### Repository layout
-
-```text
-cmd/chameleon/, cmd/di/          process lifecycle and manual composition root
-schemas/                         canonical embedded draft 2020-12 schema suite
-internal/domain/                 typed paths, policies, metadata and MCP findings
-internal/application/            change, check, initialize, rule, agent, mcp, source
-internal/adapters/               cli/cobra, filesystem, manifest, output, presence,
-                                 router, schema, yaml, markdown
-internal/pkg/buildversion/, test/ injected identity and public-boundary tests
-scripts/setup.sh, docs/dev/       local tool bootstrap and quality docs
-```
-
-## Documentation website development
-
-The docs application is an independent pnpm workspace under `website/`. These
-recipes do not install or release the CLI:
-
-| Recipe | Purpose |
-| --- | --- |
-| `just docs-install` | Install the pinned workspace using its frozen lockfile |
-| `just docs-dev` | Develop at `http://127.0.0.1:4351/` |
-| `just docs-build` | Build documentation for local review |
-| `just docs-check` | Run source lint, types and Astro checks |
-| `just docs-preview` | Serve built documentation/search at `http://127.0.0.1:4352/` |
-
-Run the build before preview. A working preview is required before pushing
-website work. HTML/link checks and Worker packaging are in
-`website/docs/DOCUMENTATION_WEBSITE.md`.
+Pinned tool setup and quality gates live in
+[local quality setup](dev/LOCAL_QUALITY_SETUP.md) and
+[quality gates](dev/QUALITY.md). Contribution setup and recipes are in
+[CONTRIBUTING](../CONTRIBUTING.md). Build with `just build`, test with
+`just test` and run both lint gates with `just lint`. Process entrypoints live
+in `cmd/`, domain policy and use cases under `internal/`, schemas under
+`schemas/` and public-boundary suites under `test/`. The independent pnpm
+documentation workspace under `website/` owns its recipes, preview and
+deployment checks in
+[documentation website](../website/docs/DOCUMENTATION_WEBSITE.md).

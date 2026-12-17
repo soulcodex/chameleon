@@ -9,6 +9,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
+	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
 // Request is one offline check invocation.
@@ -47,6 +48,8 @@ type Snapshot struct {
 	Resources          []Resource
 	Findings           []diagnostic.Diagnostic
 	MCPDirectoryStates map[harness.PortableID]mcpdomain.DirectoryState
+	Lock               skilldomain.LockState
+	Skills             []skilldomain.EntryScan
 }
 
 // Report is the stable aggregated result of one check run.

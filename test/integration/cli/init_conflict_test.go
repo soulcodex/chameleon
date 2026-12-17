@@ -65,7 +65,7 @@ func TestInitRefusesConflictsWithoutChangingTree(t *testing.T) {
 		{
 			name: "existing lock",
 			setup: func(t *testing.T, root string) {
-				writeFile(t, filepath.Join(root, initLockName), "{\"schema_version\":1,\"entries\":[]}\n")
+				writeFile(t, filepath.Join(root, initLockName), testEmptyLockJSON)
 			},
 			wantCode: "init.lock_exists",
 			wantPath: "chameleon.skills.lock.json",

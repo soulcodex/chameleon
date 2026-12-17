@@ -89,7 +89,7 @@ func (n mcpNavigator) serversSequence(root *yamlv4.Node, create bool) (*yamlv4.N
 	if !create {
 		return nil, nil, errMCPMissing
 	}
-	servers = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: "!!seq"}
+	servers = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: yamlSequenceTag}
 	appendMappingEntry(registry, "servers", servers)
 	return servers, nil, nil
 }

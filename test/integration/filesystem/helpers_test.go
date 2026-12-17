@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
+	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	skillapp "github.com/soulcodex/chameleon/internal/application/skill"
 	"github.com/soulcodex/chameleon/internal/application/source"
 )
 
@@ -57,6 +59,22 @@ func writeHarnessFile(t *testing.T, root, rel, content string) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func writeEmptyLock(t *testing.T, root string) {
+	t.Helper()
+	writeHarnessFile(t, root, testLockFile, "{\"schema_version\":1,\"entries\":[]}\n")
+}
+
+func lockSkills(t *testing.T, root string) {
+	t.Helper()
+	validator, err := schema.NewValidator()
+	require.NoError(t, err)
+	mutator := filesystem.NewMutator(root, validator)
+	service := skillapp.NewService(mutator, manifestadapter.NewSkillEditor(validator), manifestadapter.NewLockCodec(validator))
+	report, err := service.Lock(context.Background(), skillapp.LockRequest{Selection: explicitRoot(root)})
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Lock() report=%#v", report)
 }
 
 func loadSnapshot(t *testing.T, root string, selection source.RootSelection) check.Snapshot {

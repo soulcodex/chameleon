@@ -83,7 +83,7 @@ func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
 			return mcpExitSuccess, stdout.String(), stderr.String()
 		}
 		var exitErr *exec.ExitError
-		require.True(t, errors.As(err, &exitErr), "run %v: %v", args, err)
+		require.True(t, errors.As(err, &exitErr), testRunArgsFormat, args, err)
 		return exitErr.ExitCode(), stdout.String(), stderr.String()
 	}
 	runBase := func(args ...string) (int, string, string) {

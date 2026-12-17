@@ -54,7 +54,7 @@ func testIdentity() application.Identity {
 }
 
 func newCLI(stdout *bytes.Buffer, renderer output.Renderer, stderr *bytes.Buffer) *cobracli.CLI {
-	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, renderer, stdout, stderr)
+	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, renderer, stdout, stderr)
 }
 
 func TestRunVersionOutputsInjectedIdentity(t *testing.T) {
@@ -141,7 +141,7 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			cli := cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, output.New(failingWriter{}), failingWriter{}, &stderr)
+			cli := cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, output.New(failingWriter{}), failingWriter{}, &stderr)
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 

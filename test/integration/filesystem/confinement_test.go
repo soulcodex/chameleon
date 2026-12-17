@@ -11,6 +11,7 @@ import (
 
 func TestCategoryConfinementReadsContainedLinksAndRejectsEscapes(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, "outside.md", "---\ntype: Guidance\n---\nOUTSIDE_SECRET_MARKER\n")
 	writeHarnessFile(t, root, "real-rules/inside.md", testRuleFront+"CONTAINED_MARKER\n")
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
@@ -45,6 +46,7 @@ locations:
 
 func TestCategoryRootSymlinkIsRejectedBeforeNarrowingRoot(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, "real-rules/inside.md", testRuleFront+"SYMLINK_ROOT_MARKER\n")
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
@@ -66,6 +68,7 @@ locations:
 
 func TestSkillScopeRootSymlinkIsRejectedBeforeReadingSource(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, "skill-store/real-scope/bundle/SKILL.md", "# SCOPE_SYMLINK_MARKER\n")
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
@@ -84,9 +87,15 @@ locations:
 		assert.NotContains(t, string(resource.Raw), "SCOPE_SYMLINK_MARKER", "symlinked skill scope root was read")
 	}
 	report := runReport(t, root, explicitRoot(root))
-	require.Len(t, report.Errors, 1)
-	assert.Equal(t, testCodeSymlink, report.Errors[0].Code)
-	assert.Equal(t, "skill-store/linked-scope", report.Errors[0].Path)
+	require.Len(t, report.Errors, 2)
+	got := map[string]string{}
+	for _, finding := range report.Errors {
+		got[finding.Path] = finding.Code
+	}
+	assert.Equal(t, map[string]string{
+		testLockFile:               "lock.entry_missing",
+		"skill-store/linked-scope": testCodeSymlink,
+	}, got)
 }
 
 func TestSkillScopesKeepIndependentRootsAndMissingStates(t *testing.T) {
@@ -110,8 +119,8 @@ locations:
         scope: gamma
         source: {type: local, path: bundle}
 `)
-	writeHarnessFile(t, root, "skill-store/alpha-root/bundle/SKILL.md", "# ALPHA_SCOPE_MARKER\n")
-	writeHarnessFile(t, root, "skill-store/beta-root/bundle/SKILL.md", "# BETA_SCOPE_MARKER\n")
+	writeHarnessFile(t, root, "skill-store/alpha-root/bundle/SKILL.md", "---\nname: alpha-skill\ndescription: Alpha fixture\n---\n# ALPHA_SCOPE_MARKER\n")
+	writeHarnessFile(t, root, "skill-store/beta-root/bundle/SKILL.md", "---\nname: beta-skill\ndescription: Beta fixture\n---\n# BETA_SCOPE_MARKER\n")
 
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
 	loaded := make(map[string]string, len(snapshot.Resources))
@@ -132,6 +141,7 @@ locations:
 
 func TestMissingLocalSkillAndAdapterSettingsReportResolvedPaths(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
   adapters:
@@ -149,9 +159,10 @@ locations:
         source: {type: local, path: missing-bundle}
 `)
 	report := runReport(t, root, explicitRoot(root))
-	require.Len(t, report.Errors, 2)
+	require.Len(t, report.Errors, 3)
 	want := map[string]string{
 		"adapter-config/missing/settings.jsonc": testCodeMissing,
+		testLockFile:                            "lock.entry_missing",
 		"skill-store/team-root/missing-bundle":  testCodeMissing,
 	}
 	got := make(map[string]string, len(report.Errors))

@@ -1,29 +1,17 @@
 package filesystem
 
 import (
-	"errors"
-	"fmt"
-
-	jsonadapter "github.com/soulcodex/chameleon/internal/adapters/json"
+	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/application/check"
-	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
+	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
 const (
-	lockFileName        = harness.LockFileName
-	agentsRootName      = harness.AgentsFileName
-	routerRootName      = harness.RouterFileName
-	codeLockDuplicate   = "lock.duplicate_key"
-	codeLockInvalidJSON = "lock.invalid_json"
-	codeLockSchema      = "lock.schema_invalid"
-	messageLockDup      = "Skills lock contains a duplicate JSON object key."
-	messageLockJSON     = "Skills lock is not valid JSON."
-	messageLockSchema   = "Skills lock violates the embedded JSON Schema constraint %s."
-	fixLockDuplicate    = "Keep one key for each lock object field."
-	fixLockJSON         = "Store chameleon.skills.lock.json as one strict UTF-8 JSON document."
-	fixLockSchema       = "Update chameleon.skills.lock.json to satisfy schemas/skills-lock.schema.json."
+	lockFileName   = harness.LockFileName
+	agentsRootName = harness.AgentsFileName
+	routerRootName = harness.RouterFileName
 )
 
 func (l *loader) loadCategories() error {
@@ -160,29 +148,18 @@ func (l *loader) loadLock() error {
 	}
 	data, outcome, err := readContained(l.root, lockFileName)
 	if outcome == outcomeMissing {
+		l.snapshot.Lock = skilldomain.LockState{Present: false}
 		return nil
 	}
 	if outcome != outcomeOK {
+		l.snapshot.Lock = skilldomain.LockState{Present: true}
 		return l.recordOutcome(outcome, lockFileName, err)
 	}
-	value, decodeErr := jsonadapter.Decode(data)
-	if errors.Is(decodeErr, jsonadapter.ErrDuplicateKey) {
-		l.addError(codeLockDuplicate, lockFileName, messageLockDup, fixLockDuplicate)
-		return nil
-	}
+	lock, valid, findings, decodeErr := manifestadapter.DecodeLock(l.validator, data, lockFileName)
 	if decodeErr != nil {
-		l.addError(codeLockInvalidJSON, lockFileName, messageLockJSON, fixLockJSON)
-		return nil
+		return safeError("validate skills lock", decodeErr)
 	}
-	issues, err := l.validator.ValidateLock(value)
-	if err != nil {
-		return safeError("validate skills lock", err)
-	}
-	for _, issue := range issues {
-		l.addFinding(diagnostic.NewError(
-			codeLockSchema, lockFileName, diagnostic.Position{},
-			fmt.Sprintf(messageLockSchema, issue.Keyword), fixLockSchema,
-		))
-	}
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
+	l.snapshot.Lock = skilldomain.LockState{Present: true, Valid: valid, Lock: lock}
 	return nil
 }

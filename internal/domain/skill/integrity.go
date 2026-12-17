@@ -1,0 +1,109 @@
+package skill
+
+import (
+	"fmt"
+
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
+)
+
+const (
+	codeLockMissing             = "lock.missing"
+	codeLockEntryMissing        = "lock.entry_missing"
+	codeLockEntryOrphan         = "lock.entry_orphan"
+	codeLockDeclarationMismatch = "lock.declaration_mismatch"
+	codeLockContentDrift        = "lock.content_drift"
+
+	messageLockMissing             = "Skills lock is missing at the harness root."
+	messageLockEntryMissing        = "Declared skill %s has no skills lock entry."
+	messageLockEntryOrphan         = "Skills lock contains an entry for undeclared skill %s."
+	messageLockDeclarationMismatch = "Skills lock entry for %s does not match the current skill declaration."
+	messageLockContentDrift        = "Skill payload content does not match the locked content digest."
+
+	fixLockEntry   = "Update the manifest declaration or refresh the lock explicitly."
+	fixLockMissing = "Run chameleon skill lock to generate the version1 lock from validated local declarations."
+	fixLockDrift   = "Restore the locked payload bytes or explicitly re-lock validated local edits."
+)
+
+// IntegrityFindings reports missing, stale, orphan and drifted lock entries for offline check.
+func IntegrityFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
+	if !state.Present {
+		return []diagnostic.Diagnostic{diagnostic.NewError(
+			codeLockMissing, harness.LockFileName, diagnostic.Position{}, messageLockMissing, fixLockMissing,
+		)}
+	}
+	if !state.Valid {
+		return nil
+	}
+	findings := make([]diagnostic.Diagnostic, 0)
+	scanByKey := make(map[Key]EntryScan, len(scans))
+	for _, scan := range scans {
+		scanByKey[EntryKey(scan.Entry)] = scan
+	}
+	lockByKey := make(map[Key]LockEntry, len(state.Lock.Entries))
+	for _, entry := range state.Lock.Entries {
+		lockByKey[LockKey(entry)] = entry
+	}
+	declared := make(map[Key]bool, len(manifest.Locations.Skills.Entries))
+	for _, entry := range manifest.Locations.Skills.Entries {
+		key := EntryKey(entry)
+		declared[key] = true
+		lockEntry, ok := lockByKey[key]
+		if !ok {
+			findings = append(findings, diagnostic.NewError(
+				codeLockEntryMissing, harness.LockFileName, diagnostic.Position{},
+				fmt.Sprintf(messageLockEntryMissing, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
+			))
+			continue
+		}
+		if !declarationMatches(entry, lockEntry) {
+			findings = append(findings, diagnostic.NewError(
+				codeLockDeclarationMismatch, harness.LockFileName, diagnostic.Position{},
+				fmt.Sprintf(messageLockDeclarationMismatch, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
+			))
+		}
+		if entry.Source.Kind == harness.SkillSourceGit && ExactCommitRef(entry.Source.Ref) &&
+			lockEntry.Source.ResolvedCommit != entry.Source.Ref {
+			findings = append(findings, diagnostic.NewError(
+				codeLockPinConflict, harness.LockFileName, diagnostic.Position{},
+				messageLockPinConflict, fixLockPinConflict,
+			))
+		}
+		scan, hasScan := scanByKey[key]
+		if hasScan && scan.DigestAvailable && scan.PayloadSHA256 != lockEntry.ContentSHA256 {
+			findings = append(findings, diagnostic.NewError(
+				codeLockContentDrift, scan.HarnessBase, diagnostic.Position{}, messageLockContentDrift, fixLockDrift,
+			))
+		}
+	}
+	for _, lockEntry := range state.Lock.Entries {
+		if declared[LockKey(lockEntry)] {
+			continue
+		}
+		findings = append(findings, diagnostic.NewError(
+			codeLockEntryOrphan, harness.LockFileName, diagnostic.Position{},
+			fmt.Sprintf(messageLockEntryOrphan, formatScopeID(lockEntry.Scope, lockEntry.ID)), fixLockEntry,
+		))
+	}
+	return findings
+}
+
+func declarationMatches(entry harness.SkillEntry, lockEntry LockEntry) bool {
+	if lockEntry.Destination != Destination(entry) || lockEntry.Source.Type != entry.Source.Kind {
+		return false
+	}
+	switch entry.Source.Kind {
+	case harness.SkillSourceLocal:
+		if lockEntry.Source.Path != entry.Source.Path {
+			return false
+		}
+	case harness.SkillSourceGit:
+		if lockEntry.Source.Repository != entry.Source.Repository ||
+			lockEntry.Source.SkillPath != entry.Source.SkillPath ||
+			lockEntry.Source.RequestedRef != entry.Source.Ref {
+			return false
+		}
+	}
+	declaration, err := DeclarationSHA256(entry)
+	return err == nil && declaration == lockEntry.DeclarationSHA256
+}

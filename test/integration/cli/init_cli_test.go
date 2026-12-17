@@ -56,6 +56,7 @@ func TestUnconfiguredDevInitRefusesBeforeWrites(t *testing.T) {
 	assert.Equal(t, "chameleon 0.1.0 (dev)\n", stdout)
 	checkRoot := filepath.Join(work, initExistingDir)
 	writeFile(t, filepath.Join(checkRoot, testManifestFile), initManifestAPI)
+	writeFile(t, filepath.Join(checkRoot, initLockName), testEmptyLockJSON)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, checkRoot, testFormatFlag, mcpJSONFormat)
 	require.Equal(t, 0, code, "unconfigured check = exit %d stdout %q stderr %q", code, stdout, stderr)
 	assert.Empty(t, stderr)
@@ -109,7 +110,7 @@ func TestConfiguredInitCreatesMinimalFileModeAndChecks(t *testing.T) {
 	} {
 		assert.Contains(t, manifest, want)
 	}
-	assert.Equal(t, "{\"schema_version\":1,\"entries\":[]}\n", readFile(t, filepath.Join(root, initLockName)))
+	assert.Equal(t, testEmptyLockJSON, readFile(t, filepath.Join(root, initLockName)))
 	assert.Equal(t, ".chameleon/\n", readFile(t, filepath.Join(root, initIgnoreName)))
 	router := readFile(t, filepath.Join(root, testRouterFile))
 	assert.Contains(t, router, "# Chameleon Router")

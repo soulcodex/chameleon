@@ -51,6 +51,9 @@ const (
 	testCLIVersion     = "0.1.0"
 	testDevIdentity    = "dev"
 	testReleaseChannel = "release"
+	testEmptyLockJSON  = "{\"schema_version\":1,\"entries\":[]}\n"
+	testRunArgsFormat  = "run %v: %v"
+	testDoctorName     = "doctor"
 )
 
 type testCLIIdentity struct {
@@ -123,7 +126,7 @@ func runPublicCLI(t *testing.T, binary, work, restricted string, args ...string)
 		return 0, stdout.String(), stderr.String()
 	}
 	var exitErr *exec.ExitError
-	require.True(t, errors.As(err, &exitErr), "run %v: %v", args, err)
+	require.True(t, errors.As(err, &exitErr), testRunArgsFormat, args, err)
 	return exitErr.ExitCode(), stdout.String(), stderr.String()
 }
 

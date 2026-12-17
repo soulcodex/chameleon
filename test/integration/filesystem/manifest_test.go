@@ -79,6 +79,7 @@ func TestMarkdownOverridesValidateWhileDisabled(t *testing.T) {
 
 func TestStateFolderSymlinkIsRejected(t *testing.T) {
 	root := t.TempDir()
+	writeEmptyLock(t, root)
 	writeHarnessFile(t, root, testManifestFile, minimalManifest)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "real-state"), 0o755))
 	require.NoError(t, os.Symlink("real-state", filepath.Join(root, ".chameleon")))

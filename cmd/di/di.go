@@ -20,6 +20,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/skill"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
@@ -63,7 +64,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	mcpParser := manifestadapter.NewServerParser(validator)
 	mcps := mcp.NewService(mutator, mcpEditor, mcpParser, environment)
 	mcpList := mcp.NewLister(mutator)
+	skillEditor := manifestadapter.NewSkillEditor(validator)
+	lockCodec := manifestadapter.NewLockCodec(validator)
+	skills := skill.NewService(mutator, skillEditor, lockCodec)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, renderer, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

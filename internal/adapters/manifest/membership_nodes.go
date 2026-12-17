@@ -11,7 +11,10 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-const membershipMappingWidth = 2
+const (
+	membershipMappingWidth = 2
+	yamlSequenceTag        = "!!seq"
+)
 
 var (
 	errMembershipManifest  = errors.New("manifest membership edit requires a valid mapping manifest")
@@ -117,7 +120,7 @@ func freshEntry(path harness.RelativePath) *yamlv4.Node {
 		Kind: yamlv4.MappingNode,
 		Tag:  "!!map",
 		Content: []*yamlv4.Node{
-			freshScalar("path"),
+			freshScalar(keyPath),
 			freshScalar(string(path)),
 		},
 	}
@@ -224,7 +227,7 @@ func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*y
 	if !create {
 		return nil, nil, errMembershipMissing
 	}
-	entries = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: "!!seq"}
+	entries = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: yamlSequenceTag}
 	appendMappingEntry(categoryMapping, "entries", entries)
 	return entries, nil, nil
 }
@@ -241,7 +244,7 @@ func rawEntryPath(entry *yamlv4.Node) (harness.RelativePath, bool) {
 	if node == nil || node.Kind != yamlv4.MappingNode {
 		return "", false
 	}
-	value, found := rawMappingValue(node, "path")
+	value, found := rawMappingValue(node, keyPath)
 	if !found {
 		return "", false
 	}
