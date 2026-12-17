@@ -46,8 +46,14 @@ func NewValidator() (*Validator, error) {
 	compiler.DefaultDraft(jsonschema.Draft2020)
 	compiler.AssertFormat()
 	compiler.UseLoader(denyLoader{})
-	for _, name := range schemas.Names() {
-		data, err := fs.ReadFile(schemas.Files(), name)
+	schemaFiles := schemas.Files()
+	entries, err := fs.ReadDir(schemaFiles, ".")
+	if err != nil {
+		return nil, fmt.Errorf("list embedded schemas: %w", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		data, err := fs.ReadFile(schemaFiles, name)
 		if err != nil {
 			return nil, fmt.Errorf("read embedded schema %s: %w", name, err)
 		}

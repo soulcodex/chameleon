@@ -52,26 +52,26 @@ tool_links() {
 }
 asset_spec() {
   case "$1" in
-    darwin-arm64:go) printf '%s %s\n' 'https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz' 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0' ;;
-    darwin-arm64:golangci-lint) printf '%s %s\n' 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-arm64.tar.gz' '8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf' ;;
-    darwin-arm64:rumdl) printf '%s %s\n' 'https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-apple-darwin.tar.gz' '955132f6a20e44fcfb1bac4b1ae53996e463b00679ee27fb752f4f70c70531b6' ;;
-    darwin-arm64:shellcheck) printf '%s %s\n' 'https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.gz' 'c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307' ;;
-    darwin-arm64:just) printf '%s %s\n' 'https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz' '6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2a9d' ;;
-    darwin-amd64:go) printf '%s %s\n' 'https://go.dev/dl/go1.27.5.darwin-amd64.tar.gz' '830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597' ;;
-    darwin-amd64:golangci-lint) printf '%s %s\n' 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-amd64.tar.gz' '7710ab59de86192b35ec8426689c2f872a76ee4bd9bb32d1b5250a46bcdbe073' ;;
-    darwin-amd64:rumdl) printf '%s %s\n' 'https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-apple-darwin.tar.gz' 'd3791b32dfd07b471e38d2a560a520009e641e074adc84960ae999efba75093d' ;;
-    darwin-amd64:shellcheck) printf '%s %s\n' 'https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.x86_64.tar.gz' '5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65' ;;
-    darwin-amd64:just) printf '%s %s\n' 'https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-apple-darwin.tar.gz' '036ead9df9bc31dbae9934ae3b4236ed124d0bafcffd33439460ae084d5c9cb7' ;;
-    linux-arm64:go) printf '%s %s\n' 'https://go.dev/dl/go1.27.5.linux-arm64.tar.gz' '6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb' ;;
-    linux-arm64:golangci-lint) printf '%s %s\n' 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-arm64.tar.gz' '528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066' ;;
-    linux-arm64:rumdl) printf '%s %s\n' 'https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-unknown-linux-musl.tar.gz' 'a38b39d67e650c1e8133df66a0eed2406a7ed441aec0cd12e4e1381ef8b4c810' ;;
-    linux-arm64:shellcheck) printf '%s %s\n' 'https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.gz' '67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed' ;;
-    linux-arm64:just) printf '%s %s\n' 'https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-unknown-linux-musl.tar.gz' '23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d' ;;
-    linux-amd64:go) printf '%s %s\n' 'https://go.dev/dl/go1.27.5.linux-amd64.tar.gz' '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91' ;;
-    linux-amd64:golangci-lint) printf '%s %s\n' 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz' '9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758' ;;
-    linux-amd64:rumdl) printf '%s %s\n' 'https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-unknown-linux-musl.tar.gz' '0e095a6c1f26f59fb9afbd5e330ace2fb6a389f8b04faa808d562d02bd95ea35' ;;
-    linux-amd64:shellcheck) printf '%s %s\n' 'https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz' '11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e' ;;
-    linux-amd64:just) printf '%s %s\n' 'https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz' '409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e' ;;
+    darwin-arm64:go) printf '%s %s\n' "https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz" 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0' ;;
+    darwin-arm64:golangci-lint) printf '%s %s\n' "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_VERSION}/golangci-lint-${GOLANGCI_VERSION}-darwin-arm64.tar.gz" '8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf' ;;
+    darwin-arm64:rumdl) printf '%s %s\n' "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-aarch64-apple-darwin.tar.gz" '955132f6a20e44fcfb1bac4b1ae53996e463b00679ee27fb752f4f70c70531b6' ;;
+    darwin-arm64:shellcheck) printf '%s %s\n' "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.darwin.aarch64.tar.gz" 'c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307' ;;
+    darwin-arm64:just) printf '%s %s\n' "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-aarch64-apple-darwin.tar.gz" '6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2a9d' ;;
+    darwin-amd64:go) printf '%s %s\n' "https://go.dev/dl/go${GO_VERSION}.darwin-amd64.tar.gz" '830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597' ;;
+    darwin-amd64:golangci-lint) printf '%s %s\n' "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_VERSION}/golangci-lint-${GOLANGCI_VERSION}-darwin-amd64.tar.gz" '7710ab59de86192b35ec8426689c2f872a76ee4bd9bb32d1b5250a46bcdbe073' ;;
+    darwin-amd64:rumdl) printf '%s %s\n' "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-x86_64-apple-darwin.tar.gz" 'd3791b32dfd07b471e38d2a560a520009e641e074adc84960ae999efba75093d' ;;
+    darwin-amd64:shellcheck) printf '%s %s\n' "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.darwin.x86_64.tar.gz" '5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65' ;;
+    darwin-amd64:just) printf '%s %s\n' "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-x86_64-apple-darwin.tar.gz" '036ead9df9bc31dbae9934ae3b4236ed124d0bafcffd33439460ae084d5c9cb7' ;;
+    linux-arm64:go) printf '%s %s\n' "https://go.dev/dl/go${GO_VERSION}.linux-arm64.tar.gz" '6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb' ;;
+    linux-arm64:golangci-lint) printf '%s %s\n' "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_VERSION}/golangci-lint-${GOLANGCI_VERSION}-linux-arm64.tar.gz" '528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066' ;;
+    linux-arm64:rumdl) printf '%s %s\n' "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-aarch64-unknown-linux-musl.tar.gz" 'a38b39d67e650c1e8133df66a0eed2406a7ed441aec0cd12e4e1381ef8b4c810' ;;
+    linux-arm64:shellcheck) printf '%s %s\n' "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.aarch64.tar.gz" '67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed' ;;
+    linux-arm64:just) printf '%s %s\n' "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-aarch64-unknown-linux-musl.tar.gz" '23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d' ;;
+    linux-amd64:go) printf '%s %s\n' "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91' ;;
+    linux-amd64:golangci-lint) printf '%s %s\n' "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_VERSION}/golangci-lint-${GOLANGCI_VERSION}-linux-amd64.tar.gz" '9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758' ;;
+    linux-amd64:rumdl) printf '%s %s\n' "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-x86_64-unknown-linux-musl.tar.gz" '0e095a6c1f26f59fb9afbd5e330ace2fb6a389f8b04faa808d562d02bd95ea35' ;;
+    linux-amd64:shellcheck) printf '%s %s\n' "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz" '11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e' ;;
+    linux-amd64:just) printf '%s %s\n' "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" '409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e' ;;
   esac
 }
 verify_tool() {
