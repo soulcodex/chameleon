@@ -3,6 +3,8 @@ package harness_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -22,9 +24,7 @@ func TestCountPhysicalLines(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			if got := harness.CountPhysicalLines([]byte(testCase.data)); got != testCase.want {
-				t.Fatalf("CountPhysicalLines(%q) = %d, want %d", testCase.data, got, testCase.want)
-			}
+			assert.Equal(t, testCase.want, harness.CountPhysicalLines([]byte(testCase.data)))
 		})
 	}
 }
@@ -35,26 +35,25 @@ func TestMarkdownPolicyDefaultNullOverrideAndReenable(t *testing.T) {
 
 	omitted := harness.MarkdownPolicy{}
 	limit, enabled := omitted.LimitFor(path)
-	if !enabled || limit != 300 {
-		t.Fatalf("omitted policy = (%d, %v), want (300, true)", limit, enabled)
-	}
+	assert.True(t, enabled)
+	assert.Equal(t, 300, limit)
 
 	disabled := harness.MarkdownPolicy{
 		Limit:     harness.LineLimit{Present: true, Null: true},
 		Overrides: map[harness.RelativePath]int{path: 50},
 	}
-	if limit, enabled := disabled.LimitFor(path); enabled || limit != 0 {
-		t.Fatalf("null policy = (%d, %v), want disabled", limit, enabled)
-	}
+	limit, enabled = disabled.LimitFor(path)
+	assert.False(t, enabled)
+	assert.Zero(t, limit)
 
 	enabledWithOverride := harness.MarkdownPolicy{
 		Limit:     harness.LineLimit{Present: true, Value: 120},
 		Overrides: map[harness.RelativePath]int{path: 50},
 	}
-	if limit, enabled := enabledWithOverride.LimitFor(path); !enabled || limit != 50 {
-		t.Fatalf("override policy = (%d, %v), want (50, true)", limit, enabled)
-	}
-	if limit, enabled := enabledWithOverride.LimitFor(other); !enabled || limit != 120 {
-		t.Fatalf("global policy = (%d, %v), want (120, true)", limit, enabled)
-	}
+	limit, enabled = enabledWithOverride.LimitFor(path)
+	assert.True(t, enabled)
+	assert.Equal(t, 50, limit)
+	limit, enabled = enabledWithOverride.LimitFor(other)
+	assert.True(t, enabled)
+	assert.Equal(t, 120, limit)
 }

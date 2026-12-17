@@ -3,6 +3,8 @@ package buildversion
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 const (
@@ -33,10 +35,7 @@ func TestResolveSchemaSourceChannels(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			got := ResolveSchemaSource(testCase.version, testCase.channel, testCase.explicit)
-			if got != testCase.want {
-				t.Fatalf("ResolveSchemaSource() = %q, want %q", got, testCase.want)
-			}
+			assert.Equal(t, testCase.want, ResolveSchemaSource(testCase.version, testCase.channel, testCase.explicit))
 		})
 	}
 }
@@ -44,14 +43,10 @@ func TestResolveSchemaSourceChannels(t *testing.T) {
 func TestValidSchemaSource(t *testing.T) {
 	valid := []string{testFullCommit, testReleaseTag, strings.Repeat("a", 64)}
 	for _, ref := range valid {
-		if !ValidSchemaSource(ref) {
-			t.Fatalf("ValidSchemaSource(%q) = false, want true", ref)
-		}
+		assert.True(t, ValidSchemaSource(ref), "ValidSchemaSource(%q) = false, want true", ref)
 	}
 	invalid := []string{"", "main", "latest", testAbbreviatedRef, "v0.1", "v1.2.3.4", "v1.2.3-beta", "v01.2.3", "https://example.invalid/schema.json"}
 	for _, ref := range invalid {
-		if ValidSchemaSource(ref) {
-			t.Fatalf("ValidSchemaSource(%q) = true, want false", ref)
-		}
+		assert.False(t, ValidSchemaSource(ref), "ValidSchemaSource(%q) = true, want false", ref)
 	}
 }

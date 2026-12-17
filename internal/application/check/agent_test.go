@@ -3,6 +3,9 @@ package check_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -28,15 +31,11 @@ func TestCheckActiveAgentRequiresDescriptionAndBody(t *testing.T) {
 		"agents/incomplete.md:agent.body_required",
 		"agents/incomplete.md:agent.description_required",
 	}
-	if len(report.Errors) != len(wantErrors) {
-		t.Fatalf("errors = %#v, want %v", report.Errors, wantErrors)
-	}
+	require.Len(t, report.Errors, len(wantErrors))
 	for index, want := range wantErrors {
-		if got := report.Errors[index].Path + ":" + report.Errors[index].Code; got != want {
-			t.Fatalf(testErrorFormat, index, got, want)
-		}
+		assert.Equal(t, want, report.Errors[index].Path+":"+report.Errors[index].Code)
 	}
-	if len(report.Warnings) != 1 || report.Warnings[0].Path != testDraftAgentPath || report.Warnings[0].Code != "agent.draft" {
-		t.Fatalf("warnings = %#v, want only draft warning", report.Warnings)
-	}
+	require.Len(t, report.Warnings, 1)
+	assert.Equal(t, testDraftAgentPath, report.Warnings[0].Path)
+	assert.Equal(t, "agent.draft", report.Warnings[0].Code)
 }

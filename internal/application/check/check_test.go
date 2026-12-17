@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
@@ -25,7 +28,6 @@ const (
 	testGuidanceType   = "Guidance"
 	testDocumentBody   = "body\n"
 	testDraftAgentPath = "agents/draft.md"
-	testErrorFormat    = "error[%d] = %q, want %q"
 )
 
 func routedMetadata(meta guidance.Metadata) guidance.Metadata {
@@ -92,9 +94,7 @@ func validAgent(path, id string, status guidance.Status) check.Resource {
 func runSnapshot(t *testing.T, snapshot check.Snapshot) check.Report {
 	t.Helper()
 	report, err := check.New(staticSource{snapshot: snapshot}, testPresence{}).Run(context.Background(), check.Request{})
-	if err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
+	require.NoError(t, err)
 	return report
 }
 
@@ -122,41 +122,28 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 		},
 	}
 	report := runSnapshot(t, snapshot)
-	if !report.HasErrors() {
-		t.Fatal("report with profile failures should have errors")
-	}
+	require.True(t, report.HasErrors())
 	wantErrors := []string{
 		"agents/b.md:agent.duplicate_id",
 		"agents/c.md:agent.id_invalid",
 		"rules/unknown-type.md:rule.profile_type",
 	}
-	if len(report.Errors) != len(wantErrors) {
-		t.Fatalf("errors = %#v, want codes %v", report.Errors, wantErrors)
-	}
+	require.Len(t, report.Errors, len(wantErrors))
 	for index, want := range wantErrors {
-		got := report.Errors[index].Path + ":" + report.Errors[index].Code
-		if got != want {
-			t.Fatalf(testErrorFormat, index, got, want)
-		}
+		assert.Equal(t, want, report.Errors[index].Path+":"+report.Errors[index].Code)
 	}
 	wantWarnings := []string{
 		"agents/draft.md:agent.draft",
 		"rules/draft.md:rule.draft",
 		"rules/unknown-status.md:okf.status_unknown",
 	}
-	if len(report.Warnings) != len(wantWarnings) {
-		t.Fatalf("warnings = %#v, want codes %v", report.Warnings, wantWarnings)
-	}
+	require.Len(t, report.Warnings, len(wantWarnings))
 	for index, want := range wantWarnings {
-		got := report.Warnings[index].Path + ":" + report.Warnings[index].Code
-		if got != want {
-			t.Fatalf("warning[%d] = %q, want %q", index, got, want)
-		}
+		assert.Equal(t, want, report.Warnings[index].Path+":"+report.Warnings[index].Code)
 	}
 	rendered := fmt.Sprintf("%#v", report)
-	if strings.Contains(rendered, secretStatus) || strings.Contains(rendered, secretID) {
-		t.Fatalf("report leaked unknown metadata value: %s", rendered)
-	}
+	assert.NotContains(t, rendered, secretStatus)
+	assert.NotContains(t, rendered, secretID)
 }
 
 func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
@@ -180,21 +167,18 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 		report := runSnapshot(t, check.Snapshot{
 			Manifest: harness.DefaultManifest(), ManifestValid: true, Resources: resources(long),
 		})
-		if len(report.Errors) != 1 || report.Errors[0].Code != "markdown.over_line_limit" ||
-			report.Errors[0].Path != overPath ||
-			!strings.Contains(report.Errors[0].Message, "301") ||
-			!strings.Contains(report.Errors[0].Message, "300") {
-			t.Fatalf("errors = %#v", report.Errors)
-		}
+		require.Len(t, report.Errors, 1)
+		assert.Equal(t, "markdown.over_line_limit", report.Errors[0].Code)
+		assert.Equal(t, overPath, report.Errors[0].Path)
+		assert.Contains(t, report.Errors[0].Message, "301")
+		assert.Contains(t, report.Errors[0].Message, "300")
 	})
 
 	t.Run("exact override applies to path only", func(t *testing.T) {
 		manifest := harness.DefaultManifest()
 		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 301
 		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
-		if len(report.Errors) != 0 {
-			t.Fatalf("errors = %#v, want none", report.Errors)
-		}
+		assert.Empty(t, report.Errors)
 	})
 
 	t.Run("null disables ceilings but keeps other errors", func(t *testing.T) {
@@ -204,9 +188,8 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 		items := resources(strings.Repeat("line\n", 600))
 		items = append(items, validRule("rules/bad.md", guidance.Metadata{Status: guidance.StatusStable, Type: "Reference"}))
 		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: items})
-		if len(report.Errors) != 1 || report.Errors[0].Code != "rule.profile_type" {
-			t.Fatalf("errors = %#v, want only rule profile failure", report.Errors)
-		}
+		require.Len(t, report.Errors, 1)
+		assert.Equal(t, "rule.profile_type", report.Errors[0].Code)
 	})
 
 	t.Run("positive global re-enables override", func(t *testing.T) {
@@ -214,10 +197,9 @@ func TestCheckLineBudgetAndNullSemantics(t *testing.T) {
 		manifest.Markdown.Limit = harness.LineLimit{Present: true, Value: 400}
 		manifest.Markdown.Overrides[harness.RelativePath(overPath)] = 300
 		report := runSnapshot(t, check.Snapshot{Manifest: manifest, ManifestValid: true, Resources: resources(long)})
-		if len(report.Errors) != 1 || report.Errors[0].Code != "markdown.over_line_limit" ||
-			!strings.Contains(report.Errors[0].Message, "300") {
-			t.Fatalf("errors = %#v", report.Errors)
-		}
+		require.Len(t, report.Errors, 1)
+		assert.Equal(t, "markdown.over_line_limit", report.Errors[0].Code)
+		assert.Contains(t, report.Errors[0].Message, "300")
 	})
 }
 
@@ -262,19 +244,13 @@ func TestCheckRoutingProfileFindings(t *testing.T) {
 		"rules/incomplete.md:rule.routing_unless",
 		"rules/incomplete.md:rule.routing_when",
 	}
-	if len(report.Errors) != len(wantErrors) {
-		t.Fatalf("errors = %#v, want %v", report.Errors, wantErrors)
-	}
+	require.Len(t, report.Errors, len(wantErrors))
 	for index, want := range wantErrors {
-		got := report.Errors[index].Path + ":" + report.Errors[index].Code
-		if got != want {
-			t.Fatalf(testErrorFormat, index, got, want)
-		}
+		assert.Equal(t, want, report.Errors[index].Path+":"+report.Errors[index].Code)
 	}
-	if len(report.Warnings) != 1 || report.Warnings[0].Path != "rules/draft-incomplete.md" ||
-		report.Warnings[0].Code != "rule.draft" {
-		t.Fatalf("warnings = %#v, want only draft warning", report.Warnings)
-	}
+	require.Len(t, report.Warnings, 1)
+	assert.Equal(t, "rules/draft-incomplete.md", report.Warnings[0].Path)
+	assert.Equal(t, "rule.draft", report.Warnings[0].Code)
 }
 
 func TestCheckWarningOnlyReportIsSuccessful(t *testing.T) {
@@ -284,7 +260,7 @@ func TestCheckWarningOnlyReportIsSuccessful(t *testing.T) {
 		Resources:     []check.Resource{validRule("rules/draft.md", guidance.Metadata{Status: guidance.StatusDraft})},
 	}
 	report := runSnapshot(t, snapshot)
-	if report.HasErrors() || len(report.Warnings) != 1 || report.Warnings[0].Code != "rule.draft" {
-		t.Fatalf("report = %#v, want successful warning-only report", report)
-	}
+	assert.False(t, report.HasErrors())
+	require.Len(t, report.Warnings, 1)
+	assert.Equal(t, "rule.draft", report.Warnings[0].Code)
 }

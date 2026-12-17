@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestManifestCoreScalarTypesAreNotCoerced(t *testing.T) {
@@ -24,10 +27,9 @@ func TestManifestCoreScalarTypesAreNotCoerced(t *testing.T) {
 			manifest := "api_version: chameleon.soulcodex.link/v1alpha\nmarkdown:\n  max_lines: " + testCase.value + "\n"
 			writeHarnessFile(t, root, testManifestFile, manifest)
 			report := runReport(t, root, explicitRoot(root))
-			if len(report.Errors) == 0 || report.Errors[0].Code != testCase.wantCode ||
-				report.Errors[0].Path != testManifestFile {
-				t.Fatalf("errors = %#v, want %s on manifest", report.Errors, testCase.wantCode)
-			}
+			require.NotEmpty(t, report.Errors)
+			assert.Equal(t, testCase.wantCode, report.Errors[0].Code)
+			assert.Equal(t, testManifestFile, report.Errors[0].Path)
 		})
 	}
 }
@@ -36,9 +38,8 @@ func TestMalformedManifestIsFindingAndDuplicateRulePathsFail(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, testManifestFile, "api_version: [\n")
 	report := runReport(t, root, explicitRoot(root))
-	if len(report.Errors) != 1 || report.Errors[0].Code != "yaml.syntax_invalid" {
-		t.Fatalf("malformed manifest errors = %#v", report.Errors)
-	}
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, "yaml.syntax_invalid", report.Errors[0].Code)
 
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
 locations:
@@ -49,12 +50,9 @@ locations:
 `)
 	writeHarnessFile(t, root, testRulesA, "---\ntype: Guidance\nstatus: stable\n---\nbody\n")
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
-	if len(snapshot.Findings) == 0 || snapshot.Findings[0].Code != "location.duplicate_entry" {
-		t.Fatalf("duplicate rule path findings = %#v", snapshot.Findings)
-	}
-	if len(snapshot.Resources) != 0 {
-		t.Fatalf("duplicate manifest entries should not be loaded: %#v", snapshot.Resources)
-	}
+	require.NotEmpty(t, snapshot.Findings)
+	assert.Equal(t, "location.duplicate_entry", snapshot.Findings[0].Code)
+	assert.Empty(t, snapshot.Resources, "duplicate manifest entries should not be loaded")
 }
 
 func TestMarkdownOverridesValidateWhileDisabled(t *testing.T) {
@@ -72,10 +70,9 @@ func TestMarkdownOverridesValidateWhileDisabled(t *testing.T) {
 			manifest := "api_version: chameleon.soulcodex.link/v1alpha\nmarkdown:\n  max_lines: null\n  overrides:\n" + testCase.override
 			writeHarnessFile(t, root, testManifestFile, manifest)
 			report := runReport(t, root, explicitRoot(root))
-			if len(report.Errors) == 0 || report.Errors[0].Code != testCodeSchema ||
-				report.Errors[0].Path != testManifestFile {
-				t.Fatalf("errors = %#v, want schema refusal while ceilings disabled", report.Errors)
-			}
+			require.NotEmpty(t, report.Errors)
+			assert.Equal(t, testCodeSchema, report.Errors[0].Code)
+			assert.Equal(t, testManifestFile, report.Errors[0].Path)
 		})
 	}
 }
@@ -83,15 +80,10 @@ func TestMarkdownOverridesValidateWhileDisabled(t *testing.T) {
 func TestStateFolderSymlinkIsRejected(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, testManifestFile, minimalManifest)
-	if err := os.MkdirAll(filepath.Join(root, "real-state"), 0o755); err != nil {
-		t.Fatalf("mkdir real state: %v", err)
-	}
-	if err := os.Symlink("real-state", filepath.Join(root, ".chameleon")); err != nil {
-		t.Fatalf("create state symlink: %v", err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "real-state"), 0o755))
+	require.NoError(t, os.Symlink("real-state", filepath.Join(root, ".chameleon")))
 	report := runReport(t, root, explicitRoot(root))
-	if len(report.Errors) != 1 || report.Errors[0].Code != testCodeSymlink ||
-		report.Errors[0].Path != ".chameleon" {
-		t.Fatalf("state symlink errors = %#v", report.Errors)
-	}
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, testCodeSymlink, report.Errors[0].Code)
+	assert.Equal(t, ".chameleon", report.Errors[0].Path)
 }

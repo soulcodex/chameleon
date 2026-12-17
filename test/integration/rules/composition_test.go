@@ -3,8 +3,10 @@ package rules_test
 import (
 	"context"
 	"path/filepath"
-	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
@@ -30,16 +32,11 @@ func TestAddRefusesEditedGeneratedRouterWithoutWrites(t *testing.T) {
 		Path:      testPathDdd,
 		Format:    rule.SourceFormatMarkdown,
 	})
-	if err != nil {
-		t.Fatalf(testSyncErrorFormat, err)
-	}
-	if !report.HasConflicts() || len(report.Conflicts) == 0 ||
-		report.Conflicts[0].Code != "init.router_modified" || report.Conflicts[0].Path != testRouter {
-		t.Fatalf(testSyncConflictFmt, report.Conflicts)
-	}
-	if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-		t.Fatalf("edited-router refusal changed tree:\nbefore=%#v\nafter=%#v", before, after)
-	}
+	require.NoError(t, err)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "init.router_modified", report.Conflicts[0].Code)
+	assert.Equal(t, testRouter, report.Conflicts[0].Path)
+	assert.Equal(t, before, treeSnapshot(t, root), "edited-router refusal changed tree")
 }
 
 func TestSyncRefusesPlainSelectedMarkdownWithoutPartialPruning(t *testing.T) {
@@ -54,15 +51,10 @@ func TestSyncRefusesPlainSelectedMarkdownWithoutPartialPruning(t *testing.T) {
 		Selection: check.RootSelection{Explicit: true, Path: root},
 		Path:      testPathDdd,
 	})
-	if err != nil {
-		t.Fatalf(testSyncErrorFormat, err)
-	}
-	if !report.HasConflicts() || len(report.Conflicts) == 0 || report.Conflicts[0].Code != "rule.profile_type" {
-		t.Fatalf(testSyncConflictFmt, report.Conflicts)
-	}
-	if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-		t.Fatalf("invalid selected scan changed tree:\nbefore=%#v\nafter=%#v", before, after)
-	}
+	require.NoError(t, err)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "rule.profile_type", report.Conflicts[0].Code)
+	assert.Equal(t, before, treeSnapshot(t, root), "invalid selected scan changed tree")
 }
 
 func TestSyncRefusesOverBudgetProposalWithoutWrites(t *testing.T) {
@@ -77,15 +69,9 @@ func TestSyncRefusesOverBudgetProposalWithoutWrites(t *testing.T) {
 		Selection: check.RootSelection{Explicit: true, Path: root},
 		Path:      testPathDdd,
 	})
-	if err != nil {
-		t.Fatalf(testSyncErrorFormat, err)
-	}
-	if !report.HasConflicts() || len(report.Conflicts) == 0 ||
-		report.Conflicts[0].Code != "markdown.over_line_limit" ||
-		report.Conflicts[0].Path != testGuidance+"/"+testActivePath {
-		t.Fatalf(testSyncConflictFmt, report.Conflicts)
-	}
-	if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-		t.Fatalf("over-budget refusal changed tree:\nbefore=%#v\nafter=%#v", before, after)
-	}
+	require.NoError(t, err)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "markdown.over_line_limit", report.Conflicts[0].Code)
+	assert.Equal(t, testGuidance+"/"+testActivePath, report.Conflicts[0].Path)
+	assert.Equal(t, before, treeSnapshot(t, root), "over-budget refusal changed tree")
 }

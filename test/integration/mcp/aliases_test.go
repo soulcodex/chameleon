@@ -1,9 +1,10 @@
 package mcp_test
 
 import (
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -23,12 +24,10 @@ func TestServiceRefusesAffectedAliasesAndPreservesUnrelatedAliases(t *testing.T)
 		before := f.tree()
 		for _, id := range []string{mcpIDOne, mcpIDTwo} {
 			report, err := f.setEnabled(id, true, false)
-			if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "mcp.manifest_alias") {
-				t.Fatalf("toggle %s report=%#v err=%v", id, report, err)
-			}
-			if after := f.tree(); !reflect.DeepEqual(before, after) {
-				t.Fatalf("toggle %s alias refusal changed tree", id)
-			}
+			require.NoError(t, err)
+			require.True(t, report.HasConflicts(), "toggle %s report=%#v", id, report)
+			assert.True(t, hasConflictCode(report.Conflicts, "mcp.manifest_alias"))
+			assert.Equal(t, before, f.tree(), "toggle %s alias refusal changed tree", id)
 		}
 	})
 	t.Run("referenced command anchor removal refuses", func(t *testing.T) {
@@ -42,12 +41,10 @@ func TestServiceRefusesAffectedAliasesAndPreservesUnrelatedAliases(t *testing.T)
 			"      command: *shared_command\n")
 		before := f.tree()
 		report, err := f.delete(mcpIDOne, false)
-		if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "mcp.manifest_alias") {
-			t.Fatalf("delete anchor report=%#v err=%v", report, err)
-		}
-		if after := f.tree(); !reflect.DeepEqual(before, after) {
-			t.Fatal("anchor removal refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), "delete anchor report=%#v", report)
+		assert.True(t, hasConflictCode(report.Conflicts, "mcp.manifest_alias"))
+		assert.Equal(t, before, f.tree(), "anchor removal refusal changed tree")
 	})
 	t.Run("unrelated safe aliases accepted by toggle add and delete", func(t *testing.T) {
 		f := newFixture(t)
@@ -62,43 +59,35 @@ func TestServiceRefusesAffectedAliasesAndPreservesUnrelatedAliases(t *testing.T)
 			"      transport: stdio\n"+
 			"      command: [example-mcp, plain]\n")
 		report, err := f.setEnabled(mcpIDTwo, true, false)
-		if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-			t.Fatalf("toggle with unrelated alias report=%#v err=%v", report, err)
-		}
-		manifest := f.read(testManifest)
-		if !strings.Contains(manifest, testSharedAnchor) || !strings.Contains(manifest, testSharedAlias) {
-			t.Fatalf("toggle detached unrelated alias:\n%s", manifest)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "toggle with unrelated alias report=%#v", report)
+		assert.Len(t, report.Committed, 1)
+		manifestText := f.read(testManifest)
+		assert.Contains(t, manifestText, testSharedAnchor)
+		assert.Contains(t, manifestText, testSharedAlias)
 		f.write(testImportStdio, "transport: stdio\ncommand: [example-mcp, three]\n")
 		report, err = f.add(mcpIDThree, testImportStdio, false)
-		if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-			t.Fatalf("add with unrelated alias report=%#v err=%v", report, err)
-		}
-		manifest = f.read(testManifest)
-		if !strings.Contains(manifest, testSharedAnchor) || !strings.Contains(manifest, testSharedAlias) {
-			t.Fatalf("add detached unrelated alias:\n%s", manifest)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "add with unrelated alias report=%#v", report)
+		assert.Len(t, report.Committed, 1)
+		manifestText = f.read(testManifest)
+		assert.Contains(t, manifestText, testSharedAnchor)
+		assert.Contains(t, manifestText, testSharedAlias)
 		report, err = f.delete("plain", false)
-		if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-			t.Fatalf("delete plain with unrelated alias report=%#v err=%v", report, err)
-		}
-		manifest = f.read(testManifest)
-		if !strings.Contains(manifest, testSharedAnchor) || !strings.Contains(manifest, testSharedAlias) {
-			t.Fatalf("delete detached unrelated alias:\n%s", manifest)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "delete plain with unrelated alias report=%#v", report)
+		assert.Len(t, report.Committed, 1)
+		manifestText = f.read(testManifest)
+		assert.Contains(t, manifestText, testSharedAnchor)
+		assert.Contains(t, manifestText, testSharedAlias)
 		snapshot := f.load()
-		if !snapshot.ManifestValid {
-			t.Fatalf("manifest after alias-preserving edits invalid: %#v", snapshot.Findings)
-		}
+		require.True(t, snapshot.ManifestValid, "manifest after alias-preserving edits invalid: %#v", snapshot.Findings)
 		wantIDs := []harness.PortableID{mcpIDOne, mcpIDTwo, mcpIDThree}
+		require.Len(t, snapshot.Manifest.MCP.Servers, len(wantIDs))
 		for index, server := range snapshot.Manifest.MCP.Servers {
-			if server.ID != wantIDs[index] {
-				t.Fatalf("server[%d] = %#v, want %s", index, server, wantIDs[index])
-			}
+			assert.Equal(t, wantIDs[index], server.ID)
 		}
-		if !snapshot.Manifest.MCP.Servers[1].Enabled {
-			t.Fatal("toggle did not enable selected server")
-		}
+		assert.True(t, snapshot.Manifest.MCP.Servers[1].Enabled, "toggle did not enable selected server")
 	})
 }
 
@@ -111,12 +100,10 @@ func TestAddImportAnchorCollisionRefusesAndInternalAliasPreserved(t *testing.T) 
 	f.write(testImportInvalid, "transport: stdio\ncommand: &shared_command [import-mcp]\n")
 	before := f.tree()
 	report, err := f.add(mcpIDIncoming, testImportInvalid, false)
-	if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "mcp.import_anchor_conflict") {
-		t.Fatalf("anchor collision report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(before, after) {
-		t.Fatal("import anchor collision changed tree")
-	}
+	require.NoError(t, err)
+	require.True(t, report.HasConflicts(), "anchor collision report=%#v", report)
+	assert.True(t, hasConflictCode(report.Conflicts, "mcp.import_anchor_conflict"))
+	assert.Equal(t, before, f.tree(), "import anchor collision changed tree")
 	f.write(testImportInvalid, "transport: stdio\n"+
 		"enabled: true\n"+
 		"command: [example-mcp]\n"+
@@ -124,23 +111,19 @@ func TestAddImportAnchorCollisionRefusesAndInternalAliasPreserved(t *testing.T) 
 		"  FIRST: &import_value {literal: same-safe}\n"+
 		"  SECOND: *import_value\n")
 	report, err = f.add(mcpIDIncoming, testImportInvalid, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("internal alias import report=%#v err=%v", report, err)
-	}
-	manifest := f.read(testManifest)
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "internal alias import report=%#v", report)
+	assert.Len(t, report.Committed, 1)
+	manifestText := f.read(testManifest)
 	for _, want := range []string{testSharedAnchor, "&import_value", "*import_value"} {
-		if !strings.Contains(manifest, want) {
-			t.Fatalf("manifest missing preserved anchor %q:\n%s", want, manifest)
-		}
+		assert.Contains(t, manifestText, want)
 	}
 	snapshot := f.load()
-	if !snapshot.ManifestValid || len(snapshot.Manifest.MCP.Servers) != 2 {
-		t.Fatalf("manifest after alias import = %#v findings=%#v", snapshot.Manifest, snapshot.Findings)
-	}
+	require.True(t, snapshot.ManifestValid)
+	require.Len(t, snapshot.Manifest.MCP.Servers, 2)
 	incoming := snapshot.Manifest.MCP.Servers[1]
-	if incoming.ID != mcpIDIncoming || incoming.Enabled ||
-		incoming.Environment["FIRST"] != (harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "same-safe"}) ||
-		incoming.Environment["SECOND"] != (harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "same-safe"}) {
-		t.Fatalf("typed incoming server = %#v", incoming)
-	}
+	assert.Equal(t, harness.PortableID(mcpIDIncoming), incoming.ID)
+	assert.False(t, incoming.Enabled)
+	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "same-safe"}, incoming.Environment["FIRST"])
+	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "same-safe"}, incoming.Environment["SECOND"])
 }

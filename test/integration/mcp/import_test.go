@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -32,49 +33,40 @@ func TestAddImportPreservesIntentDisablesAndKeepsInput(t *testing.T) {
 	f.writeMode(testImportStdio, importText, 0o600)
 	importPath := filepath.Join(f.root, filepath.FromSlash(testImportStdio))
 	report, err := f.add("local", testImportStdio, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 ||
-		report.Committed[0].Path != testManifest {
-		t.Fatalf("Add() report=%#v err=%v", report, err)
-	}
-	if f.read(testImportStdio) != importText {
-		t.Fatal("add rewrote imported file bytes")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Add() report=%#v", report)
+	require.Len(t, report.Committed, 1)
+	assert.Equal(t, testManifest, report.Committed[0].Path)
+	assert.Equal(t, importText, f.read(testImportStdio), "add rewrote imported file bytes")
 	info, err := os.Lstat(importPath)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("import mode = %v err=%v, want preserved 0600", info, err)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "import mode must be preserved")
 	snapshot := f.load()
-	if !snapshot.ManifestValid || len(snapshot.Manifest.MCP.Servers) != 1 {
-		t.Fatalf("manifest after add = %#v findings=%#v", snapshot.Manifest, snapshot.Findings)
-	}
+	require.True(t, snapshot.ManifestValid, "manifest after add findings=%#v", snapshot.Findings)
+	require.Len(t, snapshot.Manifest.MCP.Servers, 1)
 	server := snapshot.Manifest.MCP.Servers[0]
-	if server.ID != "local" || server.Transport != harness.MCPTransportStdio || server.Enabled ||
-		!reflect.DeepEqual(server.Command, []string{"example-mcp", "--stdio"}) ||
-		!server.WorkingDirectory.Set || !server.WorkingDirectory.Root {
-		t.Fatalf("typed stdio server = %#v", server)
-	}
-	if server.Environment["LOG_LEVEL"] != (harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "safe-level"}) ||
-		server.Environment[testTokenEnvName] != (harness.MCPValue{
-			Kind: harness.MCPValueEnvironment, Env: testTokenEnvName, Prefix: "PrefixMarker ",
-		}) {
-		t.Fatalf("typed environment = %#v", server.Environment)
-	}
-	manifest := f.read(testManifest)
-	if strings.Contains(manifest, "mcp-server.schema.json") || !strings.Contains(manifest, "# import comment") {
-		t.Fatalf("manifest schema hint or comment handling wrong:\n%s", manifest)
-	}
+	assert.Equal(t, harness.PortableID("local"), server.ID)
+	assert.Equal(t, harness.MCPTransportStdio, server.Transport)
+	assert.False(t, server.Enabled)
+	assert.Equal(t, []string{"example-mcp", "--stdio"}, server.Command)
+	assert.True(t, server.WorkingDirectory.Set)
+	assert.True(t, server.WorkingDirectory.Root)
+	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "safe-level"}, server.Environment["LOG_LEVEL"])
+	assert.Equal(t, harness.MCPValue{
+		Kind: harness.MCPValueEnvironment, Env: testTokenEnvName, Prefix: "PrefixMarker ",
+	}, server.Environment[testTokenEnvName])
+	manifestText := f.read(testManifest)
+	assert.NotContains(t, manifestText, "mcp-server.schema.json")
+	assert.Contains(t, manifestText, "# import comment")
 	checkReport := f.check()
-	if checkReport.HasErrors() || len(checkReport.Warnings) != 1 ||
-		checkReport.Warnings[0].Code != testEnvMissingCode ||
-		checkReport.Warnings[0].Severity != "warning" ||
-		!strings.Contains(checkReport.Warnings[0].Message, testTokenEnvName) {
-		t.Fatalf("check after add = %#v", checkReport)
-	}
+	require.False(t, checkReport.HasErrors(), "check after add = %#v", checkReport)
+	require.Len(t, checkReport.Warnings, 1)
+	assert.Equal(t, testEnvMissingCode, checkReport.Warnings[0].Code)
+	assert.Equal(t, "warning", string(checkReport.Warnings[0].Severity))
+	assert.Contains(t, checkReport.Warnings[0].Message, testTokenEnvName)
 	rendered := fmt.Sprintf(debugFormat, checkReport)
 	for _, secret := range []string{"safe-level", "PrefixMarker "} {
-		if strings.Contains(rendered, secret) {
-			t.Fatalf("report leaked MCP value %q: %s", secret, rendered)
-		}
+		assert.NotContains(t, rendered, secret, "report leaked MCP value")
 	}
 }
 
@@ -101,31 +93,25 @@ func TestAddHTTPAuthModesStayDistinct(t *testing.T) {
 		rel := testImportHTTP + "-" + id
 		f.write(rel, files[id])
 		report, err := f.add(id, rel, false)
-		if err != nil || report.HasConflicts() {
-			t.Fatalf("Add(%s) report=%#v err=%v", id, report, err)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "Add(%s) report=%#v", id, report)
 	}
 	snapshot := f.load()
 	byID := make(map[harness.PortableID]harness.MCPServer)
 	for _, server := range snapshot.Manifest.MCP.Servers {
 		byID[server.ID] = server
 	}
-	if byID["remote-absent"].Auth.Mode != harness.MCPAuthAbsent ||
-		byID["remote-absent"].URL != "https://example.invalid/absent" ||
-		byID["remote-absent"].Headers["X-Trace"] != (harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "trace-safe"}) {
-		t.Fatalf("absent auth server = %#v", byID["remote-absent"])
-	}
-	if byID["remote-oauth"].Auth.Mode != harness.MCPAuthOAuth ||
-		byID["remote-none"].Auth.Mode != harness.MCPAuthNone {
-		t.Fatalf("oauth/none servers = %#v / %#v", byID["remote-oauth"], byID["remote-none"])
-	}
+	absent := byID["remote-absent"]
+	assert.Equal(t, harness.MCPAuthAbsent, absent.Auth.Mode)
+	assert.Equal(t, "https://example.invalid/absent", absent.URL)
+	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueLiteral, Literal: "trace-safe"}, absent.Headers["X-Trace"])
+	assert.Equal(t, harness.MCPAuthOAuth, byID["remote-oauth"].Auth.Mode)
+	assert.Equal(t, harness.MCPAuthNone, byID["remote-none"].Auth.Mode)
 	headers := byID["remote-headers"]
-	if headers.Auth.Mode != harness.MCPAuthHeaders ||
-		headers.Auth.Headers["Authorization"] != (harness.MCPEnvRef{Env: testTokenEnvName, Prefix: "Bearer "}) ||
-		headers.Headers["X-Trace"] != (harness.MCPValue{Kind: harness.MCPValueEnvironment, Env: "TRACE_TOKEN", Prefix: "Trace "}) ||
-		headers.Enabled {
-		t.Fatalf("headers auth server = %#v", headers)
-	}
+	assert.Equal(t, harness.MCPAuthHeaders, headers.Auth.Mode)
+	assert.Equal(t, harness.MCPEnvRef{Env: testTokenEnvName, Prefix: "Bearer "}, headers.Auth.Headers["Authorization"])
+	assert.Equal(t, harness.MCPValue{Kind: harness.MCPValueEnvironment, Env: "TRACE_TOKEN", Prefix: "Trace "}, headers.Headers["X-Trace"])
+	assert.False(t, headers.Enabled)
 }
 
 func TestAddRefusesIDMismatchDuplicateAndOldShapes(t *testing.T) {
@@ -133,25 +119,23 @@ func TestAddRefusesIDMismatchDuplicateAndOldShapes(t *testing.T) {
 	f.write(testImportStdio, "id: other\ntransport: stdio\ncommand: [example-mcp]\n")
 	before := f.tree()
 	report, err := f.add(testTargetID, testImportStdio, false)
-	if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "mcp.id_mismatch" {
-		t.Fatalf("id mismatch report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(before, after) {
-		t.Fatal("id mismatch changed tree")
-	}
+	require.NoError(t, err)
+	require.True(t, report.HasConflicts(), "id mismatch report=%#v", report)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "mcp.id_mismatch", report.Conflicts[0].Code)
+	assert.Equal(t, before, f.tree(), "id mismatch changed tree")
 	f.write(testImportStdio, "id: target\ntransport: stdio\ncommand: [example-mcp]\n")
 	report, err = f.add(testTargetID, testImportStdio, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf("matching id add report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "matching id add report=%#v", report)
+	assert.NotEmpty(t, report.Committed)
 	beforeDuplicate := f.tree()
 	report, err = f.add(testTargetID, testImportStdio, false)
-	if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "mcp.duplicate_id" {
-		t.Fatalf("duplicate add report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(beforeDuplicate, after) {
-		t.Fatal("duplicate add changed tree")
-	}
+	require.NoError(t, err)
+	require.True(t, report.HasConflicts(), "duplicate add report=%#v", report)
+	require.Len(t, report.Conflicts, 1)
+	assert.Equal(t, "mcp.duplicate_id", report.Conflicts[0].Code)
+	assert.Equal(t, beforeDuplicate, f.tree(), "duplicate add changed tree")
 	invalidManifests := []struct {
 		name     string
 		manifest string
@@ -181,23 +165,15 @@ func TestAddRefusesIDMismatchDuplicateAndOldShapes(t *testing.T) {
 			f.write(testManifest, testCase.manifest)
 			before := f.tree()
 			snapshot := f.load()
-			if snapshot.ManifestValid || len(snapshot.Findings) == 0 {
-				t.Fatalf("invalid manifest accepted: %#v findings=%#v", snapshot.Manifest, snapshot.Findings)
-			}
-			if snapshot.Findings[0].Code != testCase.code {
-				t.Fatalf("findings = %#v, want %s", snapshot.Findings, testCase.code)
-			}
+			assert.False(t, snapshot.ManifestValid, "invalid manifest accepted: %#v", snapshot.Manifest)
+			require.NotEmpty(t, snapshot.Findings)
+			assert.Equal(t, testCase.code, snapshot.Findings[0].Code)
 			checkReport := f.check()
-			if !checkReport.HasErrors() {
-				t.Fatal("check accepted invalid MCP collection")
-			}
+			assert.True(t, checkReport.HasErrors(), "check accepted invalid MCP collection")
 			listReport, err := f.list("")
-			if err != nil || len(listReport.Conflicts) == 0 {
-				t.Fatalf("list report=%#v err=%v, want conflicts", listReport, err)
-			}
-			if after := f.tree(); !reflect.DeepEqual(before, after) {
-				t.Fatal("invalid collection diagnostics changed tree")
-			}
+			require.NoError(t, err)
+			assert.NotEmpty(t, listReport.Conflicts)
+			assert.Equal(t, before, f.tree(), "invalid collection diagnostics changed tree")
 		})
 	}
 }
@@ -209,20 +185,18 @@ func TestAddCreatesMissingMCPContainerAndDryRunWritesNothing(t *testing.T) {
 	f.write(testImportStdio, "transport: stdio\ncommand: [example-mcp]\n")
 	before := f.tree()
 	report, err := f.add(testTargetID, "./"+testImportStdio, true)
-	if err != nil || report.HasConflicts() || !report.DryRun ||
-		len(report.Proposed) != 1 || report.Proposed[0].Path != testManifest {
-		t.Fatalf("dry-run add report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(before, after) {
-		t.Fatal("dry-run add changed tree")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "dry-run add report=%#v", report)
+	assert.True(t, report.DryRun)
+	require.Len(t, report.Proposed, 1)
+	assert.Equal(t, testManifest, report.Proposed[0].Path)
+	assert.Equal(t, before, f.tree(), "dry-run add changed tree")
 	report, err = f.add(testTargetID, "./"+testImportStdio, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("add report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "add report=%#v", report)
+	assert.Len(t, report.Committed, 1)
 	snapshot := f.load()
-	if !snapshot.ManifestValid || len(snapshot.Manifest.MCP.Servers) != 1 ||
-		snapshot.Manifest.MCP.Servers[0].ID != testTargetID {
-		t.Fatalf("created MCP container snapshot = %#v findings=%#v", snapshot.Manifest, snapshot.Findings)
-	}
+	require.True(t, snapshot.ManifestValid, "created MCP container findings=%#v", snapshot.Findings)
+	require.Len(t, snapshot.Manifest.MCP.Servers, 1)
+	assert.Equal(t, harness.PortableID(testTargetID), snapshot.Manifest.MCP.Servers[0].ID)
 }

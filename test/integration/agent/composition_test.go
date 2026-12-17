@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
@@ -31,48 +32,34 @@ func TestAddCustomAgentDraftPreservesRoutingAndMembership(t *testing.T) {
 		Selection: check.RootSelection{Explicit: true, Path: root},
 		ID:        testRoleID,
 	})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf(testAddReport, report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), testAddReport, report)
+	require.NotEmpty(t, report.Committed)
 	sourceRel := testRolesFolder + "/" + testCustomEntry
 	draft := readTestFile(t, root, sourceRel)
 	for _, want := range []string{"type: Agent", "id: " + testRoleID, "status: draft", "description:", "Write the agent instructions here."} {
-		if !strings.Contains(draft, want) {
-			t.Fatalf("draft missing %q:\n%s", want, draft)
-		}
+		assert.Contains(t, draft, want)
 	}
 	for _, unwanted := range []string{"model", "permission", "allow", "system:", "architect", "reviewer"} {
-		if strings.Contains(draft, unwanted) {
-			t.Fatalf("draft unexpectedly contains %q:\n%s", unwanted, draft)
-		}
+		assert.NotContains(t, draft, unwanted)
 	}
 	validator := testValidator(t)
 	manifest, findings := validateManifest(t, validator, readTestFile(t, root, testManifest))
-	if len(findings) != 0 {
-		t.Fatalf("manifest findings = %#v", findings)
-	}
-	if got := entryStrings(manifest.Locations.Agents.Entries); !reflect.DeepEqual(got, []string{testCustomEntry}) {
-		t.Fatalf("agent entries = %#v, want relative custom entry", got)
-	}
-	if manifest.Locations.Agents.Folder != testRolesFolder {
-		t.Fatalf("agents folder = %q, want custom folder", manifest.Locations.Agents.Folder)
-	}
-	if readTestFile(t, root, testAgentsRoot) != agentsBefore || readTestFile(t, root, testRouterRoot) != routerBefore {
-		t.Fatal("agent add changed root routing files")
-	}
-	if readTestFile(t, root, "agents/old.md") != testOldDefaultAgent {
-		t.Fatal("agent add moved or changed old default container source")
-	}
-	if readTestFile(t, root, testRolesFolder+"/unrelated.md") != unrelated {
-		t.Fatal("agent add adopted or changed unrelated discovered source")
-	}
+	assert.Empty(t, findings)
+	assert.Equal(t, []string{testCustomEntry}, entryStrings(manifest.Locations.Agents.Entries))
+	assert.Equal(t, testRolesFolder, string(manifest.Locations.Agents.Folder))
+	assert.Equal(t, agentsBefore, readTestFile(t, root, testAgentsRoot), "agent add changed root routing files")
+	assert.Equal(t, routerBefore, readTestFile(t, root, testRouterRoot), "agent add changed root routing files")
+	assert.Equal(t, testOldDefaultAgent, readTestFile(t, root, "agents/old.md"), "agent add moved or changed old default container source")
+	assert.Equal(t, unrelated, readTestFile(t, root, testRolesFolder+"/unrelated.md"), "agent add adopted or changed unrelated discovered source")
 	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
 		Root: check.RootSelection{Explicit: true, Path: root},
 	})
-	if err != nil || checkReport.HasErrors() || len(checkReport.Warnings) != 1 ||
-		checkReport.Warnings[0].Code != "agent.draft" || checkReport.Warnings[0].Path != sourceRel {
-		t.Fatalf("check after add = report %#v err=%v", checkReport, err)
-	}
+	require.NoError(t, err)
+	assert.False(t, checkReport.HasErrors())
+	require.Len(t, checkReport.Warnings, 1)
+	assert.Equal(t, "agent.draft", checkReport.Warnings[0].Code)
+	assert.Equal(t, sourceRel, checkReport.Warnings[0].Path)
 }
 
 func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testing.T) {
@@ -89,12 +76,10 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
-		if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, testDuplicateCode) {
-			t.Fatalf(testAddReport, report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("duplicate alternate identity refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), testAddReport, report)
+		assert.True(t, hasConflictCode(report.Conflicts, testDuplicateCode))
+		assert.Equal(t, before, treeSnapshot(t, root), "duplicate alternate identity refusal changed tree")
 	})
 
 	t.Run("registered alternate filename duplicate", func(t *testing.T) {
@@ -109,12 +94,10 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
-		if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, testDuplicateCode) {
-			t.Fatalf(testAddReport, report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("registered duplicate identity refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), testAddReport, report)
+		assert.True(t, hasConflictCode(report.Conflicts, testDuplicateCode))
+		assert.Equal(t, before, treeSnapshot(t, root), "registered duplicate identity refusal changed tree")
 	})
 
 	t.Run("case colliding target", func(t *testing.T) {
@@ -129,12 +112,10 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			ID:        testRoleID,
 		})
-		if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "agent.path_collision") {
-			t.Fatalf(testAddReport, report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("case collision refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), testAddReport, report)
+		assert.True(t, hasConflictCode(report.Conflicts, "agent.path_collision"))
+		assert.Equal(t, before, treeSnapshot(t, root), "case collision refusal changed tree")
 	})
 
 	t.Run("reserved and invalid ids", func(t *testing.T) {
@@ -145,15 +126,12 @@ func TestAddRefusesExistingAlternateIdentityAndCollisionsWithoutWrites(t *testin
 		before := treeSnapshot(t, root)
 		service := testAgentService(t, base)
 		for _, raw := range []string{"index", "log", "Bad Role"} {
-			if _, err := service.Add(context.Background(), appagent.AddRequest{
+			_, err := service.Add(context.Background(), appagent.AddRequest{
 				Selection: check.RootSelection{Explicit: true, Path: root},
 				ID:        raw,
-			}); !errors.Is(err, agentdomain.ErrAgentID) {
-				t.Fatalf("Add(%q) error = %v, want ErrAgentID", raw, err)
-			}
+			})
+			assert.True(t, errors.Is(err, agentdomain.ErrAgentID), "Add(%q) error = %v, want ErrAgentID", raw, err)
 		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("invalid add invocation changed tree")
-		}
+		assert.Equal(t, before, treeSnapshot(t, root), "invalid add invocation changed tree")
 	})
 }

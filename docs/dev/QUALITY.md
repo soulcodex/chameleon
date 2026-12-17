@@ -19,6 +19,10 @@ configuration, and runs all configured linters. Standard Go linters remain
 enabled alongside revive, mnd, goconst, depguard, and nolintlint. Pure unit
 tests stay beside their domain, application, or adapter owner; integration,
 acceptance, and end-to-end suites live under root `test/` by observable boundary.
+Retained Go suites use native `testing` with direct pinned Testify `require` and
+`assert`: fatal `require` for setup prerequisites, explicit assertions for
+outcomes, no assertion wrappers, and no suite or mock scaffolding. Test-only
+assertion modules must stay outside the release binary dependency closure.
 
 - `run.tests` is explicitly `true`, so authored tests are analyzed.
 - Revive keeps default rules via `enable-default-rules: true` and adds native

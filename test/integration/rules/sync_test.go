@@ -3,9 +3,10 @@ package rules_test
 import (
 	"context"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	"github.com/soulcodex/chameleon/internal/application/check"
@@ -69,61 +70,43 @@ func TestSyncSelectedPrunesAddsPreservesAndIsIdempotent(t *testing.T) {
 	service := testRuleService(t, base)
 	selection := check.RootSelection{Explicit: true, Path: root}
 	report, err := service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf("first sync = report %#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "first sync = report %#v", report)
+	require.NotEmpty(t, report.Committed)
 	validator := testValidator(t)
 	manifest, findings := validateManifest(t, validator, readTestFile(t, root, testManifest))
-	if len(findings) != 0 {
-		t.Fatalf("manifest findings = %#v", findings)
-	}
-	wantEntries := []string{testActivePath, testPausedEntry, testOutsideRegistered}
-	if entries := entryStrings(manifest.Locations.Rules.Entries); !reflect.DeepEqual(entries, wantEntries) {
-		t.Fatalf("registered entries = %#v, want %#v", entries, wantEntries)
-	}
-	if got := readTestFile(t, root, testGuidancePrefix+"ddd/active.md"); got != centralActive {
-		t.Fatalf("selected active source bytes changed:\n%q", got)
-	}
-	if got := readTestFile(t, root, testGuidancePrefix+testPausedEntry); got != centralPaused {
-		t.Fatalf("paused source bytes changed:\n%q", got)
-	}
-	if got := readTestFile(t, root, testGuidancePrefix+testOutsideRegistered); got != outsideRegistered {
-		t.Fatalf("outside registered source bytes changed:\n%q", got)
-	}
+	assert.Empty(t, findings)
+	assert.Equal(t, []string{testActivePath, testPausedEntry, testOutsideRegistered}, entryStrings(manifest.Locations.Rules.Entries))
+	assert.Equal(t, centralActive, readTestFile(t, root, testGuidancePrefix+"ddd/active.md"))
+	assert.Equal(t, centralPaused, readTestFile(t, root, testGuidancePrefix+testPausedEntry))
+	assert.Equal(t, outsideRegistered, readTestFile(t, root, testGuidancePrefix+testOutsideRegistered))
 	for rel, want := range map[string]string{
 		testRootAntiSlop:                      rootAnti,
 		testGuidancePrefix + testOutsidePlain: testPlainOutside,
 		testGuidancePrefix + testIndexEntry:   testIndexSentinel,
 		testGuidancePrefix + testNotesEntry:   testNotesSentinel,
 	} {
-		if got := readTestFile(t, root, rel); got != want {
-			t.Fatalf("unrelated source %s changed: %q", rel, got)
-		}
+		assert.Equal(t, want, readTestFile(t, root, rel), "unrelated source %s changed", rel)
 	}
 	routerText := readTestFile(t, root, testRouter)
 	activeLink := "[guidance/ddd/active.md](guidance/ddd/active.md)"
 	outsideLink := "[guidance/outside/registered.md](guidance/outside/registered.md)"
-	if !strings.Contains(routerText, activeLink) || !strings.Contains(routerText, outsideLink) {
-		t.Fatalf("router missing active links:\n%s", routerText)
-	}
+	assert.Contains(t, routerText, activeLink)
+	assert.Contains(t, routerText, outsideLink)
 	for _, unwanted := range []string{"paused.md", "missing.md", testRootAntiSlop, "plain.md",
 		testSelectedBody, testPausedBody, testOutsideBody, testRootBodySentinel, testPlainOutside} {
-		if strings.Contains(routerText, unwanted) {
-			t.Fatalf("router unexpectedly contains %q:\n%s", unwanted, routerText)
-		}
+		assert.NotContains(t, routerText, unwanted)
 	}
 	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
-	if err != nil || checkReport.HasErrors() {
-		t.Fatalf("check after sync = report %#v err=%v", checkReport, err)
-	}
+	require.NoError(t, err)
+	assert.False(t, checkReport.HasErrors())
 	beforeRepeat := treeSnapshot(t, root)
 	report, err = service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
-	if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-		t.Fatalf("repeat sync = report %#v err=%v", report, err)
-	}
-	if afterRepeat := treeSnapshot(t, root); !reflect.DeepEqual(beforeRepeat, afterRepeat) {
-		t.Fatalf("repeat sync changed tree:\nbefore=%#v\nafter=%#v", beforeRepeat, afterRepeat)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "repeat sync = report %#v", report)
+	assert.Empty(t, report.Proposed)
+	assert.Empty(t, report.Committed)
+	assert.Equal(t, beforeRepeat, treeSnapshot(t, root), "repeat sync changed tree")
 }
 
 func TestExternalActiveMetadataSyncUpdatesRouterAndPreservesManifest(t *testing.T) {
@@ -133,43 +116,32 @@ func TestExternalActiveMetadataSyncUpdatesRouterAndPreservesManifest(t *testing.
 	writeManifest(t, root, testGuidance, "300")
 	service := testRuleService(t, base)
 	selection := check.RootSelection{Explicit: true, Path: root}
-	if report, err := service.Add(context.Background(), rule.AddRequest{
+	report, err := service.Add(context.Background(), rule.AddRequest{
 		Selection: selection, Name: testGoName, Path: testPathDdd, Format: rule.SourceFormatMarkdown,
-	}); err != nil || report.HasConflicts() {
-		t.Fatalf("Add() report=%#v err=%v", report, err)
-	}
-	if source := readTestFile(t, root, testDraftRulePath); !strings.Contains(source, "status: draft") {
-		t.Fatalf("draft source = %q", source)
-	}
-	if routerText := readTestFile(t, root, testRouter); strings.Contains(routerText, testDraftRulePath) {
-		t.Fatalf("draft entered router:\n%s", routerText)
-	}
+	})
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Add() report=%#v", report)
+	assert.Contains(t, readTestFile(t, root, testDraftRulePath), "status: draft")
+	assert.NotContains(t, readTestFile(t, root, testRouter), testDraftRulePath)
 	manifestAfterAdd := readTestFile(t, root, testManifest)
 	external := "---\ntype: Guidance\nstatus: stable\ndescription: External active\n" +
 		testAppliesWhen + "\n" + testUnlessLine + "\nx-acme-unknown: keep-me\n---\n" +
 		testExternalBody + "\n"
 	writeTestFile(t, root, testExternalRulePath, external)
-	report, err := service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf("external sync = report %#v err=%v", report, err)
-	}
-	if got := readTestFile(t, root, testManifest); got != manifestAfterAdd {
-		t.Fatalf("sync with unchanged membership reserialized manifest:\n%q", got)
-	}
-	if got := readTestFile(t, root, testExternalRulePath); got != external {
-		t.Fatalf("sync changed external source bytes:\n%q", got)
-	}
+	report, err = service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "external sync = report %#v", report)
+	assert.NotEmpty(t, report.Committed)
+	assert.Equal(t, manifestAfterAdd, readTestFile(t, root, testManifest), "sync with unchanged membership reserialized manifest")
+	assert.Equal(t, external, readTestFile(t, root, testExternalRulePath), "sync changed external source bytes")
 	routerText := readTestFile(t, root, testRouter)
-	if !strings.Contains(routerText, "[guidance/ddd/go.md](guidance/ddd/go.md)") ||
-		!strings.Contains(routerText, "External active") || strings.Contains(routerText, testExternalBody) {
-		t.Fatalf("router after external metadata sync:\n%s", routerText)
-	}
+	assert.Contains(t, routerText, "[guidance/ddd/go.md](guidance/ddd/go.md)")
+	assert.Contains(t, routerText, "External active")
+	assert.NotContains(t, routerText, testExternalBody)
 	beforeRepeat := treeSnapshot(t, root)
 	report, err = service.Sync(context.Background(), rule.SyncRequest{Selection: selection, Path: testPathDdd})
-	if err != nil || report.HasConflicts() || len(report.Proposed) != 0 {
-		t.Fatalf("repeat external sync = report %#v err=%v", report, err)
-	}
-	if afterRepeat := treeSnapshot(t, root); !reflect.DeepEqual(beforeRepeat, afterRepeat) {
-		t.Fatalf("repeat external sync changed tree")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "repeat external sync = report %#v", report)
+	assert.Empty(t, report.Proposed)
+	assert.Equal(t, beforeRepeat, treeSnapshot(t, root), "repeat external sync changed tree")
 }

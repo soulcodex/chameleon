@@ -2,9 +2,11 @@ package mcp_test
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAddRejectsInvalidImportShapesWithoutValueLeak(t *testing.T) {
@@ -86,22 +88,13 @@ func TestAddRejectsInvalidImportShapesWithoutValueLeak(t *testing.T) {
 			f.write(testImportInvalid, testCase.content)
 			before := f.tree()
 			report, err := f.add(testTargetID, testImportInvalid, false)
-			if err != nil {
-				t.Fatalf("Add() error = %v", err)
-			}
-			if !report.HasConflicts() || !hasConflictCode(report.Conflicts, testCase.wantCode) {
-				t.Fatalf("report = %#v, want conflict %s", report, testCase.wantCode)
-			}
+			require.NoError(t, err)
+			assert.True(t, report.HasConflicts(), "report = %#v, want conflict %s", report, testCase.wantCode)
+			assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode))
 			rendered := fmt.Sprintf(debugFormat, report)
-			if strings.Contains(rendered, testCase.marker) {
-				t.Fatalf("conflict report leaked marker %q: %s", testCase.marker, rendered)
-			}
-			if f.read(testImportInvalid) != testCase.content {
-				t.Fatal("invalid import file was rewritten")
-			}
-			if after := f.tree(); !reflect.DeepEqual(before, after) {
-				t.Fatal("invalid import refusal changed harness tree")
-			}
+			assert.False(t, strings.Contains(rendered, testCase.marker), "conflict report leaked marker %q", testCase.marker)
+			assert.Equal(t, testCase.content, f.read(testImportInvalid), "invalid import file was rewritten")
+			assert.Equal(t, before, f.tree(), "invalid import refusal changed harness tree")
 		})
 	}
 }

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/application/check"
 )
 
@@ -53,9 +56,8 @@ func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	writeHarnessFile(t, root, "skills/team-root/bundle/SKILL.md", "OLD_SKILL_MARKER\n")
 
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
-	if !snapshot.ManifestValid || len(snapshot.Findings) != 0 {
-		t.Fatalf("snapshot valid = %v findings = %#v, want clean valid manifest", snapshot.ManifestValid, snapshot.Findings)
-	}
+	require.True(t, snapshot.ManifestValid)
+	assert.Empty(t, snapshot.Findings)
 	resources := make(map[string]check.Resource, len(snapshot.Resources))
 	for _, resource := range snapshot.Resources {
 		resources[resource.Path] = resource
@@ -71,35 +73,23 @@ func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	}
 	for path, marker := range wantRaw {
 		resource, ok := resources[path]
-		if !ok {
-			t.Fatalf("resource %q not loaded; resource paths = %#v", path, resources)
-		}
-		if !strings.Contains(string(resource.Raw), marker) {
-			t.Fatalf("resource %q content lacks %q", path, marker)
-		}
+		require.True(t, ok, "resource %q not loaded; resource paths = %#v", path, resources)
+		assert.Contains(t, string(resource.Raw), marker, "resource %q content lacks marker", path)
 	}
-	if _, ok := resources["skill-store/team-root/bundle/.hidden.md"]; ok {
-		t.Fatal("hidden dot Markdown resource was traversed as a skill resource")
-	}
-	if _, ok := resources["README.md"]; ok {
-		t.Fatal("unrelated harness Markdown entered the managed resource set")
-	}
-	if resources[testAdapterPath].Kind != check.ResourceAdapterSettings {
-		t.Fatal("adapter settings resource kind not preserved")
-	}
+	_, hidden := resources["skill-store/team-root/bundle/.hidden.md"]
+	assert.False(t, hidden, "hidden dot Markdown resource was traversed as a skill resource")
+	_, readme := resources["README.md"]
+	assert.False(t, readme, "unrelated harness Markdown entered the managed resource set")
+	assert.Equal(t, check.ResourceAdapterSettings, resources[testAdapterPath].Kind)
 	for path, resource := range resources {
-		if strings.HasPrefix(path, "rules/") || strings.HasPrefix(path, "agents/") ||
-			strings.HasPrefix(path, "adapters/") || strings.HasPrefix(path, "skills/") {
-			t.Fatalf("resource resolved from old default root: %q", path)
-		}
-		if strings.Contains(string(resource.Raw), "OLD_") {
-			t.Fatalf("resource %q read old-root content", path)
-		}
+		oldRoot := strings.HasPrefix(path, "rules/") || strings.HasPrefix(path, "agents/") ||
+			strings.HasPrefix(path, "adapters/") || strings.HasPrefix(path, "skills/")
+		assert.False(t, oldRoot, "resource resolved from old default root: %q", path)
+		assert.NotContains(t, string(resource.Raw), "OLD_", "resource %q read old-root content", path)
 	}
 	report := runReport(t, root, explicitRoot(root))
-	if report.HasErrors() || len(report.Warnings) != 0 {
-		t.Fatalf("report = %#v, want clean", report)
-	}
+	assert.False(t, report.HasErrors())
+	assert.Empty(t, report.Warnings)
 }
 
 func TestUnreadableSourceReturnsFatalError(t *testing.T) {
@@ -136,13 +126,10 @@ locations:
 			writeHarnessFile(t, root, testManifestFile, testCase.manifest)
 			writeHarnessFile(t, root, testCase.file, testCase.content)
 			path := filepath.Join(root, filepath.FromSlash(testCase.file))
-			if err := os.Chmod(path, 0o000); err != nil {
-				t.Fatalf("chmod %s: %v", testCase.file, err)
-			}
+			require.NoError(t, os.Chmod(path, 0o000))
 			t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-			if _, err := newSource(t, root).Load(context.Background(), check.Request{Root: explicitRoot(root)}); err == nil {
-				t.Fatalf("Load() succeeded for unreadable %s", testCase.file)
-			}
+			_, err := newSource(t, root).Load(context.Background(), check.Request{Root: explicitRoot(root)})
+			assert.Error(t, err, "Load() succeeded for unreadable %s", testCase.file)
 		})
 	}
 }
@@ -158,17 +145,13 @@ func TestFolderRelocationReportsMissingWithoutOldRootFallback(t *testing.T) {
 	writeHarnessFile(t, root, testSkillMainPath, "# skill\n")
 
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
-	if !snapshot.ManifestValid {
-		t.Fatalf("manifest should be valid, findings = %#v", snapshot.Findings)
-	}
+	require.True(t, snapshot.ManifestValid, "manifest should be valid, findings = %#v", snapshot.Findings)
 	for _, resource := range snapshot.Resources {
-		if resource.Path == "missing-guidance/a.md" || strings.HasPrefix(resource.Path, "rules/") {
-			t.Fatalf("unexpected relocated rule resource loaded: %q", resource.Path)
-		}
+		unexpected := resource.Path == "missing-guidance/a.md" || strings.HasPrefix(resource.Path, "rules/")
+		assert.False(t, unexpected, "unexpected relocated rule resource loaded: %q", resource.Path)
 	}
 	report := runReport(t, root, explicitRoot(root))
-	if len(report.Errors) != 1 || report.Errors[0].Code != testCodeMissing ||
-		report.Errors[0].Path != "missing-guidance/a.md" {
-		t.Fatalf("report errors = %#v, want missing relocated source once", report.Errors)
-	}
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, testCodeMissing, report.Errors[0].Code)
+	assert.Equal(t, "missing-guidance/a.md", report.Errors[0].Path)
 }

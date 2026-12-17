@@ -2,8 +2,10 @@ package markdown_test
 
 import (
 	"bytes"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -33,24 +35,22 @@ func TestParsePreservesUnknownMetadataAndBody(t *testing.T) {
 	input = append(input, body...)
 
 	document, findings := markdown.Parse(input, markdownFixturePath)
-	if len(findings) != 0 {
-		t.Fatalf("unexpected findings: %#v", findings)
-	}
-	if !document.ParseOK || !document.HasFrontmatter {
-		t.Fatalf("document parse state = (%v, %v), want parsed frontmatter", document.ParseOK, document.HasFrontmatter)
-	}
-	if !bytes.Equal(document.RawFrontmatter, frontmatter) {
-		t.Fatalf("frontmatter bytes changed: %q", document.RawFrontmatter)
-	}
-	if !bytes.Equal(document.Body, body) {
-		t.Fatalf("body bytes = %q, want %q", document.Body, body)
-	}
+	require.Empty(t, findings)
+	assert.True(t, document.ParseOK)
+	assert.True(t, document.HasFrontmatter)
+	assert.True(t, bytes.Equal(document.RawFrontmatter, frontmatter), "frontmatter bytes changed: %q", document.RawFrontmatter)
+	assert.True(t, bytes.Equal(document.Body, body), "body bytes = %q, want %q", document.Body, body)
 	meta := document.Metadata
-	if meta.Type != "Guidance" || meta.Status != guidance.StatusStable || meta.Title != "Rule title" ||
-		meta.Description != "Rule summary" || meta.ID != "architect" || !meta.IDIsString ||
-		len(meta.When) != 2 || meta.When[1] != "review" || len(meta.Unless) != 1 || meta.Unless[0] != "deploy" {
-		t.Fatalf("metadata = %#v", meta)
-	}
+	assert.Equal(t, "Guidance", meta.Type)
+	assert.Equal(t, guidance.StatusStable, meta.Status)
+	assert.Equal(t, "Rule title", meta.Title)
+	assert.Equal(t, "Rule summary", meta.Description)
+	assert.Equal(t, "architect", meta.ID)
+	assert.True(t, meta.IDIsString)
+	require.Len(t, meta.When, 2)
+	assert.Equal(t, "review", meta.When[1])
+	require.Len(t, meta.Unless, 1)
+	assert.Equal(t, "deploy", meta.Unless[0])
 }
 
 func TestParseFrontmatterDiagnostics(t *testing.T) {
@@ -69,18 +69,12 @@ func TestParseFrontmatterDiagnostics(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			_, findings := markdown.Parse(testCase.data, markdownFixturePath)
-			if len(findings) == 0 {
-				t.Fatal("expected frontmatter finding")
+			require.NotEmpty(t, findings, "expected frontmatter finding")
+			assert.Equal(t, testCase.wantCode, findings[0].Code)
+			if testCase.wantLine > 0 {
+				assert.Equal(t, testCase.wantLine, findings[0].Line)
 			}
-			if findings[0].Code != testCase.wantCode {
-				t.Fatalf("code = %q, want %q", findings[0].Code, testCase.wantCode)
-			}
-			if testCase.wantLine > 0 && findings[0].Line != testCase.wantLine {
-				t.Fatalf("line = %d, want %d", findings[0].Line, testCase.wantLine)
-			}
-			if findings[0].Path != markdownFixturePath {
-				t.Fatalf("path = %q, want %q", findings[0].Path, markdownFixturePath)
-			}
+			assert.Equal(t, markdownFixturePath, findings[0].Path)
 		})
 	}
 }
@@ -101,22 +95,18 @@ func TestParseStatusMetadataAndAdvisories(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			data := []byte("---\n" + testCase.front + "---\nbody\n")
 			document, findings := markdown.Parse(data, markdownFixturePath)
-			if document.Metadata.Status != testCase.wantStatus {
-				t.Fatalf("status = %q, want %q", document.Metadata.Status, testCase.wantStatus)
-			}
+			assert.Equal(t, testCase.wantStatus, document.Metadata.Status)
 			hasError := false
 			for _, finding := range findings {
 				if finding.Severity == diagnostic.Error {
 					hasError = true
 				}
 			}
-			if hasError != testCase.wantError {
-				t.Fatalf("hasError = %v, want %v, findings %#v", hasError, testCase.wantError, findings)
-			}
+			assert.Equal(t, testCase.wantError, hasError)
 		})
 	}
 	_, findings := markdown.Parse([]byte("---\ntype: Guidance\nstatus: 7\n---\nbody\n"), markdownFixturePath)
-	if len(findings) != 1 || findings[0].Code != "okf.metadata_type" || !strings.Contains(findings[0].Message, "status") {
-		t.Fatalf("status type findings = %#v", findings)
-	}
+	require.Len(t, findings, 1)
+	assert.Equal(t, "okf.metadata_type", findings[0].Code)
+	assert.Contains(t, findings[0].Message, "status")
 }

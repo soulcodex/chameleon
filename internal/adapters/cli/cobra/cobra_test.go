@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
@@ -55,13 +57,6 @@ func newCLI(stdout *bytes.Buffer, renderer output.Renderer, stderr *bytes.Buffer
 	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, renderer, stdout, stderr)
 }
 
-func requireExitCode(t *testing.T, got, want int) {
-	t.Helper()
-	if got != want {
-		t.Fatalf("exit code = %d, want %d", got, want)
-	}
-}
-
 func TestRunVersionOutputsInjectedIdentity(t *testing.T) {
 	testCases := []struct {
 		name string
@@ -79,13 +74,9 @@ func TestRunVersionOutputsInjectedIdentity(t *testing.T) {
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 
-			requireExitCode(t, exitCode, cobracli.ExitSuccess)
-			if got, want := stdout.String(), "chameleon 0.1.0 (release)\n"; got != want {
-				t.Fatalf("stdout = %q, want %q", got, want)
-			}
-			if stderr.Len() != 0 {
-				t.Fatalf("stderr = %q, want empty", stderr.String())
-			}
+			require.Equal(t, 0, exitCode)
+			assert.Equal(t, "chameleon 0.1.0 (release)\n", stdout.String())
+			assert.Empty(t, stderr.String())
 		})
 	}
 }
@@ -98,23 +89,15 @@ func TestRunHelpAndDiscoveryWriteUsageToStdout(t *testing.T) {
 
 		exitCode := cli.Run(context.Background(), args)
 
-		if exitCode != cobracli.ExitSuccess {
-			t.Fatalf("args %v exit code = %d, want %d", args, exitCode, cobracli.ExitSuccess)
-		}
+		require.Equal(t, 0, exitCode, "args %v exit code", args)
 		help := stdout.String()
 		for _, want := range []string{"Usage:", "chameleon", versionFlag, versionCommand, testInitCommand, testCheckCommand, testDoctorCommand, testRootFlag} {
-			if !strings.Contains(help, want) {
-				t.Fatalf("args %v help missing %q:\n%s", args, want, help)
-			}
+			assert.Contains(t, help, want)
 		}
 		for _, unwanted := range []string{"completion", "-v, --version"} {
-			if strings.Contains(help, unwanted) {
-				t.Fatalf("args %v help unexpectedly contains %q:\n%s", args, unwanted, help)
-			}
+			assert.NotContains(t, help, unwanted)
 		}
-		if stderr.Len() != 0 {
-			t.Fatalf("args %v stderr = %q, want empty", args, stderr.String())
-		}
+		assert.Empty(t, stderr.String())
 	}
 }
 
@@ -137,13 +120,9 @@ func TestRunInvalidInvocationWritesErrorToStderr(t *testing.T) {
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 
-			requireExitCode(t, exitCode, cobracli.ExitInvocation)
-			if stdout.Len() != 0 {
-				t.Fatalf("stdout = %q, want empty", stdout.String())
-			}
-			if !strings.Contains(stderr.String(), testCase.want) {
-				t.Fatalf("stderr = %q, want %q", stderr.String(), testCase.want)
-			}
+			require.Equal(t, 2, exitCode)
+			assert.Empty(t, stdout.String())
+			assert.Contains(t, stderr.String(), testCase.want)
 		})
 	}
 }
@@ -166,10 +145,8 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 
-			requireExitCode(t, exitCode, cobracli.ExitInvocation)
-			if !strings.Contains(stderr.String(), testOutputUnavailable) {
-				t.Fatalf("stderr = %q, want output unavailable error", stderr.String())
-			}
+			require.Equal(t, 2, exitCode)
+			assert.Contains(t, stderr.String(), testOutputUnavailable)
 		})
 	}
 }

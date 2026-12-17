@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
@@ -47,41 +49,32 @@ func mixedFindingSnapshot() check.Snapshot {
 
 func TestCheckAndDoctorShareFindingsAcrossFormats(t *testing.T) {
 	code, stdout, stderr := runArgs(t, &recordingSource{snapshot: mixedFindingSnapshot()}, testCheckCommand, testFormatFlag, testJSONFormat)
-	if code != cobracli.ExitFindings || stderr != "" {
-		t.Fatalf("check json = exit %d stderr %q, want exit 1 clean stderr", code, stderr)
-	}
+	require.Equal(t, 1, code)
+	require.Empty(t, stderr)
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
-		t.Fatalf("check json output invalid: %v, output %q", err, stdout)
-	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "check json output invalid: %q", stdout)
 	errorsList := parsed["errors"].([]any)
 	warningsList := parsed["warnings"].([]any)
-	if len(errorsList) != 1 || len(warningsList) != 1 {
-		t.Fatalf("json report = %#v, want one error and one warning", parsed)
-	}
+	require.Len(t, errorsList, 1)
+	require.Len(t, warningsList, 1)
 	firstError := errorsList[0].(map[string]any)
 	for _, key := range []string{"code", "severity", "path", "location", "message", "fix"} {
-		if _, ok := firstError[key]; !ok {
-			t.Fatalf("diagnostic missing snake_case key %q: %#v", key, firstError)
-		}
+		_, ok := firstError[key]
+		assert.True(t, ok, "diagnostic missing snake_case key %q: %#v", key, firstError)
 	}
-	if firstError["code"] != "rule.profile_type" || firstError["severity"] != "error" ||
-		firstError["path"] != "rules/a.md" || firstError["location"] != "line 1, column 1" {
-		t.Fatalf("first error = %#v", firstError)
-	}
+	assert.Equal(t, "rule.profile_type", firstError["code"])
+	assert.Equal(t, "error", firstError["severity"])
+	assert.Equal(t, "rules/a.md", firstError["path"])
+	assert.Equal(t, "line 1, column 1", firstError["location"])
 	firstWarning := warningsList[0].(map[string]any)
-	if firstWarning["code"] != "okf.status_unknown" || firstWarning["severity"] != "warning" {
-		t.Fatalf("first warning = %#v", firstWarning)
-	}
+	assert.Equal(t, "okf.status_unknown", firstWarning["code"])
+	assert.Equal(t, "warning", firstWarning["severity"])
 
 	code, stdout, stderr = runArgs(t, &recordingSource{snapshot: mixedFindingSnapshot()}, testDoctorCommand, testFormatFlag, testTextFormat)
-	if code != cobracli.ExitFindings || stderr != "" {
-		t.Fatalf("doctor text = exit %d stderr %q, want exit 1 clean stderr", code, stderr)
-	}
+	require.Equal(t, 1, code)
+	require.Empty(t, stderr)
 	for _, want := range []string{"Errors (1):", "Warnings (1):", "[rule.profile_type]", "[okf.status_unknown]", "Fix:"} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("doctor text missing %q:\n%s", want, stdout)
-		}
+		assert.Contains(t, stdout, want)
 	}
 }
 
@@ -95,16 +88,12 @@ func TestCheckAndDoctorExitZeroForWarningsOnly(t *testing.T) {
 		{testDoctorCommand, testFormatFlag, testJSONFormat},
 	} {
 		code, stdout, stderr := runArgs(t, &recordingSource{snapshot: snapshot}, args...)
-		if code != cobracli.ExitSuccess || stderr != "" {
-			t.Fatalf("%v = exit %d stderr %q, want success", args, code, stderr)
-		}
+		require.Equal(t, 0, code, "%v stderr %q", args, stderr)
+		require.Empty(t, stderr)
 		var parsed map[string]any
-		if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
-			t.Fatalf("%v json invalid: %v", args, err)
-		}
-		if len(parsed["errors"].([]any)) != 0 || len(parsed["warnings"].([]any)) != 1 {
-			t.Fatalf("%v report = %#v", args, parsed)
-		}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "%v json invalid", args)
+		assert.Empty(t, parsed["errors"].([]any))
+		assert.Len(t, parsed["warnings"].([]any), 1)
 	}
 }
 
@@ -123,32 +112,30 @@ func TestCheckRootFlagMapping(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			source := &recordingSource{}
 			code, stdout, stderr := runArgs(t, source, testCase.args...)
-			if code != cobracli.ExitSuccess || stdout == "" || stderr != "" {
-				t.Fatalf("args %v = exit %d stdout %q stderr %q", testCase.args, code, stdout, stderr)
-			}
-			if source.request.Root.Explicit != testCase.wantExplicit || source.request.Root.Path != testCase.wantPath {
-				t.Fatalf("request root = %#v, want explicit %v path %q", source.request.Root, testCase.wantExplicit, testCase.wantPath)
-			}
+			require.Equal(t, 0, code, "args %v stdout %q stderr %q", testCase.args, stdout, stderr)
+			assert.NotEmpty(t, stdout)
+			assert.Empty(t, stderr)
+			assert.Equal(t, testCase.wantExplicit, source.request.Root.Explicit)
+			assert.Equal(t, testCase.wantPath, source.request.Root.Path)
 		})
 	}
 }
 
 func TestCheckInvocationAndOutputFailures(t *testing.T) {
 	code, stdout, stderr := runArgs(t, &recordingSource{}, testCheckCommand, testFormatFlag, "yaml")
-	if code != cobracli.ExitInvocation || stdout != "" || !strings.Contains(stderr, "format must be text or json") {
-		t.Fatalf("invalid format = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "format must be text or json")
 
 	code, stdout, stderr = runArgs(t, &recordingSource{err: errors.New("root unavailable")}, testDoctorCommand)
-	if code != cobracli.ExitInvocation || stdout != "" || !strings.Contains(stderr, "Error: root unavailable") {
-		t.Fatalf("source failure = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "Error: root unavailable")
 
 	var stdoutBuffer, stderrBuffer bytes.Buffer
 	cli := cobracli.New(testIdentity(), check.New(&recordingSource{snapshot: mixedFindingSnapshot()}, noEnvPresence{}), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{},
 		output.New(failingWriter{}), &stdoutBuffer, &stderrBuffer)
 	code = cli.Run(context.Background(), []string{testCheckCommand, testFormatFlag, testJSONFormat})
-	if code != cobracli.ExitInvocation || !strings.Contains(stderrBuffer.String(), testOutputUnavailable) {
-		t.Fatalf("writer failure = exit %d stdout %q stderr %q", code, stdoutBuffer.String(), stderrBuffer.String())
-	}
+	require.Equal(t, 2, code)
+	assert.Contains(t, stderrBuffer.String(), testOutputUnavailable)
 }

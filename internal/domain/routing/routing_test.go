@@ -3,6 +3,9 @@ package routing_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	"github.com/soulcodex/chameleon/internal/domain/routing"
@@ -46,21 +49,13 @@ func TestBuildSelectsActiveCompleteGuidanceOnly(t *testing.T) {
 	plan := routing.Build([]routing.Rule{
 		active, second, draft, deprecated, unknown, missingWhen, missingUnless, blankDescription, emptyBody,
 	})
-	if len(plan.Entries) != 2 {
-		t.Fatalf("entries = %#v, want two active complete rules", plan.Entries)
-	}
-	if plan.Entries[0].Path != "guidance/active.md" || plan.Entries[0].Description != "Useful description" {
-		t.Fatalf("first entry = %#v", plan.Entries[0])
-	}
-	if len(plan.Entries[0].When) != 1 || plan.Entries[0].When[0] != "Writing prose" ||
-		len(plan.Entries[0].Unless) != 1 || plan.Entries[0].Unless[0] != "Deploying" {
-		t.Fatalf("first applicability = %#v", plan.Entries[0])
-	}
-	if plan.Entries[1].Path != "guidance/nested/other.md" || plan.Entries[1].Description != "Nested other" ||
-		len(plan.Entries[1].Unless) != 0 {
-		t.Fatalf("second entry = %#v", plan.Entries[1])
-	}
-	if !guidance.ActiveRule(second.Metadata, second.Body) {
-		t.Fatal("explicit empty unless rule should be active")
-	}
+	require.Len(t, plan.Entries, 2)
+	assert.Equal(t, harness.ResourcePath("guidance/active.md"), plan.Entries[0].Path)
+	assert.Equal(t, "Useful description", plan.Entries[0].Description)
+	assert.Equal(t, []string{"Writing prose"}, plan.Entries[0].When)
+	assert.Equal(t, []string{"Deploying"}, plan.Entries[0].Unless)
+	assert.Equal(t, harness.ResourcePath("guidance/nested/other.md"), plan.Entries[1].Path)
+	assert.Equal(t, "Nested other", plan.Entries[1].Description)
+	assert.Empty(t, plan.Entries[1].Unless)
+	assert.True(t, guidance.ActiveRule(second.Metadata, second.Body), "explicit empty unless rule should be active")
 }

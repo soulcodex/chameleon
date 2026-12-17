@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	appagent "github.com/soulcodex/chameleon/internal/application/agent"
@@ -29,44 +31,36 @@ func TestSyncRegistersAlternateNestedSourcePreservingMetadataBodyModeAndNoOp(t *
 	sourceRel := testRolesFolder + "/" + testNestedAgent
 	writeTestFile(t, root, sourceRel, testSyncSource)
 	sourcePath := filepath.Join(root, filepath.FromSlash(sourceRel))
-	if err := os.Chmod(sourcePath, 0o640); err != nil {
-		t.Fatalf("chmod source: %v", err)
-	}
+	require.NoError(t, os.Chmod(sourcePath, 0o640))
 	agentsBefore := readTestFile(t, root, testAgentsRoot)
 	routerBefore := readTestFile(t, root, testRouterRoot)
 	service := testAgentService(t, base)
 	selection := check.RootSelection{Explicit: true, Path: root}
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{Selection: selection})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf(testSyncReport, report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), testSyncReport, report)
+	require.NotEmpty(t, report.Committed)
 	validator := testValidator(t)
 	manifest, findings := validateManifest(t, validator, readTestFile(t, root, testManifest))
-	if len(findings) != 0 || !reflect.DeepEqual(entryStrings(manifest.Locations.Agents.Entries), []string{testNestedAgent}) {
-		t.Fatalf("manifest after sync = %#v findings=%#v", manifest, findings)
-	}
-	if readTestFile(t, root, sourceRel) != testSyncSource {
-		t.Fatal("sync changed source metadata or body bytes")
-	}
+	assert.Empty(t, findings)
+	assert.Equal(t, []string{testNestedAgent}, entryStrings(manifest.Locations.Agents.Entries))
+	assert.Equal(t, testSyncSource, readTestFile(t, root, sourceRel), "sync changed source metadata or body bytes")
 	info, err := os.Lstat(sourcePath)
-	if err != nil || info.Mode().Perm() != 0o640 {
-		t.Fatalf("source mode after sync = %v err=%v, want 0640", info, err)
-	}
-	if readTestFile(t, root, testAgentsRoot) != agentsBefore || readTestFile(t, root, testRouterRoot) != routerBefore {
-		t.Fatal("agent sync changed root routing files")
-	}
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "source mode after sync")
+	assert.Equal(t, agentsBefore, readTestFile(t, root, testAgentsRoot), testSyncRoutingFilesChanged)
+	assert.Equal(t, routerBefore, readTestFile(t, root, testRouterRoot), testSyncRoutingFilesChanged)
 	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
-	if err != nil || checkReport.HasErrors() || len(checkReport.Warnings) != 0 {
-		t.Fatalf("check after sync = report %#v err=%v", checkReport, err)
-	}
+	require.NoError(t, err)
+	assert.False(t, checkReport.HasErrors())
+	assert.Empty(t, checkReport.Warnings)
 	beforeRepeat := treeSnapshot(t, root)
 	report, err = service.Sync(context.Background(), appagent.SyncRequest{Selection: selection})
-	if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-		t.Fatalf("repeat "+testSyncReport, report, err)
-	}
-	if afterRepeat := treeSnapshot(t, root); !reflect.DeepEqual(beforeRepeat, afterRepeat) {
-		t.Fatal("repeat agent sync changed tree")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "repeat Sync() report=%#v", report)
+	assert.Empty(t, report.Proposed)
+	assert.Empty(t, report.Committed)
+	assert.Equal(t, beforeRepeat, treeSnapshot(t, root), "repeat agent sync changed tree")
 }
 
 func TestSyncReconcilesMissingMembershipBeforeValidatingAndAddsValid(t *testing.T) {
@@ -83,22 +77,16 @@ func TestSyncReconcilesMissingMembershipBeforeValidatingAndAddsValid(t *testing.
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{
 		Selection: check.RootSelection{Explicit: true, Path: root},
 	})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf(testSyncReport, report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), testSyncReport, report)
+	require.NotEmpty(t, report.Committed)
 	manifest, findings := validateManifest(t, testValidator(t), readTestFile(t, root, testManifest))
-	if len(findings) != 0 || !reflect.DeepEqual(entryStrings(manifest.Locations.Agents.Entries), []string{"live.md"}) {
-		t.Fatalf("manifest after reconciliation = %#v findings=%#v", manifest, findings)
-	}
-	if readTestFile(t, root, testRolesFolder+"/live.md") != liveSource {
-		t.Fatal("sync changed live source bytes")
-	}
-	if readTestFile(t, root, testRolesFolder+"/"+testUnrelatedDir) != "KEEP_SENTINEL\n" {
-		t.Fatal("sync changed unrelated category file")
-	}
-	if readTestFile(t, root, testAgentsRoot) != agentsBefore || readTestFile(t, root, testRouterRoot) != routerBefore {
-		t.Fatal("agent sync changed root routing files")
-	}
+	assert.Empty(t, findings)
+	assert.Equal(t, []string{"live.md"}, entryStrings(manifest.Locations.Agents.Entries))
+	assert.Equal(t, liveSource, readTestFile(t, root, testRolesFolder+"/live.md"), "sync changed live source bytes")
+	assert.Equal(t, "KEEP_SENTINEL\n", readTestFile(t, root, testRolesFolder+"/"+testUnrelatedDir), "sync changed unrelated category file")
+	assert.Equal(t, agentsBefore, readTestFile(t, root, testAgentsRoot), testSyncRoutingFilesChanged)
+	assert.Equal(t, routerBefore, readTestFile(t, root, testRouterRoot), testSyncRoutingFilesChanged)
 }
 
 func TestSyncRefusesInvalidCategoryScanWithoutWrites(t *testing.T) {
@@ -156,12 +144,10 @@ func TestSyncRefusesInvalidCategoryScanWithoutWrites(t *testing.T) {
 			report, err := service.Sync(context.Background(), appagent.SyncRequest{
 				Selection: check.RootSelection{Explicit: true, Path: root},
 			})
-			if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, testCase.wantCode) {
-				t.Fatalf("Sync() report=%#v err=%v, want conflict %s", report, err, testCase.wantCode)
-			}
-			if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-				t.Fatal("invalid agent scan changed tree")
-			}
+			require.NoError(t, err)
+			require.True(t, report.HasConflicts(), testSyncReport, report)
+			assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode), "want conflict %s", testCase.wantCode)
+			assert.Equal(t, before, treeSnapshot(t, root), "invalid agent scan changed tree")
 		})
 	}
 	t.Run("over budget proposed source", func(t *testing.T) {
@@ -176,12 +162,10 @@ func TestSyncRefusesInvalidCategoryScanWithoutWrites(t *testing.T) {
 		report, err := service.Sync(context.Background(), appagent.SyncRequest{
 			Selection: check.RootSelection{Explicit: true, Path: root},
 		})
-		if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "markdown.over_line_limit") {
-			t.Fatalf(testSyncReport, report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("over-budget agent sync changed tree")
-		}
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), testSyncReport, report)
+		assert.True(t, hasConflictCode(report.Conflicts, "markdown.over_line_limit"))
+		assert.Equal(t, before, treeSnapshot(t, root), "over-budget agent sync changed tree")
 	})
 }
 
@@ -209,10 +193,9 @@ func TestSyncNoOpPreservesUnusualManifestBytes(t *testing.T) {
 	report, err := service.Sync(context.Background(), appagent.SyncRequest{
 		Selection: check.RootSelection{Explicit: true, Path: root},
 	})
-	if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-		t.Fatalf(testSyncReport, report, err)
-	}
-	if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-		t.Fatal("no-op agent sync changed tree or unusual manifest bytes")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), testSyncReport, report)
+	assert.Empty(t, report.Proposed)
+	assert.Empty(t, report.Committed)
+	assert.Equal(t, before, treeSnapshot(t, root), "no-op agent sync changed tree or unusual manifest bytes")
 }

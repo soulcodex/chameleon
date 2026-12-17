@@ -5,26 +5,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	appmcp "github.com/soulcodex/chameleon/internal/application/mcp"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 func TestAddRefusesDisallowedCwdAndAllowsContainedDirectory(t *testing.T) {
 	f := newFixture(t)
 	f.write("not-dir.txt", "FILE_SENTINEL\n")
 	outsideDir := filepath.Join(f.base, "outside-dir")
-	if err := os.MkdirAll(outsideDir, 0o755); err != nil {
-		t.Fatalf("mkdir outside dir: %v", err)
-	}
+	require.NoError(t, os.MkdirAll(outsideDir, 0o755))
 	outsideFile := filepath.Join(outsideDir, "keep.txt")
-	if err := os.WriteFile(outsideFile, []byte("OUTSIDE_SENTINEL\n"), 0o644); err != nil {
-		t.Fatalf("write outside sentinel: %v", err)
-	}
-	if err := os.Symlink(filepath.Join("..", "outside-dir"), filepath.Join(f.root, "escape-dir")); err != nil {
-		t.Fatalf("symlink escaping cwd: %v", err)
-	}
+	require.NoError(t, os.WriteFile(outsideFile, []byte("OUTSIDE_SENTINEL\n"), 0o644))
+	require.NoError(t, os.Symlink(filepath.Join("..", "outside-dir"), filepath.Join(f.root, "escape-dir")))
 	cases := []struct {
 		name     string
 		cwd      string
@@ -41,38 +38,30 @@ func TestAddRefusesDisallowedCwdAndAllowsContainedDirectory(t *testing.T) {
 			))
 			before := f.tree()
 			report, err := f.add(testTargetID, testImportStdio, false)
-			if err != nil {
-				t.Fatalf("Add() error = %v", err)
-			}
-			if !report.HasConflicts() || !hasConflictCode(report.Conflicts, testCase.wantCode) {
-				t.Fatalf("report = %#v, want conflict %s", report, testCase.wantCode)
-			}
-			if after := f.tree(); !reflect.DeepEqual(before, after) {
-				t.Fatal("disallowed cwd refusal changed harness tree or created directory")
-			}
-			if got, err := os.ReadFile(outsideFile); err != nil || string(got) != "OUTSIDE_SENTINEL\n" {
-				t.Fatalf("outside sentinel changed: %q err=%v", got, err)
-			}
+			require.NoError(t, err)
+			assert.True(t, report.HasConflicts(), "report = %#v, want conflict %s", report, testCase.wantCode)
+			assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode))
+			assert.Equal(t, before, f.tree(), "disallowed cwd refusal changed harness tree or created directory")
+			got, err := os.ReadFile(outsideFile)
+			require.NoError(t, err)
+			assert.Equal(t, "OUTSIDE_SENTINEL\n", string(got))
 		})
 	}
 	t.Run("contained relative directory", func(t *testing.T) {
-		if err := os.MkdirAll(filepath.Join(f.root, "tools", "work"), 0o755); err != nil {
-			t.Fatalf("mkdir contained cwd: %v", err)
-		}
+		require.NoError(t, os.MkdirAll(filepath.Join(f.root, "tools", "work"), 0o755))
 		f.write(testImportStdio, "transport: stdio\ncommand: [example-mcp]\ncwd: tools/work\n")
 		report, err := f.add("contained", testImportStdio, false)
-		if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-			t.Fatalf("contained cwd add report=%#v err=%v", report, err)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "contained cwd add report=%#v", report)
+		require.Len(t, report.Committed, 1)
 		snapshot := f.load()
 		server := snapshot.Manifest.MCP.Servers[0]
-		if server.ID != "contained" || !server.WorkingDirectory.Set || server.WorkingDirectory.Root ||
-			server.WorkingDirectory.Path != "tools/work" {
-			t.Fatalf("typed contained cwd = %#v", server)
-		}
-		if checkReport := f.check(); checkReport.HasErrors() {
-			t.Fatalf("check after contained cwd = %#v", checkReport)
-		}
+		assert.Equal(t, harness.PortableID("contained"), server.ID)
+		assert.True(t, server.WorkingDirectory.Set)
+		assert.False(t, server.WorkingDirectory.Root)
+		assert.Equal(t, harness.RelativePath("tools/work"), server.WorkingDirectory.Path)
+		checkReport := f.check()
+		assert.False(t, checkReport.HasErrors(), "check after contained cwd = %#v", checkReport)
 	})
 }
 
@@ -80,25 +69,15 @@ func TestAddRefusesImportPathConfinement(t *testing.T) {
 	f := newFixture(t)
 	outsidePath := filepath.Join(f.base, "outside.yaml")
 	outsideText := "transport: stdio\ncommand: [example-mcp]\n"
-	if err := os.WriteFile(outsidePath, []byte(outsideText), 0o644); err != nil {
-		t.Fatalf("write outside import: %v", err)
-	}
+	require.NoError(t, os.WriteFile(outsidePath, []byte(outsideText), 0o644))
 	before := f.tree()
 	for _, raw := range []string{outsidePath, "../outside.yaml", "imports/../outside.yaml", "~/outside.yaml", ""} {
 		report, err := f.add(testTargetID, raw, false)
-		if !errors.Is(err, appmcp.ErrImportPath) {
-			t.Fatalf("Add(--file %q) report=%#v err=%v, want ErrImportPath", raw, report, err)
-		}
-		if after := f.tree(); !reflect.DeepEqual(before, after) {
-			t.Fatalf("invalid import path %q changed tree", raw)
-		}
+		assert.True(t, errors.Is(err, appmcp.ErrImportPath), "Add(--file %q) report=%#v err=%v, want ErrImportPath", raw, report, err)
+		assert.Equal(t, before, f.tree(), "invalid import path %q changed tree", raw)
 	}
-	if err := os.MkdirAll(filepath.Join(f.root, testImportsDir), 0o755); err != nil {
-		t.Fatalf("mkdir imports: %v", err)
-	}
-	if err := os.Symlink(filepath.Join("..", "..", "outside.yaml"), filepath.Join(f.root, testImportsDir, "escape.yaml")); err != nil {
-		t.Fatalf("symlink escaping import: %v", err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Join(f.root, testImportsDir), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join("..", "..", "outside.yaml"), filepath.Join(f.root, testImportsDir, "escape.yaml")))
 	before = f.tree()
 	for _, testCase := range []struct {
 		rel      string
@@ -109,17 +88,12 @@ func TestAddRefusesImportPathConfinement(t *testing.T) {
 		{rel: "imports/escape.yaml", wantCode: "mcp.import_escape"},
 	} {
 		report, err := f.add(testTargetID, testCase.rel, false)
-		if err != nil {
-			t.Fatalf("Add(%s) error = %v", testCase.rel, err)
-		}
-		if !report.HasConflicts() || !hasConflictCode(report.Conflicts, testCase.wantCode) {
-			t.Fatalf("Add(%s) report=%#v, want %s", testCase.rel, report, testCase.wantCode)
-		}
-		if after := f.tree(); !reflect.DeepEqual(before, after) {
-			t.Fatalf("import refusal %s changed tree", testCase.rel)
-		}
-		if got, err := os.ReadFile(outsidePath); err != nil || string(got) != outsideText {
-			t.Fatalf("outside import changed: %q err=%v", got, err)
-		}
+		require.NoError(t, err)
+		assert.True(t, report.HasConflicts(), "Add(%s) report=%#v, want %s", testCase.rel, report, testCase.wantCode)
+		assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode))
+		assert.Equal(t, before, f.tree(), "import refusal %s changed tree", testCase.rel)
+		got, err := os.ReadFile(outsidePath)
+		require.NoError(t, err)
+		assert.Equal(t, outsideText, string(got))
 	}
 }

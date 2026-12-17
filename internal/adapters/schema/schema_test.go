@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	schemaadapter "github.com/soulcodex/chameleon/internal/adapters/schema"
 )
 
@@ -42,9 +45,7 @@ const (
 func newTestValidator(t *testing.T) *schemaadapter.Validator {
 	t.Helper()
 	validator, err := schemaadapter.NewValidator()
-	if err != nil {
-		t.Fatalf("NewValidator() error = %v", err)
-	}
+	require.NoError(t, err)
 	return validator
 }
 
@@ -81,18 +82,15 @@ func TestValidatorCompilesEmbeddedEntrypoints(t *testing.T) {
 	validator := newTestValidator(t)
 	manifest := map[string]any{keyAPIVersion: testAPI}
 	issues, err := validator.ValidateManifest(manifest)
-	if err != nil || len(issues) != 0 {
-		t.Fatalf("minimal manifest issues = %#v, err = %v", issues, err)
-	}
+	require.NoError(t, err)
+	assert.Empty(t, issues)
 	issues, err = validator.ValidateManifest(map[string]any{keyAPIVersion: testAPI, "unknown": true})
-	if err != nil || len(issues) == 0 {
-		t.Fatalf("unknown manifest field issues = %#v, err = %v", issues, err)
-	}
+	require.NoError(t, err)
+	assert.NotEmpty(t, issues)
 
 	standaloneStdio, err := validator.ValidateMCPServer(validStdioServer())
-	if err != nil || len(standaloneStdio) != 0 {
-		t.Fatalf("standalone stdio issues = %#v, err = %v", standaloneStdio, err)
-	}
+	require.NoError(t, err)
+	assert.Empty(t, standaloneStdio)
 	withID := func(id string, server map[string]any) map[string]any {
 		copied := make(map[string]any, len(server)+1)
 		for key, value := range server {
@@ -111,17 +109,15 @@ func TestValidatorCompilesEmbeddedEntrypoints(t *testing.T) {
 		},
 	}
 	issues, err = validator.ValidateManifest(manifestWithMCP)
-	if err != nil || len(issues) != 0 {
-		t.Fatalf("manifest MCP issues = %#v, err = %v", issues, err)
-	}
+	require.NoError(t, err)
+	assert.Empty(t, issues)
 	for _, invalid := range []map[string]any{
 		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: map[string]any{"local": validStdioServer()}}},
 		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: []any{validStdioServer()}}},
 	} {
 		issues, err = validator.ValidateManifest(invalid)
-		if err != nil || len(issues) == 0 {
-			t.Fatalf("invalid MCP collection issues = %#v, err = %v, want refusal", issues, err)
-		}
+		require.NoError(t, err)
+		assert.NotEmpty(t, issues, "invalid MCP collection should be refused")
 	}
 }
 
@@ -193,9 +189,8 @@ func TestMCPSchemaAcceptsAndRefusesShapesWithoutValueLeak(t *testing.T) {
 	for _, testCase := range invalid {
 		t.Run(testCase.name, func(t *testing.T) {
 			standaloneIssues, err := validator.ValidateMCPServer(testCase.server)
-			if err != nil || len(standaloneIssues) == 0 {
-				t.Fatalf("standalone issues = %#v, err = %v, want refusal", standaloneIssues, err)
-			}
+			require.NoError(t, err)
+			assert.NotEmpty(t, standaloneIssues)
 			withID := make(map[string]any, len(testCase.server)+1)
 			for key, value := range testCase.server {
 				withID[key] = value
@@ -205,13 +200,11 @@ func TestMCPSchemaAcceptsAndRefusesShapesWithoutValueLeak(t *testing.T) {
 				keyAPIVersion: testAPI,
 				keyMCP:        map[string]any{keyServers: []any{withID}},
 			})
-			if err != nil || len(manifestIssues) == 0 {
-				t.Fatalf("manifest issues = %#v, err = %v, want refusal", manifestIssues, err)
-			}
+			require.NoError(t, err)
+			assert.NotEmpty(t, manifestIssues)
 			for _, text := range []string{fmt.Sprintf("%#v", standaloneIssues), fmt.Sprintf("%#v", manifestIssues)} {
-				if strings.Contains(text, secretURL) || strings.Contains(text, secretHeaderValue) {
-					t.Fatalf("schema issue leaked instance value: %s", text)
-				}
+				assert.NotContains(t, text, secretURL, "schema issue leaked instance value")
+				assert.NotContains(t, text, secretHeaderValue, "schema issue leaked instance value")
 			}
 		})
 	}
@@ -232,9 +225,8 @@ func TestLockSchemaValidatesStructure(t *testing.T) {
 		keyEntries:       []any{validEntry},
 	}
 	issues, err := validator.ValidateLock(validLock)
-	if err != nil || len(issues) != 0 {
-		t.Fatalf("valid lock issues = %#v, err = %v", issues, err)
-	}
+	require.NoError(t, err)
+	assert.Empty(t, issues)
 	invalid := []map[string]any{
 		{keySchemaVersion: json.Number("2"), keyEntries: []any{}},
 		{keySchemaVersion: json.Number("1"), keyEntries: []any{}, "extra": true},
@@ -253,8 +245,7 @@ func TestLockSchemaValidatesStructure(t *testing.T) {
 	}
 	for index, lock := range invalid {
 		issues, err := validator.ValidateLock(lock)
-		if err != nil || len(issues) == 0 {
-			t.Fatalf("invalid lock %d issues = %#v, err = %v, want refusal", index, issues, err)
-		}
+		require.NoError(t, err, "invalid lock %d", index)
+		assert.NotEmpty(t, issues, "invalid lock %d should be refused", index)
 	}
 }

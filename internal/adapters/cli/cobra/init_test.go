@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
@@ -46,67 +48,61 @@ func TestInitMapsPositionalFlagsAndJSON(t *testing.T) {
 	}}
 	code, stdout, stderr := runInitCLI(t, initializer,
 		testInitCommand, "harness", "--omit-router-file", "--dry-run", testFormatFlag, testJSONFormat)
-	if code != cobracli.ExitSuccess || stderr != "" {
-		t.Fatalf("init json = exit %d stderr %q", code, stderr)
-	}
-	if initializer.calls != 1 || initializer.request.Selection.Positional != "harness" ||
-		initializer.request.Selection.Explicit || !initializer.request.OmitRouterFile || !initializer.request.DryRun {
-		t.Fatalf("mapped request = %#v", initializer.request)
-	}
+	require.Equal(t, 0, code)
+	require.Empty(t, stderr)
+	assert.Equal(t, 1, initializer.calls)
+	assert.Equal(t, "harness", initializer.request.Selection.Positional)
+	assert.False(t, initializer.request.Selection.Explicit)
+	assert.True(t, initializer.request.OmitRouterFile)
+	assert.True(t, initializer.request.DryRun)
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
-		t.Fatalf("init json invalid: %v output=%q", err, stdout)
-	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &parsed), "init json invalid output=%q", stdout)
 	for _, key := range []string{"dry_run", "conflicts", "proposed", "committed", "failed", "remaining"} {
-		if _, ok := parsed[key]; !ok {
-			t.Fatalf("init json missing key %q: %#v", key, parsed)
-		}
+		_, ok := parsed[key]
+		assert.True(t, ok, "init json missing key %q: %#v", key, parsed)
 	}
-	if parsed["dry_run"] != true {
-		t.Fatalf("dry_run = %#v", parsed["dry_run"])
-	}
+	assert.Equal(t, true, parsed["dry_run"])
 	proposed := parsed["proposed"].([]any)
 	first := proposed[0].(map[string]any)
-	if first["kind"] != "create" || first["path"] != testManifestFileName {
-		t.Fatalf("proposed action = %#v", first)
-	}
+	assert.Equal(t, "create", first["kind"])
+	assert.Equal(t, testManifestFileName, first["path"])
 
 	rootInitializer := &scriptedInitializer{report: initialize.Report{Proposed: []change.Summary{}}}
 	code, stdout, stderr = runInitCLI(t, rootInitializer, testRootFlag, testCustomRoot, testInitCommand)
-	if code != cobracli.ExitSuccess || stdout == "" || stderr != "" {
-		t.Fatalf("init --root = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	if !rootInitializer.request.Selection.Explicit || rootInitializer.request.Selection.Path != testCustomRoot ||
-		rootInitializer.request.Selection.Positional != "" {
-		t.Fatalf("root selection = %#v", rootInitializer.request.Selection)
-	}
+	require.Equal(t, 0, code)
+	require.NotEmpty(t, stdout)
+	require.Empty(t, stderr)
+	assert.True(t, rootInitializer.request.Selection.Explicit)
+	assert.Equal(t, testCustomRoot, rootInitializer.request.Selection.Path)
+	assert.Empty(t, rootInitializer.request.Selection.Positional)
 }
 
 func TestInitInvocationAndSchemaErrors(t *testing.T) {
 	invalidFormat := &scriptedInitializer{}
 	code, stdout, stderr := runInitCLI(t, invalidFormat, testInitCommand, testFormatFlag, "yaml")
-	if code != cobracli.ExitInvocation || stdout != "" || !strings.Contains(stderr, "format must be text or json") || invalidFormat.calls != 0 {
-		t.Fatalf("invalid format = exit %d stdout %q stderr %q calls=%d", code, stdout, stderr, invalidFormat.calls)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "format must be text or json")
+	assert.Zero(t, invalidFormat.calls)
 	tooMany := &scriptedInitializer{}
 	code, stdout, stderr = runInitCLI(t, tooMany, testInitCommand, "one", "two")
-	if code != cobracli.ExitInvocation || stdout != "" || stderr == "" || tooMany.calls != 0 {
-		t.Fatalf("too many args = exit %d stdout %q stderr %q calls=%d", code, stdout, stderr, tooMany.calls)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.NotEmpty(t, stderr)
+	assert.Zero(t, tooMany.calls)
 	ambiguous := &scriptedInitializer{err: initialize.ErrAmbiguousRoot}
 	code, stdout, stderr = runInitCLI(t, ambiguous, testRootFlag, testCustomRoot, testInitCommand, "target")
-	if code != cobracli.ExitInvocation || stdout != "" || !strings.Contains(stderr, "positional path and --root") {
-		t.Fatalf("ambiguous = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	if !ambiguous.request.Selection.Explicit || ambiguous.request.Selection.Path != testCustomRoot ||
-		ambiguous.request.Selection.Positional != "target" {
-		t.Fatalf("ambiguous request = %#v", ambiguous.request.Selection)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "positional path and --root")
+	assert.True(t, ambiguous.request.Selection.Explicit)
+	assert.Equal(t, testCustomRoot, ambiguous.request.Selection.Path)
+	assert.Equal(t, "target", ambiguous.request.Selection.Positional)
 	schemaFailure := &scriptedInitializer{err: errors.New("schema identity is not configured")}
 	code, stdout, stderr = runInitCLI(t, schemaFailure, testInitCommand)
-	if code != cobracli.ExitInvocation || stdout != "" || !strings.Contains(stderr, "Error: schema identity is not configured") {
-		t.Fatalf("schema error = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 2, code)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "Error: schema identity is not configured")
 }
 
 func TestInitConflictRendersReportAndExitFindings(t *testing.T) {
@@ -118,13 +114,10 @@ func TestInitConflictRendersReportAndExitFindings(t *testing.T) {
 		)},
 	}}
 	code, stdout, stderr := runInitCLI(t, initializer, testInitCommand)
-	if code != cobracli.ExitFindings || stderr != "" {
-		t.Fatalf("conflict = exit %d stderr %q", code, stderr)
-	}
+	require.Equal(t, 1, code)
+	require.Empty(t, stderr)
 	for _, want := range []string{"Conflicts (1):", "[init.manifest_exists] chameleon.yaml", "Proposed (0):", "Fix:"} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("conflict text missing %q:\n%s", want, stdout)
-		}
+		assert.Contains(t, stdout, want)
 	}
 }
 
@@ -141,38 +134,26 @@ func TestInitPartialCommitRendersBeforeError(t *testing.T) {
 		err: errors.New("partial commit failed"),
 	}
 	code, stdout, stderr := runInitCLI(t, initializer, testInitCommand)
-	if code != cobracli.ExitInvocation {
-		t.Fatalf("partial commit exit = %d, want %d", code, cobracli.ExitInvocation)
-	}
+	require.Equal(t, 2, code)
 	for _, want := range []string{"Proposed (2):", "Committed (1):", "Failed (1):", "create b.txt", "Remaining (0):"} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("partial report missing %q:\n%s", want, stdout)
-		}
+		assert.Contains(t, stdout, want)
 	}
-	if !strings.Contains(stderr, "Error: partial commit failed") {
-		t.Fatalf("concise error missing: %q", stderr)
-	}
+	assert.Contains(t, stderr, "Error: partial commit failed")
 	var outputBuffer, errorBuffer bytes.Buffer
 	cli := cobracli.New(testIdentity(), newChecker(), &scriptedInitializer{report: initializer.report}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{},
 		output.New(failingWriter{}), &outputBuffer, &errorBuffer)
 	code = cli.Run(context.Background(), []string{testInitCommand})
-	if code != cobracli.ExitInvocation || !strings.Contains(errorBuffer.String(), testOutputUnavailable) {
-		t.Fatalf("report write failure = exit %d stderr %q", code, errorBuffer.String())
-	}
+	require.Equal(t, 2, code)
+	assert.Contains(t, errorBuffer.String(), testOutputUnavailable)
 }
 
 func TestInitHelpShowsLocalFlags(t *testing.T) {
 	initializer := &scriptedInitializer{}
 	code, stdout, stderr := runInitCLI(t, initializer, testInitCommand, testHelpFlag)
-	if code != cobracli.ExitSuccess || stderr != "" {
-		t.Fatalf("init help = exit %d stderr %q", code, stderr)
-	}
+	require.Equal(t, 0, code)
+	require.Empty(t, stderr)
 	for _, want := range []string{"init [path]", "--omit-router-file", "--dry-run", testFormatFlag} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("init help missing %q:\n%s", want, stdout)
-		}
+		assert.Contains(t, stdout, want)
 	}
-	if initializer.calls != 0 {
-		t.Fatalf("init help invoked use case %d times", initializer.calls)
-	}
+	assert.Zero(t, initializer.calls)
 }

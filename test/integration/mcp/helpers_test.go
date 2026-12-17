@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/router"
@@ -69,17 +71,14 @@ func newFixture(t *testing.T) *fixture {
 	base := t.TempDir()
 	root := filepath.Join(base, testHarnessDir)
 	validator, err := schema.NewValidator()
-	if err != nil {
-		t.Fatalf("NewValidator() error = %v", err)
-	}
+	require.NoError(t, err)
 	mutator := filesystem.NewMutator(base, validator)
 	initializer := initialize.NewService(mutator, manifestadapter.NewGenerator(testSchemaRef, validator), router.New())
 	report, err := initializer.Init(context.Background(), initialize.Request{
 		Selection: initialize.RootSelection{Explicit: true, Path: root},
 	})
-	if err != nil || report.HasConflicts() {
-		t.Fatalf("Init() report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Init() report=%#v", report)
 	presence := &namePresence{names: make(map[string]bool)}
 	return &fixture{
 		t:         t,
@@ -135,18 +134,14 @@ func (f *fixture) list(id string) (appmcp.ListReport, error) {
 func (f *fixture) load() appmcp.Snapshot {
 	f.t.Helper()
 	snapshot, err := f.mutator.LoadMCP(context.Background(), appmcp.LoadRequest{Selection: f.selection()})
-	if err != nil {
-		f.t.Fatalf("LoadMCP() error = %v", err)
-	}
+	require.NoError(f.t, err)
 	return snapshot
 }
 
 func (f *fixture) check() check.Report {
 	f.t.Helper()
 	report, err := check.New(filesystem.New(f.base, f.validator), f.presence).Run(context.Background(), check.Request{Root: f.selection()})
-	if err != nil {
-		f.t.Fatalf("check Run() error = %v", err)
-	}
+	require.NoError(f.t, err)
 	return report
 }
 
@@ -158,28 +153,20 @@ func (f *fixture) write(rel, content string) {
 func (f *fixture) writeMode(rel, content string, mode os.FileMode) {
 	f.t.Helper()
 	path := filepath.Join(f.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		f.t.Fatalf("mkdir %s: %v", rel, err)
-	}
-	if err := os.WriteFile(path, []byte(content), mode); err != nil {
-		f.t.Fatalf("write %s: %v", rel, err)
-	}
+	require.NoError(f.t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(f.t, os.WriteFile(path, []byte(content), mode))
 }
 
 func (f *fixture) read(rel string) string {
 	f.t.Helper()
 	data, err := os.ReadFile(filepath.Join(f.root, filepath.FromSlash(rel)))
-	if err != nil {
-		f.t.Fatalf("read %s: %v", rel, err)
-	}
+	require.NoError(f.t, err)
 	return string(data)
 }
 
 func (f *fixture) chmod(rel string, mode os.FileMode) {
 	f.t.Helper()
-	if err := os.Chmod(filepath.Join(f.root, filepath.FromSlash(rel)), mode); err != nil {
-		f.t.Fatalf("chmod %s: %v", rel, err)
-	}
+	require.NoError(f.t, os.Chmod(filepath.Join(f.root, filepath.FromSlash(rel)), mode))
 }
 
 func (f *fixture) tree() map[string]string {
@@ -231,8 +218,6 @@ func treeSnapshot(t *testing.T, root string) map[string]string {
 		snapshot[rel] = info.Mode().Type().String() + ":" + info.Mode().Perm().String() + ":" + string(data)
 		return nil
 	})
-	if err != nil {
-		t.Fatalf("snapshot %s: %v", root, err)
-	}
+	require.NoError(t, err)
 	return snapshot
 }

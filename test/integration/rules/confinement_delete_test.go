@@ -4,9 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/rule"
@@ -39,32 +40,22 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		writeTestFile(t, base, filepath.Join(testSideDir, testSecretFile), testOutsideSecret)
 		writeTestFile(t, root, testRootAntiSlop, testRootAntiSentinel)
 		writeTestFile(t, root, "safekeep.txt", testInsideSentinel)
-		if err := os.MkdirAll(filepath.Join(root, testGuidance), 0o755); err != nil {
-			t.Fatalf("mkdir guidance: %v", err)
-		}
-		if err := os.Symlink("../../sibling/secret.md", filepath.Join(root, testGuidance, "escape.md")); err != nil {
-			t.Fatalf("symlink escape: %v", err)
-		}
+		require.NoError(t, os.MkdirAll(filepath.Join(root, testGuidance), 0o755))
+		require.NoError(t, os.Symlink("../../sibling/secret.md", filepath.Join(root, testGuidance, "escape.md")))
 		before := treeSnapshot(t, root)
+		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		service := testRuleService(t, base)
 		report, err := service.Sync(context.Background(), rule.SyncRequest{
 			Selection: check.RootSelection{Explicit: true, Path: root},
 		})
-		if err != nil {
-			t.Fatalf(testSyncErrorFormat, err)
-		}
-		if !report.HasConflicts() || len(report.Conflicts) == 0 || report.Conflicts[0].Code != "path.escape" {
-			t.Fatalf(testSyncConflictFmt, report.Conflicts)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatalf("escaping scan changed tree:\nbefore=%#v\nafter=%#v", before, after)
-		}
-		if got := readTestFile(t, base, filepath.Join(testSideDir, testSecretFile)); got != testOutsideSecret {
-			t.Fatalf("outside sibling sentinel changed = %q", got)
-		}
-		if report.Conflicts[0].Message != "" && strings.Contains(report.Conflicts[0].Message, testOutsideSecret) {
-			t.Fatalf("conflict leaked outside sentinel: %#v", report.Conflicts[0])
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "path.escape", report.Conflicts[0].Code)
+		assert.Equal(t, testGuidance+"/escape.md", report.Conflicts[0].Path)
+		assert.Equal(t, before, treeSnapshot(t, root), "escaping scan changed tree")
+		assert.Equal(t, beforeOutside, treeSnapshot(t, filepath.Join(base, testSideDir)))
+		assert.Equal(t, testOutsideSecret, readTestFile(t, base, filepath.Join(testSideDir, testSecretFile)))
+		assert.NotContains(t, report.Conflicts[0].Message, testOutsideSecret)
 	})
 
 	t.Run("category root symlink", func(t *testing.T) {
@@ -73,24 +64,23 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		initTestHarness(t, base, root)
 		writeManifest(t, root, testLinkedRules, "300")
 		writeTestFile(t, base, filepath.Join(testSideDir, testSecretFile), testOutsideSecret)
-		if err := os.Symlink(testSideDir, filepath.Join(root, testLinkedRules)); err != nil {
-			t.Fatalf("symlink container: %v", err)
-		}
+		require.NoError(t, os.Symlink(filepath.Join("..", testSideDir), filepath.Join(root, testLinkedRules)))
 		before := treeSnapshot(t, root)
+		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		service := testRuleService(t, base)
 		report, err := service.Add(context.Background(), rule.AddRequest{
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      testLeafName, Format: rule.SourceFormatMarkdown,
 		})
-		if err != nil {
-			t.Fatalf("Add() error = %v", err)
-		}
-		if !report.HasConflicts() || len(report.Conflicts) == 0 || report.Conflicts[0].Code != "location.symlink" {
-			t.Fatalf("Add() conflicts = %#v", report.Conflicts)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatalf("category symlink refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "location.symlink", report.Conflicts[0].Code)
+		assert.Equal(t, testLinkedRules, report.Conflicts[0].Path)
+		assert.Equal(t, before, treeSnapshot(t, root), "category symlink refusal changed tree")
+		assert.Equal(t, beforeOutside, treeSnapshot(t, filepath.Join(base, testSideDir)))
+		info, statErr := os.Lstat(filepath.Join(root, testLinkedRules))
+		require.NoError(t, statErr)
+		assert.NotZero(t, info.Mode()&os.ModeSymlink)
 	})
 
 	t.Run("target directory symlink and case collision", func(t *testing.T) {
@@ -99,24 +89,32 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 		initTestHarness(t, base, root)
 		writeManifest(t, root, testGuidance, "300")
 		writeTestFile(t, base, filepath.Join(testSideDir, testSecretFile), testOutsideSecret)
-		if err := os.MkdirAll(filepath.Join(root, testGuidance), 0o755); err != nil {
-			t.Fatalf("mkdir guidance: %v", err)
-		}
-		if err := os.Symlink(filepath.Join("..", testSideDir), filepath.Join(root, testGuidance, "linked")); err != nil {
-			t.Fatalf("symlink target directory: %v", err)
-		}
+		require.NoError(t, os.MkdirAll(filepath.Join(root, testGuidance), 0o755))
+		linkPath := filepath.Join(root, testGuidance, "linked")
+		require.NoError(t, os.Symlink(filepath.Join("..", "..", testSideDir), linkPath))
 		service := testRuleService(t, base)
 		before := treeSnapshot(t, root)
+		beforeOutside := treeSnapshot(t, filepath.Join(base, testSideDir))
 		report, err := service.Add(context.Background(), rule.AddRequest{
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      testGoName, Path: "linked", Format: rule.SourceFormatMarkdown,
 		})
-		if err != nil || !report.HasConflicts() {
-			t.Fatalf("linked target Add() report=%#v err=%v", report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatalf("linked target refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "path.symlink", report.Conflicts[0].Code)
+		assert.Equal(t, "guidance/linked", report.Conflicts[0].Path)
+		assert.Empty(t, report.Proposed)
+		assert.Empty(t, report.Committed)
+		assert.Empty(t, report.Failed)
+		assert.Empty(t, report.Remaining)
+		assert.Equal(t, before, treeSnapshot(t, root), "linked target refusal changed tree")
+		assert.Equal(t, beforeOutside, treeSnapshot(t, filepath.Join(base, testSideDir)))
+		info, statErr := os.Lstat(linkPath)
+		require.NoError(t, statErr)
+		assert.NotZero(t, info.Mode()&os.ModeSymlink)
+		gotLink, readErr := os.Readlink(linkPath)
+		require.NoError(t, readErr)
+		assert.Equal(t, filepath.Join("..", "..", testSideDir), gotLink)
 
 		writeTestFile(t, root, testCaseFile, testCaseSource)
 		beforeCase := treeSnapshot(t, root)
@@ -124,12 +122,22 @@ func TestRuleConfinementRejectsEscapingLinksBeforeMutation(t *testing.T) {
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      testGoName, Format: rule.SourceFormatMarkdown,
 		})
-		if err != nil || !report.HasConflicts() {
-			t.Fatalf("case collision Add() report=%#v err=%v", report, err)
+		require.NoError(t, err)
+		require.NotEmpty(t, report.Conflicts)
+		collisionFound := false
+		for _, conflict := range report.Conflicts {
+			assert.Equal(t, "guidance/go.md", conflict.Path)
+			if conflict.Code == "rule.path_collision" {
+				collisionFound = true
+			}
 		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(beforeCase, after) {
-			t.Fatalf("case collision refusal changed tree")
-		}
+		assert.True(t, collisionFound, "conflicts = %#v, want rule.path_collision", report.Conflicts)
+		assert.Empty(t, report.Proposed)
+		assert.Empty(t, report.Committed)
+		assert.Empty(t, report.Failed)
+		assert.Empty(t, report.Remaining)
+		assert.Equal(t, beforeCase, treeSnapshot(t, root), "case collision refusal changed tree")
+		assert.Equal(t, beforeOutside, treeSnapshot(t, filepath.Join(base, testSideDir)))
 	})
 }
 
@@ -147,27 +155,22 @@ func TestDeleteRemovesOnlyRegisteredRegularSource(t *testing.T) {
 		Selection: check.RootSelection{Explicit: true, Path: root},
 		Name:      testGoName, Path: testPathDdd,
 	})
-	if err != nil || report.HasConflicts() || len(report.Committed) == 0 {
-		t.Fatalf(testDeleteReportFmt, report, err)
-	}
-	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(testDeleteRulePath))); !os.IsNotExist(err) {
-		t.Fatalf("deleted source still exists: %v", err)
-	}
-	if info, err := os.Lstat(filepath.Join(root, testGuidance, testPathDdd)); err != nil || !info.IsDir() {
-		t.Fatalf("parent directory removed: info=%v err=%v", info, err)
-	}
-	if got := readTestFile(t, root, testDeleteOutsidePath); got != outsideSource {
-		t.Fatalf("unrelated rule source changed: %q", got)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Delete() report=%#v", report)
+	require.NotEmpty(t, report.Committed)
+	_, err = os.Lstat(filepath.Join(root, filepath.FromSlash(testDeleteRulePath)))
+	assert.True(t, os.IsNotExist(err), "deleted source still exists: %v", err)
+	info, err := os.Lstat(filepath.Join(root, testGuidance, testPathDdd))
+	require.NoError(t, err)
+	assert.True(t, info.IsDir(), "parent directory removed")
+	assert.Equal(t, outsideSource, readTestFile(t, root, testDeleteOutsidePath), "unrelated rule source changed")
 	validator := testValidator(t)
 	manifest, findings := validateManifest(t, validator, readTestFile(t, root, testManifest))
-	if len(findings) != 0 || !reflect.DeepEqual(entryStrings(manifest.Locations.Rules.Entries), []string{testDeleteOutside}) {
-		t.Fatalf("manifest after delete = %#v findings=%#v", manifest, findings)
-	}
+	assert.Empty(t, findings)
+	assert.Equal(t, []string{testDeleteOutside}, entryStrings(manifest.Locations.Rules.Entries))
 	routerText := readTestFile(t, root, testRouter)
-	if strings.Contains(routerText, "ddd/go.md") || !strings.Contains(routerText, "[guidance/outside.md](guidance/outside.md)") {
-		t.Fatalf("router after delete:\n%s", routerText)
-	}
+	assert.NotContains(t, routerText, "ddd/go.md")
+	assert.Contains(t, routerText, "[guidance/outside.md](guidance/outside.md)")
 }
 
 func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
@@ -183,12 +186,10 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      "unregistered", Path: testPathDdd,
 		})
-		if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "rule.not_registered" {
-			t.Fatalf("Delete() report=%#v err=%v", report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("unregistered delete refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "rule.not_registered", report.Conflicts[0].Code)
+		assert.Equal(t, before, treeSnapshot(t, root), "unregistered delete refusal changed tree")
 	})
 
 	t.Run("missing target keeps membership", func(t *testing.T) {
@@ -203,15 +204,11 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      "ghost", Path: testPathDdd,
 		})
-		if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "rule.target_missing" {
-			t.Fatalf(testDeleteReportFmt, report, err)
-		}
-		if readTestFile(t, root, testManifest) != manifest {
-			t.Fatal("missing target delete rewrote manifest membership")
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("missing target delete changed tree")
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "rule.target_missing", report.Conflicts[0].Code)
+		assert.Equal(t, manifest, readTestFile(t, root, testManifest), "missing target delete rewrote manifest membership")
+		assert.Equal(t, before, treeSnapshot(t, root), "missing target delete changed tree")
 	})
 
 	t.Run("symlink target refused", func(t *testing.T) {
@@ -220,20 +217,16 @@ func TestDeleteRefusesMissingOrSymlinkTarget(t *testing.T) {
 		initTestHarness(t, base, root)
 		writeManifest(t, root, testGuidance, "300", testLinkEntry)
 		writeTestFile(t, root, testGuidancePrefix+"ddd/real.md", activeRule("Real target", testDeleteBody))
-		if err := os.Symlink("real.md", filepath.Join(root, testGuidance, testPathDdd, "link.md")); err != nil {
-			t.Fatalf("symlink rule target: %v", err)
-		}
+		require.NoError(t, os.Symlink("real.md", filepath.Join(root, testGuidance, testPathDdd, "link.md")))
 		before := treeSnapshot(t, root)
 		service := testRuleService(t, base)
 		report, err := service.Delete(context.Background(), rule.DeleteRequest{
 			Selection: check.RootSelection{Explicit: true, Path: root},
 			Name:      "link", Path: testPathDdd,
 		})
-		if err != nil || !report.HasConflicts() || report.Conflicts[0].Code != "rule.target_not_regular" {
-			t.Fatalf(testDeleteReportFmt, report, err)
-		}
-		if after := treeSnapshot(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("symlink delete refusal changed tree")
-		}
+		require.NoError(t, err)
+		require.Len(t, report.Conflicts, 1)
+		assert.Equal(t, "rule.target_not_regular", report.Conflicts[0].Code)
+		assert.Equal(t, before, treeSnapshot(t, root), "symlink delete refusal changed tree")
 	})
 }

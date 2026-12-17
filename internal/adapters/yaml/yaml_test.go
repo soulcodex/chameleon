@@ -2,8 +2,10 @@ package yaml_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -37,43 +39,19 @@ func TestProjectJSONCoreScalarRules(t *testing.T) {
 		"bool_value: true\n" +
 		"merge_key: <<\n"
 	projection, findings := projectFixture(t, data)
-	if len(findings) != 0 {
-		t.Fatalf("unexpected findings: %#v", findings)
-	}
+	require.Empty(t, findings)
 	values, ok := projection.Value.(map[string]any)
-	if !ok {
-		t.Fatalf("projection type = %T, want map", projection.Value)
-	}
-	if got := values["yes_value"]; got != "yes" {
-		t.Fatalf("yes_value = %#v, want string yes", got)
-	}
-	if got := values["timestamp_value"]; got != "2001-12-15" {
-		t.Fatalf("timestamp_value = %#v, want string", got)
-	}
-	if got := values["octal_value"]; got != json.Number("8") {
-		t.Fatalf("octal_value = %#v, want 8", got)
-	}
-	if got := values["hex_value"]; got != json.Number("58") {
-		t.Fatalf("hex_value = %#v, want 58", got)
-	}
-	if got := values["quoted_number"]; got != "123" {
-		t.Fatalf("quoted_number = %#v, want string 123", got)
-	}
-	if got := values["nonspecific_number"]; got != "123" {
-		t.Fatalf("nonspecific_number = %#v, want string 123", got)
-	}
-	if got := values["literal_text"]; got != "12\n" {
-		t.Fatalf("literal_text = %#v, want preserved string", got)
-	}
-	if got := values["null_value"]; got != nil {
-		t.Fatalf("null_value = %#v, want nil", got)
-	}
-	if got := values["bool_value"]; got != true {
-		t.Fatalf("bool_value = %#v, want true", got)
-	}
-	if got := values["merge_key"]; got != "<<" {
-		t.Fatalf("merge_key = %#v, want string <<", got)
-	}
+	require.True(t, ok, "projection type = %T, want map", projection.Value)
+	assert.Equal(t, "yes", values["yes_value"])
+	assert.Equal(t, "2001-12-15", values["timestamp_value"])
+	assert.Equal(t, json.Number("8"), values["octal_value"])
+	assert.Equal(t, json.Number("58"), values["hex_value"])
+	assert.Equal(t, "123", values["quoted_number"])
+	assert.Equal(t, "123", values["nonspecific_number"])
+	assert.Equal(t, "12\n", values["literal_text"])
+	assert.Nil(t, values["null_value"])
+	assert.Equal(t, true, values["bool_value"])
+	assert.Equal(t, "<<", values["merge_key"])
 }
 
 func TestParseRejectsInvalidCoreYAMLWithoutRawValues(t *testing.T) {
@@ -92,19 +70,11 @@ func TestParseRejectsInvalidCoreYAMLWithoutRawValues(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			_, findings := projectFixture(t, string(testCase.data))
-			if len(findings) == 0 {
-				t.Fatal("expected a YAML finding")
-			}
-			if findings[0].Code != testCase.wantCode {
-				t.Fatalf("code = %q, want %q", findings[0].Code, testCase.wantCode)
-			}
+			require.NotEmpty(t, findings, "expected a YAML finding")
+			assert.Equal(t, testCase.wantCode, findings[0].Code)
 			for _, finding := range findings {
-				if strings.Contains(finding.Message, secret) {
-					t.Fatalf("diagnostic leaked raw value: %#v", finding)
-				}
-				if finding.Path != yamlFixturePath {
-					t.Fatalf("path = %q, want %q", finding.Path, yamlFixturePath)
-				}
+				assert.NotContains(t, finding.Message, secret)
+				assert.Equal(t, yamlFixturePath, finding.Path)
 			}
 		})
 	}
@@ -112,7 +82,6 @@ func TestParseRejectsInvalidCoreYAMLWithoutRawValues(t *testing.T) {
 
 func TestProjectJSONRejectsNonJSONCoreValue(t *testing.T) {
 	_, findings := projectFixture(t, "value: .inf\n")
-	if len(findings) != 1 || findings[0].Code != codeNonJSON {
-		t.Fatalf("findings = %#v, want one %s", findings, codeNonJSON)
-	}
+	require.Len(t, findings, 1)
+	assert.Equal(t, codeNonJSON, findings[0].Code)
 }

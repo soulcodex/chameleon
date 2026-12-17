@@ -3,6 +3,9 @@ package harness_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -22,44 +25,36 @@ func TestTypedSkillPathResolutionUsesOneRoot(t *testing.T) {
 		},
 	}
 	sourcePath, ok := skills.LocalSourcePath(local)
-	if !ok || sourcePath != "skill-store/team-root/bundle" {
-		t.Fatalf("LocalSourcePath() = (%q, %v), want custom scope source path", sourcePath, ok)
-	}
+	assert.True(t, ok)
+	assert.Equal(t, harness.ResourcePath("skill-store/team-root/bundle"), sourcePath)
 	destination, ok := skills.DestinationPath(local)
-	if !ok || destination != "skill-store/team-root/local-skill" {
-		t.Fatalf("DestinationPath() = (%q, %v), want default scope/id destination", destination, ok)
-	}
+	assert.True(t, ok)
+	assert.Equal(t, harness.ResourcePath("skill-store/team-root/local-skill"), destination)
 	explicit := harness.RelativePath("installed/copy")
 	local.Destination = &explicit
 	destination, ok = skills.DestinationPath(local)
-	if !ok || destination != "skill-store/team-root/installed/copy" {
-		t.Fatalf("DestinationPath() explicit = (%q, %v)", destination, ok)
-	}
+	assert.True(t, ok)
+	assert.Equal(t, harness.ResourcePath("skill-store/team-root/installed/copy"), destination)
 	remote := local
 	remote.Source.Kind = harness.SkillSourceGit
-	if _, ok := skills.LocalSourcePath(remote); ok {
-		t.Fatal("git skill source resolved as a local harness source")
-	}
+	_, ok = skills.LocalSourcePath(remote)
+	assert.False(t, ok, "git skill source resolved as a local harness source")
 	remote.Scope = "missing"
-	if _, ok := skills.ScopeRootPath(remote.Scope); ok {
-		t.Fatal("undeclared scope resolved")
-	}
-	if _, ok := skills.DestinationPath(remote); ok {
-		t.Fatal("undeclared scope destination resolved")
-	}
+	_, ok = skills.ScopeRootPath(remote.Scope)
+	assert.False(t, ok, "undeclared scope resolved")
+	_, ok = skills.DestinationPath(remote)
+	assert.False(t, ok, "undeclared scope destination resolved")
 }
 
 func TestFolderGrammarRejectsTraversalAndAmbiguousDots(t *testing.T) {
 	valid := []string{"rules", "agents.v1", ".chameleon", "a_b-c"}
 	for _, raw := range valid {
-		if _, err := harness.ParseFolder(raw); err != nil {
-			t.Fatalf("ParseFolder(%q) error = %v, want valid", raw, err)
-		}
+		_, err := harness.ParseFolder(raw)
+		require.NoError(t, err, "ParseFolder(%q) want valid", raw)
 	}
 	invalid := []string{"", ".", "..", "Rules", "a..b", "a.", "a/b", "index.md", "log.md", ".1"}
 	for _, raw := range invalid {
-		if _, err := harness.ParseFolder(raw); err == nil {
-			t.Fatalf("ParseFolder(%q) succeeded, want invalid", raw)
-		}
+		_, err := harness.ParseFolder(raw)
+		assert.Error(t, err, "ParseFolder(%q) succeeded, want invalid", raw)
 	}
 }

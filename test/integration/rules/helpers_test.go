@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
@@ -22,22 +24,19 @@ import (
 )
 
 const (
-	testSchemaRef       = "0123456789abcdef0123456789abcdef01234567"
-	testManifest        = "chameleon.yaml"
-	testAgents          = "AGENTS.md"
-	testRouter          = "ROUTER.md"
-	testGuidance        = "guidance"
-	testRules           = "rules"
-	testFolderLine      = "folder: "
-	testAppliesWhen     = "x-chameleon-when: [Writing prose]"
-	testUnlessLine      = "x-chameleon-unless: []"
-	testLeafName        = "anti-slop"
-	testGoName          = "go"
-	testPathDdd         = "ddd"
-	testSecretFile      = "secret.md"
-	testSyncErrorFormat = "Sync() error = %v"
-	testSyncConflictFmt = "Sync() conflicts = %#v"
-	testDeleteReportFmt = "Delete() report=%#v err=%v"
+	testSchemaRef   = "0123456789abcdef0123456789abcdef01234567"
+	testManifest    = "chameleon.yaml"
+	testAgents      = "AGENTS.md"
+	testRouter      = "ROUTER.md"
+	testGuidance    = "guidance"
+	testRules       = "rules"
+	testFolderLine  = "folder: "
+	testAppliesWhen = "x-chameleon-when: [Writing prose]"
+	testUnlessLine  = "x-chameleon-unless: []"
+	testLeafName    = "anti-slop"
+	testGoName      = "go"
+	testPathDdd     = "ddd"
+	testSecretFile  = "secret.md"
 )
 
 type testPresence struct{}
@@ -49,9 +48,7 @@ func (testPresence) Has(string) bool {
 func testValidator(t *testing.T) *schema.Validator {
 	t.Helper()
 	validator, err := schema.NewValidator()
-	if err != nil {
-		t.Fatalf("NewValidator() error = %v", err)
-	}
+	require.NoError(t, err)
 	return validator
 }
 
@@ -76,9 +73,8 @@ func initTestHarness(t *testing.T, base, root string) {
 	report, err := service.Init(context.Background(), initialize.Request{
 		Selection: initialize.RootSelection{Explicit: true, Path: root},
 	})
-	if err != nil || report.HasConflicts() {
-		t.Fatalf("Init() report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "Init() report=%#v", report)
 }
 
 func manifestText(folder, maxLines string, entries ...string) string {
@@ -115,20 +111,14 @@ func activeRule(description, body string) string {
 func writeTestFile(t *testing.T, root, rel, content string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir %s: %v", rel, err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", rel, err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 }
 
 func readTestFile(t *testing.T, root, rel string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		t.Fatalf("read %s: %v", rel, err)
-	}
+	require.NoError(t, err)
 	return string(data)
 }
 
@@ -167,26 +157,18 @@ func treeSnapshot(t *testing.T, root string) map[string]string {
 		snapshot[rel] = info.Mode().Type().String() + ":" + info.Mode().Perm().String() + ":" + string(data)
 		return nil
 	})
-	if err != nil {
-		t.Fatalf("snapshot %s: %v", root, err)
-	}
+	require.NoError(t, err)
 	return snapshot
 }
 
 func validateManifest(t *testing.T, validator *schema.Validator, data string) (harness.Manifest, []diagnostic.Diagnostic) {
 	t.Helper()
 	node, parseFindings := yaml.Parse([]byte(data), testManifest)
-	if len(parseFindings) > 0 {
-		t.Fatalf("Parse() findings = %#v", parseFindings)
-	}
+	require.Empty(t, parseFindings)
 	projection, projectionFindings := yaml.ProjectJSON(node, testManifest)
-	if len(projectionFindings) > 0 {
-		t.Fatalf("ProjectJSON() findings = %#v", projectionFindings)
-	}
+	require.Empty(t, projectionFindings)
 	manifest, findings, err := manifestadapter.Parse(projection, testManifest, validator)
-	if err != nil {
-		t.Fatalf("manifest.Parse() error = %v", err)
-	}
+	require.NoError(t, err)
 	return manifest, findings
 }
 

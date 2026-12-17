@@ -10,40 +10,44 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
-	mcpCommand           = "mcp"
-	mcpEnableCommand     = "enable"
-	mcpListCommand       = "list"
-	mcpFileFlag          = "--file"
-	mcpJSONFormat        = "json"
-	mcpTokenEnvName      = "MCP_SYNTHETIC_TOKEN"
-	mcpTokenValue        = "SYNTHETIC_MCP_TOKEN_VALUE_MARKER"
-	mcpLiteralMarker     = "literal-safe-marker"
-	mcpTraceMarker       = "trace-safe-marker"
-	mcpPrefixMarker      = "Bearer "
-	mcpConflictHeading   = "Conflicts ("
-	mcpErrorsZeroJSON    = "\"errors\": []"
-	mcpWarningsZeroJSON  = "\"warnings\": []"
-	mcpEnvironmentCode   = "mcp.environment_missing"
-	mcpManifestReplace   = "replace " + testManifestFile
-	mcpLocalImport       = "imports/local.yaml"
-	mcpRemoteImport      = "imports/remote.yaml"
-	mcpLocalID           = "local"
-	mcpRemoteID          = "remote"
-	mcpProcessSentinel   = "PROCESS_LAUNCHED_SENTINEL"
-	mcpScriptName        = "mcp-server-sentinel.sh"
-	mcpAgentsFile        = "AGENTS.md"
-	mcpHTTPStatusNoBody  = http.StatusNoContent
-	mcpExitFindings      = 1
-	mcpExitSuccess       = 0
-	mcpTestBinaryName    = "chameleon-test"
-	mcpRestrictedDirName = "restricted-path"
-	mcpWorkDirName       = "work"
+	mcpCommand            = "mcp"
+	mcpEnableCommand      = "enable"
+	mcpListCommand        = "list"
+	mcpFileFlag           = "--file"
+	mcpJSONFormat         = "json"
+	mcpTokenEnvName       = "MCP_SYNTHETIC_TOKEN"
+	mcpTokenValue         = "SYNTHETIC_MCP_TOKEN_VALUE_MARKER"
+	mcpLiteralMarker      = "literal-safe-marker"
+	mcpTraceMarker        = "trace-safe-marker"
+	mcpPrefixMarker       = "Bearer "
+	mcpConflictHeading    = "Conflicts ("
+	mcpErrorsZeroJSON     = "\"errors\": []"
+	mcpWarningsZeroJSON   = "\"warnings\": []"
+	mcpEnvironmentCode    = "mcp.environment_missing"
+	mcpManifestReplace    = "replace " + testManifestFile
+	mcpLocalImport        = "imports/local.yaml"
+	mcpRemoteImport       = "imports/remote.yaml"
+	mcpLocalID            = "local"
+	mcpRemoteID           = "remote"
+	mcpProcessSentinel    = "PROCESS_LAUNCHED_SENTINEL"
+	mcpProcessSentinelMsg = "process sentinel was launched: %v"
+	mcpRequestSentinelMsg = "HTTP/schema sentinel received requests"
+	mcpScriptName         = "mcp-server-sentinel.sh"
+	mcpAgentsFile         = "AGENTS.md"
+	mcpHTTPStatusNoBody   = http.StatusNoContent
+	mcpExitFindings       = 1
+	mcpExitSuccess        = 0
+	mcpTestBinaryName     = "chameleon-test"
+	mcpRestrictedDirName  = "restricted-path"
+	mcpWorkDirName        = "work"
 )
 
 func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
@@ -51,13 +55,9 @@ func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
 	binary := filepath.Join(base, mcpTestBinaryName)
 	buildCLI(t, binary)
 	work := filepath.Join(base, mcpWorkDirName)
-	if err := os.Mkdir(work, 0o755); err != nil {
-		t.Fatalf(testMkdirWorkFmt, err)
-	}
+	require.NoError(t, os.Mkdir(work, 0o755))
 	restricted := filepath.Join(base, mcpRestrictedDirName)
-	if err := os.Mkdir(restricted, 0o755); err != nil {
-		t.Fatalf("mkdir restricted: %v", err)
-	}
+	require.NoError(t, os.Mkdir(restricted, 0o755))
 	home := t.TempDir()
 	envBase := []string{"PATH=" + restricted, "HOME=" + home, "TMPDIR=" + restricted}
 	var hits int32
@@ -69,9 +69,7 @@ func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
 	processSentinel := filepath.Join(base, mcpProcessSentinel)
 	scriptPath := filepath.Join(base, mcpScriptName)
 	writeFile(t, scriptPath, fmt.Sprintf("#!/bin/sh\nprintf launched > %q\nexit 99\n", processSentinel))
-	if err := os.Chmod(scriptPath, 0o755); err != nil {
-		t.Fatalf("chmod sentinel script: %v", err)
-	}
+	require.NoError(t, os.Chmod(scriptPath, 0o755))
 	runWithEnv := func(extraEnv []string, args ...string) (int, string, string) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
@@ -85,28 +83,17 @@ func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
 			return mcpExitSuccess, stdout.String(), stderr.String()
 		}
 		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) {
-			t.Fatalf("run %v: %v", args, err)
-		}
+		require.True(t, errors.As(err, &exitErr), "run %v: %v", args, err)
 		return exitErr.ExitCode(), stdout.String(), stderr.String()
 	}
 	runBase := func(args ...string) (int, string, string) {
 		t.Helper()
 		return runWithEnv(nil, args...)
 	}
-	assertNoSideEffects := func() {
-		t.Helper()
-		if _, err := os.Lstat(processSentinel); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("process sentinel was launched: %v", err)
-		}
-		if atomic.LoadInt32(&hits) != 0 {
-			t.Fatalf("HTTP/schema sentinel received %d requests", hits)
-		}
-	}
 	code, stdout, stderr := runBase(testInit, testHarnessDir)
-	if code != mcpExitSuccess || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf(testInitExitFmt, code, stdout, stderr)
-	}
+	require.Equal(t, mcpExitSuccess, code, testInitExitFmt, code, stdout, stderr)
+	require.Empty(t, stderr)
+	require.Contains(t, stdout, testCommitted)
 	root := filepath.Join(work, testHarnessDir)
 	manifestPath := filepath.Join(root, testManifestFile)
 	agentsPath := filepath.Join(root, mcpAgentsFile)
@@ -129,103 +116,102 @@ func TestMCPDeclarationsPublicCLIJourney(t *testing.T) {
 
 	code, stdout, stderr = runBase(mcpCommand, testAdd, mcpLocalID,
 		mcpFileFlag, mcpLocalImport, testRootFlag, testHarnessDir)
-	if code != mcpExitSuccess || stderr != "" || !strings.Contains(stdout, testCommitted) ||
-		!strings.Contains(stdout, mcpManifestReplace) {
-		t.Fatalf("add local = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, mcpExitSuccess, code, "add local = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
+	assert.Contains(t, stdout, mcpManifestReplace)
 	code, stdout, stderr = runBase(mcpCommand, testAdd, mcpRemoteID,
 		mcpFileFlag, mcpRemoteImport, testRootFlag, testHarnessDir)
-	if code != mcpExitSuccess || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("add remote = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Equal(t, mcpExitSuccess, code, "add remote = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
+	{
+		_, statErr := os.Lstat(processSentinel)
+		assert.True(t, errors.Is(statErr, os.ErrNotExist), mcpProcessSentinelMsg, statErr)
+		assert.Zero(t, atomic.LoadInt32(&hits), mcpRequestSentinelMsg)
 	}
-	assertNoSideEffects()
-	if readFile(t, localPath) != localImport || readFile(t, remotePath) != remoteImport {
-		t.Fatal("add rewrote imported declaration files")
-	}
-	if readFile(t, agentsPath) != agentsBefore || readFile(t, routerPath) != routerBefore {
-		t.Fatal("MCP add changed AGENTS.md or ROUTER.md")
-	}
+	assert.Equal(t, localImport, readFile(t, localPath), "add rewrote imported declaration files")
+	assert.Equal(t, remoteImport, readFile(t, remotePath), "add rewrote imported declaration files")
+	assert.Equal(t, agentsBefore, readFile(t, agentsPath), "MCP add changed AGENTS.md or ROUTER.md")
+	assert.Equal(t, routerBefore, readFile(t, routerPath), "MCP add changed AGENTS.md or ROUTER.md")
 
 	listOutput := func() []map[string]any {
 		t.Helper()
 		code, stdout, stderr := runBase(mcpCommand, mcpListCommand, testRootFlag, testHarnessDir, testFormatFlag, mcpJSONFormat)
-		if code != mcpExitSuccess || stderr != "" {
-			t.Fatalf("list = exit %d stdout %q stderr %q", code, stdout, stderr)
-		}
+		require.Equal(t, mcpExitSuccess, code, "list = exit %d stdout %q stderr %q", code, stdout, stderr)
+		require.Empty(t, stderr)
 		for _, forbidden := range []string{
 			sentinelServer.URL, scriptPath, mcpLiteralMarker, mcpTraceMarker, mcpPrefixMarker,
 			mcpTokenEnvName, mcpTokenValue, mcpLocalImport, mcpRemoteImport,
 		} {
-			if strings.Contains(stdout, forbidden) {
-				t.Fatalf("list output leaked %q:\n%s", forbidden, stdout)
-			}
+			assert.NotContains(t, stdout, forbidden, "list output leaked %q", forbidden)
 		}
 		var items []map[string]any
-		if err := json.Unmarshal([]byte(stdout), &items); err != nil {
-			t.Fatalf("list json invalid: %v output=%q", err, stdout)
-		}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &items), "list json invalid output=%q", stdout)
 		return items
 	}
 	items := listOutput()
-	if len(items) != 2 || items[0]["id"] != mcpLocalID || items[0]["transport"] != "stdio" ||
-		items[0]["enabled"] != false || items[1]["id"] != mcpRemoteID ||
-		items[1]["transport"] != "streamable-http" || items[1]["enabled"] != false {
-		t.Fatalf("initial list = %#v", items)
-	}
+	require.Len(t, items, 2)
+	assert.Equal(t, mcpLocalID, items[0]["id"])
+	assert.Equal(t, "stdio", items[0]["transport"])
+	assert.Equal(t, false, items[0]["enabled"])
+	assert.Equal(t, mcpRemoteID, items[1]["id"])
+	assert.Equal(t, "streamable-http", items[1]["transport"])
+	assert.Equal(t, false, items[1]["enabled"])
 	for _, item := range items {
-		if len(item) != 3 {
-			t.Fatalf("list summary has unsafe fields: %#v", item)
-		}
+		assert.Len(t, item, 3, "list summary has unsafe fields: %#v", item)
 	}
 
 	code, stdout, stderr = runBase(mcpCommand, mcpEnableCommand, mcpLocalID, testRootFlag, testHarnessDir)
-	if code != mcpExitSuccess || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("enable local = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, mcpExitSuccess, code, "enable local = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
 	beforeFailedEnable := treeSnapshot(t, root)
 	code, stdout, stderr = runBase(mcpCommand, mcpEnableCommand, mcpRemoteID, testRootFlag, testHarnessDir)
-	if code != mcpExitFindings || stderr != "" ||
-		!strings.Contains(stdout, mcpConflictHeading) || !strings.Contains(stdout, mcpEnvironmentCode) {
-		t.Fatalf("enable missing env = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Equal(t, mcpExitFindings, code, "enable missing env = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, mcpConflictHeading)
+	assert.Contains(t, stdout, mcpEnvironmentCode)
+	assert.Equal(t, beforeFailedEnable, treeSnapshot(t, root), "missing-env enable changed tree")
+	{
+		_, statErr := os.Lstat(processSentinel)
+		assert.True(t, errors.Is(statErr, os.ErrNotExist), mcpProcessSentinelMsg, statErr)
+		assert.Zero(t, atomic.LoadInt32(&hits), mcpRequestSentinelMsg)
 	}
-	assertTreeEqual(t, beforeFailedEnable, treeSnapshot(t, root), "missing-env enable changed tree")
-	assertNoSideEffects()
 
 	code, stdout, stderr = runWithEnv([]string{mcpTokenEnvName + "=" + mcpTokenValue},
 		mcpCommand, mcpEnableCommand, mcpRemoteID, testRootFlag, testHarnessDir)
-	if code != mcpExitSuccess || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("enable remote = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, mcpExitSuccess, code, "enable remote = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
 
 	code, stdout, stderr = runBase(testCheck, testRootFlag, testHarnessDir, testFormatFlag, mcpJSONFormat)
-	if code != mcpExitFindings || stderr != "" || !strings.Contains(stdout, mcpEnvironmentCode) {
-		t.Fatalf("check missing env = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, mcpExitFindings, code, "check missing env = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, mcpEnvironmentCode)
 	code, configuredOut, checkErr := runWithEnv([]string{mcpTokenEnvName + "=" + mcpTokenValue},
 		testCheck, testRootFlag, testHarnessDir, testFormatFlag, mcpJSONFormat)
-	if code != mcpExitSuccess || checkErr != "" || !strings.Contains(configuredOut, mcpErrorsZeroJSON) ||
-		!strings.Contains(configuredOut, mcpWarningsZeroJSON) {
-		t.Fatalf("configured check = exit %d output=%q stderr=%q", code, configuredOut, checkErr)
-	}
+	require.Equal(t, mcpExitSuccess, code, "configured check = exit %d output=%q stderr=%q", code, configuredOut, checkErr)
+	require.Empty(t, checkErr)
+	assert.Contains(t, configuredOut, mcpErrorsZeroJSON)
+	assert.Contains(t, configuredOut, mcpWarningsZeroJSON)
 	for _, forbidden := range []string{
 		mcpTokenValue, mcpLiteralMarker, mcpTraceMarker, sentinelServer.URL, scriptPath,
 	} {
-		if strings.Contains(configuredOut, forbidden) {
-			t.Fatalf("check output leaked %q:\n%s", forbidden, configuredOut)
-		}
+		assert.NotContains(t, configuredOut, forbidden, "check output leaked %q", forbidden)
 	}
 	items = listOutput()
-	if len(items) != 2 || items[0]["enabled"] != true || items[1]["enabled"] != true {
-		t.Fatalf("list after enables = %#v", items)
+	require.Len(t, items, 2)
+	assert.Equal(t, true, items[0]["enabled"])
+	assert.Equal(t, true, items[1]["enabled"])
+	{
+		_, statErr := os.Lstat(processSentinel)
+		assert.True(t, errors.Is(statErr, os.ErrNotExist), mcpProcessSentinelMsg, statErr)
+		assert.Zero(t, atomic.LoadInt32(&hits), mcpRequestSentinelMsg)
 	}
-	assertNoSideEffects()
-	if readFile(t, localPath) != localImport || readFile(t, remotePath) != remoteImport {
-		t.Fatal("MCP operations rewrote imported declaration files")
-	}
-	if readFile(t, manifestPath) == "" {
-		t.Fatal("manifest missing after MCP journey")
-	}
-	if readFile(t, agentsPath) != agentsBefore || readFile(t, routerPath) != routerBefore {
-		t.Fatal("MCP journey changed AGENTS.md or ROUTER.md")
-	}
+	assert.Equal(t, localImport, readFile(t, localPath), "MCP operations rewrote imported declaration files")
+	assert.Equal(t, remoteImport, readFile(t, remotePath), "MCP operations rewrote imported declaration files")
+	assert.NotEmpty(t, readFile(t, manifestPath), "manifest missing after MCP journey")
+	assert.Equal(t, agentsBefore, readFile(t, agentsPath), "MCP journey changed AGENTS.md or ROUTER.md")
+	assert.Equal(t, routerBefore, readFile(t, routerPath), "MCP journey changed AGENTS.md or ROUTER.md")
 }

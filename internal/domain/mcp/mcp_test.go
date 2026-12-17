@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
@@ -37,22 +40,22 @@ func TestValidateReportsDuplicatePortableIDs(t *testing.T) {
 		{ID: testIDOne, Transport: harness.MCPTransportStdio},
 	}}
 	findings := mcpdomain.Validate(registry)
-	if len(findings) != 1 || findings[0].Severity != diagnostic.Error ||
-		findings[0].Code != testDuplicateCode || findings[0].Path != harness.ManifestFileName {
-		t.Fatalf("duplicate findings = %#v", findings)
-	}
+	require.Len(t, findings, 1)
+	assert.Equal(t, diagnostic.Error, findings[0].Severity)
+	assert.Equal(t, testDuplicateCode, findings[0].Code)
+	assert.Equal(t, harness.ManifestFileName, findings[0].Path)
 	ordered := harness.MCPRegistry{Servers: []harness.MCPServer{
 		{ID: testIDTwo, Transport: harness.MCPTransportHTTP, Enabled: true},
 		{ID: testIDOne, Transport: harness.MCPTransportStdio},
 	}}
-	if len(mcpdomain.Validate(ordered)) != 0 {
-		t.Fatal("unique registry reported duplicate ids")
-	}
+	assert.Empty(t, mcpdomain.Validate(ordered), "unique registry reported duplicate ids")
 	summaries := mcpdomain.Summaries(ordered)
-	if len(summaries) != 2 || summaries[0].ID != testIDTwo || summaries[0].Transport != harness.MCPTransportHTTP ||
-		!summaries[0].Enabled || summaries[1].ID != testIDOne || summaries[1].Enabled {
-		t.Fatalf("summaries = %#v", summaries)
-	}
+	require.Len(t, summaries, 2)
+	assert.Equal(t, harness.PortableID(testIDTwo), summaries[0].ID)
+	assert.Equal(t, harness.MCPTransportHTTP, summaries[0].Transport)
+	assert.True(t, summaries[0].Enabled)
+	assert.Equal(t, harness.PortableID(testIDOne), summaries[1].ID)
+	assert.False(t, summaries[1].Enabled)
 }
 
 func TestFindingsReportPresenceAndPlainHTTPWithoutValues(t *testing.T) {
@@ -128,40 +131,30 @@ func TestFindingsReportPresenceAndPlainHTTPWithoutValues(t *testing.T) {
 			warnings = append(warnings, finding)
 		}
 	}
-	if len(errors) != 2 {
-		t.Fatalf("errors = %#v, want missing names on enabled stdio and HTTP", errors)
-	}
+	require.Len(t, errors, 2)
 	for _, finding := range errors {
-		if finding.Code != testEnvMissingCode || finding.Severity != diagnostic.Error {
-			t.Fatalf("unexpected error finding = %#v", finding)
-		}
+		assert.Equal(t, testEnvMissingCode, finding.Code)
+		assert.Equal(t, diagnostic.Error, finding.Severity)
 	}
-	if !strings.Contains(errors[0].Message, missingName) {
-		t.Fatalf("enabled error message = %q, want missing name", errors[0].Message)
-	}
+	assert.Contains(t, errors[0].Message, missingName)
 	var warningCodes []string
 	for _, finding := range warnings {
 		warningCodes = append(warningCodes, finding.Code)
 	}
 	joined := strings.Join(warningCodes, ",")
-	if strings.Count(joined, testEnvMissingCode) != 1 ||
-		strings.Count(joined, "mcp.insecure_http") != 1 {
-		t.Fatalf("warnings = %#v, want disabled missing-name and insecure-http warnings", warnings)
-	}
+	assert.Equal(t, 1, strings.Count(joined, testEnvMissingCode))
+	assert.Equal(t, 1, strings.Count(joined, "mcp.insecure_http"))
 	for _, finding := range warnings {
-		if finding.Code == testEnvMissingCode && finding.Severity != diagnostic.Warning {
-			t.Fatalf("disabled missing name finding = %#v, want warning", finding)
+		if finding.Code == testEnvMissingCode {
+			assert.Equal(t, diagnostic.Warning, finding.Severity)
 		}
-		if finding.Code == "mcp.insecure_http" && !strings.Contains(finding.Message, "http-enabled") {
-			t.Fatalf("insecure warning = %#v, want nonloopback server summary", finding)
+		if finding.Code == "mcp.insecure_http" {
+			assert.Contains(t, finding.Message, "http-enabled")
 		}
 	}
 	rendered := fmt.Sprintf("%#v", findings)
-	for _, secret := range []string{literalSecret, prefixSecret} {
-		if strings.Contains(rendered, secret) {
-			t.Fatalf("findings leaked value %q: %s", secret, rendered)
-		}
-	}
+	assert.NotContains(t, rendered, literalSecret)
+	assert.NotContains(t, rendered, prefixSecret)
 }
 
 func TestFindingsReportCwdStates(t *testing.T) {
@@ -205,13 +198,10 @@ func TestFindingsReportCwdStates(t *testing.T) {
 	}
 	findings := mcpdomain.Findings(registry, namePresence{}, states)
 	wantCodes := []string{testCwdMissingCode, testCwdNotDirCode, testCwdEscapeCode}
-	if len(findings) != len(wantCodes) {
-		t.Fatalf("cwd findings = %#v, want codes %v", findings, wantCodes)
-	}
+	require.Len(t, findings, len(wantCodes))
 	for index, want := range wantCodes {
-		if findings[index].Code != want || findings[index].Severity != diagnostic.Error ||
-			findings[index].Path != harness.ManifestFileName {
-			t.Fatalf("finding[%d] = %#v, want %s error", index, findings[index], want)
-		}
+		assert.Equal(t, want, findings[index].Code)
+		assert.Equal(t, diagnostic.Error, findings[index].Severity)
+		assert.Equal(t, harness.ManifestFileName, findings[index].Path)
 	}
 }

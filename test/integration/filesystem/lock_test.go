@@ -1,8 +1,10 @@
 package filesystem_test
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const minimalManifest = "api_version: chameleon.soulcodex.link/v1alpha\n"
@@ -13,15 +15,12 @@ func TestPresenceAndStructureOfSkillsLock(t *testing.T) {
 	writeHarnessFile(t, root, testAgentsFile, "# Instructions\n")
 
 	report := runReport(t, root, explicitRoot(root))
-	if report.HasErrors() || len(report.Warnings) != 0 {
-		t.Fatalf("missing lock should not fail Slice03 check: %#v", report)
-	}
+	assert.False(t, report.HasErrors(), "missing lock should not fail Slice03 check: %#v", report)
+	assert.Empty(t, report.Warnings)
 
 	writeHarnessFile(t, root, testLockFile, `{"schema_version":1,"entries":[]}`)
 	report = runReport(t, root, explicitRoot(root))
-	if report.HasErrors() {
-		t.Fatalf("valid empty lock errors = %#v", report.Errors)
-	}
+	assert.False(t, report.HasErrors(), "valid empty lock errors = %#v", report.Errors)
 
 	cases := []struct {
 		name     string
@@ -40,14 +39,12 @@ func TestPresenceAndStructureOfSkillsLock(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			writeHarnessFile(t, root, testLockFile, testCase.content)
 			report := runReport(t, root, explicitRoot(root))
-			if len(report.Errors) == 0 || report.Errors[0].Code != testCase.wantCode ||
-				report.Errors[0].Path != testLockFile {
-				t.Fatalf("errors = %#v, want %s on lock path", report.Errors, testCase.wantCode)
-			}
+			require.NotEmpty(t, report.Errors)
+			assert.Equal(t, testCase.wantCode, report.Errors[0].Code)
+			assert.Equal(t, testLockFile, report.Errors[0].Path)
 			for _, finding := range report.Errors {
-				if strings.Contains(finding.Message, "LOCK_SECRET_MARKER") || strings.Contains(finding.Fix, "LOCK_SECRET_MARKER") {
-					t.Fatalf("lock diagnostic leaked value: %#v", finding)
-				}
+				assert.NotContains(t, finding.Message, "LOCK_SECRET_MARKER")
+				assert.NotContains(t, finding.Fix, "LOCK_SECRET_MARKER")
 			}
 		})
 	}
@@ -66,8 +63,7 @@ locations:
       - path: missing.md
 `)
 	report := runReport(t, root, explicitRoot(root))
-	if len(report.Errors) != 1 || report.Errors[0].Code != testCodeMissing ||
-		report.Errors[0].Path != "rules/missing.md" {
-		t.Fatalf("errors = %#v, want missing rule under null", report.Errors)
-	}
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, testCodeMissing, report.Errors[0].Code)
+	assert.Equal(t, "rules/missing.md", report.Errors[0].Path)
 }

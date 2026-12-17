@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	testAgentsFile      = "AGENTS.md"
 	testOmitRouterFlag  = "--omit-router-file"
 	testCandidate       = "candidate"
 	testOutsideName     = "outside"

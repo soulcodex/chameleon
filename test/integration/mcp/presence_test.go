@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
@@ -39,70 +40,57 @@ func TestPresenceRepairWarningsAndEnabledRefusal(t *testing.T) {
 		"      url: http://127.0.0.1:9/mcp\n"
 	f.write(testManifest, manifest)
 	checkReport := f.check()
-	if !checkReport.HasErrors() || len(checkReport.Errors) != 1 ||
-		checkReport.Errors[0].Code != testEnvMissingCode ||
-		checkReport.Errors[0].Path != testManifest ||
-		!strings.Contains(checkReport.Errors[0].Message, "SYNTHETIC_MISSING_TOKEN") {
-		t.Fatalf("check errors = %#v", checkReport.Errors)
-	}
-	if len(checkReport.Warnings) != 2 {
-		t.Fatalf("check warnings = %#v, want disabled missing-name and plain-http warnings", checkReport.Warnings)
-	}
-	if !hasDiagnosticCode(checkReport.Warnings, testEnvMissingCode) ||
-		!hasDiagnosticCode(checkReport.Warnings, testInsecureHTTPCode) {
-		t.Fatalf("warning codes = %#v", checkReport.Warnings)
-	}
+	require.True(t, checkReport.HasErrors(), "check errors = %#v", checkReport.Errors)
+	require.Len(t, checkReport.Errors, 1)
+	assert.Equal(t, testEnvMissingCode, checkReport.Errors[0].Code)
+	assert.Equal(t, testManifest, checkReport.Errors[0].Path)
+	assert.Contains(t, checkReport.Errors[0].Message, "SYNTHETIC_MISSING_TOKEN")
+	require.Len(t, checkReport.Warnings, 2)
+	assert.True(t, hasDiagnosticCode(checkReport.Warnings, testEnvMissingCode))
+	assert.True(t, hasDiagnosticCode(checkReport.Warnings, testInsecureHTTPCode))
 	for _, warning := range checkReport.Warnings {
-		if warning.Code == testInsecureHTTPCode &&
-			(!strings.Contains(warning.Message, "plain-http") || strings.Contains(warning.Message, "loop-http")) {
-			t.Fatalf("insecure HTTP warning = %#v", warning)
+		if warning.Code == testInsecureHTTPCode {
+			assert.Contains(t, warning.Message, "plain-http")
+			assert.NotContains(t, warning.Message, "loop-http")
 		}
 	}
 	rendered := fmt.Sprintf(debugFormat, checkReport)
 	for _, secret := range []string{"REPAIR_LITERAL_SENTINEL", "StalePrefix "} {
-		if strings.Contains(rendered, secret) {
-			t.Fatalf("check report leaked MCP value %q: %s", secret, rendered)
-		}
+		assert.NotContains(t, rendered, secret, "check report leaked MCP value")
 	}
 	noOpTree := f.tree()
 	report, err := f.setEnabled(mcpIDNeedsEnv, true, false)
-	if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-		t.Fatalf("repeat same-effective toggle report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(noOpTree, after) {
-		t.Fatal("repeat same-effective toggle changed tree")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "repeat same-effective toggle report=%#v", report)
+	assert.Empty(t, report.Proposed)
+	assert.Empty(t, report.Committed)
+	assert.Equal(t, noOpTree, f.tree(), "repeat same-effective toggle changed tree")
 	report, err = f.setEnabled("warn-env", true, false)
-	if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, testEnvMissingCode) {
-		t.Fatalf("enable missing ref report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(noOpTree, after) {
-		t.Fatal("enable missing ref changed tree")
-	}
+	require.NoError(t, err)
+	require.True(t, report.HasConflicts(), "enable missing ref report=%#v", report)
+	assert.True(t, hasConflictCode(report.Conflicts, testEnvMissingCode))
+	assert.Equal(t, noOpTree, f.tree(), "enable missing ref changed tree")
 	report, err = f.setEnabled(mcpIDNeedsEnv, false, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("disable repair report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "disable repair report=%#v", report)
+	assert.Len(t, report.Committed, 1)
 	checkReport = f.check()
-	if checkReport.HasErrors() || len(checkReport.Warnings) != 3 {
-		t.Fatalf("check after disable repair = %#v", checkReport)
-	}
+	assert.False(t, checkReport.HasErrors())
+	require.Len(t, checkReport.Warnings, 3)
 	report, err = f.setEnabled("literal-env", true, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("enable literal server report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "enable literal server report=%#v", report)
+	assert.Len(t, report.Committed, 1)
 	report, err = f.delete(mcpIDNeedsEnv, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("delete repaired server report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "delete repaired server report=%#v", report)
+	assert.Len(t, report.Committed, 1)
 	checkReport = f.check()
-	if checkReport.HasErrors() || len(checkReport.Warnings) != 2 {
-		t.Fatalf("check after delete = %#v", checkReport)
-	}
+	assert.False(t, checkReport.HasErrors())
+	require.Len(t, checkReport.Warnings, 2)
 	snapshot := f.load()
-	if len(snapshot.Manifest.MCP.Servers) != 4 || snapshot.Manifest.MCP.Servers[0].ID != "warn-env" {
-		t.Fatalf("servers after delete = %#v", snapshot.Manifest.MCP.Servers)
-	}
+	require.Len(t, snapshot.Manifest.MCP.Servers, 4)
+	assert.Equal(t, "warn-env", string(snapshot.Manifest.MCP.Servers[0].ID))
 }
 
 func TestDeleteRepairsOwnEnabledMissingRefTarget(t *testing.T) {
@@ -117,20 +105,15 @@ func TestDeleteRepairsOwnEnabledMissingRefTarget(t *testing.T) {
 		"    - id: keep\n"+
 		"      transport: stdio\n"+
 		"      command: [example-mcp]\n")
-	if report := f.check(); !report.HasErrors() {
-		t.Fatal("fixture check should fail before delete repair")
-	}
+	assert.True(t, f.check().HasErrors(), "fixture check should fail before delete repair")
 	report, err := f.delete("enabled-target", false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("delete enabled missing-ref report=%#v err=%v", report, err)
-	}
-	if checkReport := f.check(); checkReport.HasErrors() {
-		t.Fatalf("check after delete repair = %#v", checkReport)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "delete enabled missing-ref report=%#v", report)
+	assert.Len(t, report.Committed, 1)
+	assert.False(t, f.check().HasErrors(), "check after delete repair")
 	snapshot := f.load()
-	if len(snapshot.Manifest.MCP.Servers) != 1 || snapshot.Manifest.MCP.Servers[0].ID != "keep" {
-		t.Fatalf("servers after delete repair = %#v", snapshot.Manifest.MCP.Servers)
-	}
+	require.Len(t, snapshot.Manifest.MCP.Servers, 1)
+	assert.Equal(t, "keep", string(snapshot.Manifest.MCP.Servers[0].ID))
 }
 
 func TestCheckReportsMissingCwdAndPlainHTTPWithoutProbe(t *testing.T) {
@@ -148,20 +131,15 @@ func TestCheckReportsMissingCwdAndPlainHTTPWithoutProbe(t *testing.T) {
 		"      url: http://127.0.0.1:9/mcp\n")
 	before := f.tree()
 	report := f.check()
-	if len(report.Errors) != 1 || report.Errors[0].Code != "mcp.cwd_missing" ||
-		report.Errors[0].Path != testManifest {
-		t.Fatalf("cwd errors = %#v", report.Errors)
-	}
-	if len(report.Warnings) != 1 || report.Warnings[0].Code != testInsecureHTTPCode ||
-		!strings.Contains(report.Warnings[0].Message, "plain") {
-		t.Fatalf("http warnings = %#v", report.Warnings)
-	}
-	if after := f.tree(); !reflect.DeepEqual(before, after) {
-		t.Fatal("check changed harness tree")
-	}
-	if _, err := os.Lstat(filepath.Join(f.root, "missing-dir")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("check created cwd directory: %v", err)
-	}
+	require.Len(t, report.Errors, 1)
+	assert.Equal(t, "mcp.cwd_missing", report.Errors[0].Code)
+	assert.Equal(t, testManifest, report.Errors[0].Path)
+	require.Len(t, report.Warnings, 1)
+	assert.Equal(t, testInsecureHTTPCode, report.Warnings[0].Code)
+	assert.Contains(t, report.Warnings[0].Message, "plain")
+	assert.Equal(t, before, f.tree(), "check changed harness tree")
+	_, err := os.Lstat(filepath.Join(f.root, "missing-dir"))
+	assert.True(t, errors.Is(err, os.ErrNotExist), "check created cwd directory: %v", err)
 }
 
 func hasDiagnosticCode(findings []diagnostic.Diagnostic, code string) bool {

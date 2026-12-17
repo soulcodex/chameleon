@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -21,29 +24,23 @@ const (
 
 func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	base := t.TempDir()
-	binary := filepath.Join(base, "chameleon-test")
+	binary := filepath.Join(base, mcpTestBinaryName)
 	buildCLI(t, binary)
-	work := filepath.Join(base, "work")
-	if err := os.Mkdir(work, 0o755); err != nil {
-		t.Fatalf(testMkdirWorkFmt, err)
-	}
-	restricted := filepath.Join(base, "restricted-path")
-	if err := os.Mkdir(restricted, 0o755); err != nil {
-		t.Fatalf("mkdir restricted path: %v", err)
-	}
+	work := filepath.Join(base, mcpWorkDirName)
+	require.NoError(t, os.Mkdir(work, 0o755))
+	restricted := filepath.Join(base, mcpRestrictedDirName)
+	require.NoError(t, os.Mkdir(restricted, 0o755))
 	root := filepath.Join(work, testHarnessDir)
 	code, stdout, stderr := runPublicCLI(t, binary, work, restricted, testInit, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf(testInitExitFmt, code, stdout, stderr)
-	}
+	require.Equal(t, 0, code, testInitExitFmt, code, stdout, stderr)
+	require.Empty(t, stderr)
+	require.Contains(t, stdout, testCommitted)
 	manifestPath := filepath.Join(root, testManifestFile)
 	initManifest := readFile(t, manifestPath)
 	customManifest := strings.Replace(initManifest, "  agents:\n    folder: agents\n", "  agents:\n    folder: "+testAgentRoles+"\n", 1)
-	if customManifest == initManifest {
-		t.Fatalf("init manifest did not contain default agents folder:\n%s", initManifest)
-	}
+	require.NotEqual(t, initManifest, customManifest, "init manifest did not contain default agents folder:\n%s", initManifest)
 	writeFile(t, manifestPath, customManifest)
-	agentsPath := filepath.Join(root, "AGENTS.md")
+	agentsPath := filepath.Join(root, testAgentsFile)
 	routerPath := filepath.Join(root, testRouterFile)
 	agentsBefore := readFile(t, agentsPath)
 	routerBefore := readFile(t, routerPath)
@@ -51,91 +48,80 @@ func TestAgentRestrictedPathPublicCLIJourney(t *testing.T) {
 	beforeDry := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testAdd, testReviewerID, testDryRunFlag, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testDryRunText) ||
-		!strings.Contains(stdout, "create "+testAgentDraftPath) || !strings.Contains(stdout, "replace "+testManifestFile) {
-		t.Fatalf("dry-run add = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	assertTreeEqual(t, beforeDry, treeSnapshot(t, root), "dry-run agent add changed tree")
+	require.Equal(t, 0, code, "dry-run add = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testDryRunText)
+	assert.Contains(t, stdout, "create "+testAgentDraftPath)
+	assert.Contains(t, stdout, "replace "+testManifestFile)
+	assert.Equal(t, beforeDry, treeSnapshot(t, root), "dry-run agent add changed tree")
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testAdd, "Bad Role", testRootFlag, testHarnessDir)
-	if code != 2 || stdout != "" || !strings.Contains(stderr, "Error:") {
-		t.Fatalf("invalid add = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	assertTreeEqual(t, beforeDry, treeSnapshot(t, root), "invalid agent add changed tree")
+	require.Equal(t, 2, code, "invalid add = exit %d stdout %q stderr %q", code, stdout, stderr)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, testErrorPrefix)
+	assert.Equal(t, beforeDry, treeSnapshot(t, root), "invalid agent add changed tree")
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testAdd, testReviewerID, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("add = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 0, code, "add = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
 	draft := readFile(t, filepath.Join(root, testAgentDraftPath))
-	if !strings.Contains(draft, "type: Agent") || !strings.Contains(draft, "id: "+testReviewerID) ||
-		!strings.Contains(draft, "status: draft") {
-		t.Fatalf("draft source = %q", draft)
-	}
+	assert.Contains(t, draft, "type: Agent")
+	assert.Contains(t, draft, "id: "+testReviewerID)
+	assert.Contains(t, draft, "status: draft")
 	manifest := readFile(t, manifestPath)
-	if !strings.Contains(manifest, "path: "+testReviewerMember) ||
-		strings.Contains(manifest, testAgentRoles+"/"+testReviewerMember) {
-		t.Fatalf("manifest membership = %q", manifest)
-	}
-	if readFile(t, agentsPath) != agentsBefore || readFile(t, routerPath) != routerBefore {
-		t.Fatal("agent add changed root routing files")
-	}
+	assert.Contains(t, manifest, "path: "+testReviewerMember)
+	assert.NotContains(t, manifest, testAgentRoles+"/"+testReviewerMember)
+	assert.Equal(t, agentsBefore, readFile(t, agentsPath))
+	assert.Equal(t, routerBefore, readFile(t, routerPath))
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "Warnings (1)") ||
-		!strings.Contains(stdout, "[agent.draft]") || !strings.Contains(stdout, testAgentDraftPath) ||
-		!strings.Contains(stdout, testErrorsZero) {
-		t.Fatalf("check after add = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 0, code, "check after add = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, "Warnings (1)")
+	assert.Contains(t, stdout, "[agent.draft]")
+	assert.Contains(t, stdout, testAgentDraftPath)
+	assert.Contains(t, stdout, testErrorsZero)
 
 	writeFile(t, filepath.Join(root, testAgentAlternate), testAlternateAgentSrc)
 	beforeSyncDry := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testSyncCommand, testDryRunFlag, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testDryRunText) ||
-		!strings.Contains(stdout, "replace "+testManifestFile) {
-		t.Fatalf("dry-run sync = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	assertTreeEqual(t, beforeSyncDry, treeSnapshot(t, root), "dry-run agent sync changed tree")
+	require.Equal(t, 0, code, "dry-run sync = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testDryRunText)
+	assert.Contains(t, stdout, "replace "+testManifestFile)
+	assert.Equal(t, beforeSyncDry, treeSnapshot(t, root), "dry-run agent sync changed tree")
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testSyncCommand, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("sync = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	if !strings.Contains(readFile(t, manifestPath), "path: "+testAlternateMember) {
-		t.Fatalf("sync manifest missing alternate membership:\n%s", readFile(t, manifestPath))
-	}
-	if readFile(t, filepath.Join(root, testAgentAlternate)) != testAlternateAgentSrc {
-		t.Fatal("sync changed alternate agent source bytes")
-	}
-	if readFile(t, agentsPath) != agentsBefore || readFile(t, routerPath) != routerBefore {
-		t.Fatal("agent sync changed root routing files")
-	}
+	require.Equal(t, 0, code, "sync = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
+	assert.Contains(t, readFile(t, manifestPath), "path: "+testAlternateMember)
+	assert.Equal(t, testAlternateAgentSrc, readFile(t, filepath.Join(root, testAgentAlternate)))
+	assert.Equal(t, agentsBefore, readFile(t, agentsPath))
+	assert.Equal(t, routerBefore, readFile(t, routerPath))
 
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testAgentCommand, testDelete, testReviewerID, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testCommitted) {
-		t.Fatalf("delete = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
-	if _, err := os.Lstat(filepath.Join(root, testAgentDraftPath)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("delete kept agent source: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, testAgentRoles)); err != nil {
-		t.Fatalf("delete removed container directory: %v", err)
-	}
-	if strings.Contains(readFile(t, manifestPath), testReviewerMember) ||
-		!strings.Contains(readFile(t, manifestPath), testAlternateMember) {
-		t.Fatalf("manifest after delete:\n%s", readFile(t, manifestPath))
-	}
-	if readFile(t, agentsPath) != agentsBefore || readFile(t, routerPath) != routerBefore {
-		t.Fatal("agent delete changed root routing files")
-	}
+	require.Equal(t, 0, code, "delete = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testCommitted)
+	_, err := os.Lstat(filepath.Join(root, testAgentDraftPath))
+	assert.True(t, errors.Is(err, os.ErrNotExist), "delete kept agent source: %v", err)
+	_, err = os.Stat(filepath.Join(root, testAgentRoles))
+	assert.NoError(t, err, "delete removed container directory")
+	manifest = readFile(t, manifestPath)
+	assert.NotContains(t, manifest, testReviewerMember)
+	assert.Contains(t, manifest, testAlternateMember)
+	assert.Equal(t, agentsBefore, readFile(t, agentsPath))
+	assert.Equal(t, routerBefore, readFile(t, routerPath))
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, testErrorsZero) ||
-		!strings.Contains(stdout, testWarningsZero) {
-		t.Fatalf("final check = exit %d stdout %q stderr %q", code, stdout, stderr)
-	}
+	require.Equal(t, 0, code, "final check = exit %d stdout %q stderr %q", code, stdout, stderr)
+	require.Empty(t, stderr)
+	assert.Contains(t, stdout, testErrorsZero)
+	assert.Contains(t, stdout, testWarningsZero)
 }

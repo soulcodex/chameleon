@@ -3,9 +3,10 @@ package mcp_test
 import (
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -28,17 +29,16 @@ func TestOperationsTargetByIDPreservePresentationAndNoOps(t *testing.T) {
 	f.chmod(testManifest, 0o640)
 	beforeDry := f.tree()
 	report, err := f.setEnabled(mcpIDOne, true, true)
-	if err != nil || report.HasConflicts() || !report.DryRun ||
-		len(report.Proposed) != 1 || report.Proposed[0].Path != testManifest {
-		t.Fatalf("dry-run toggle report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(beforeDry, after) {
-		t.Fatal("dry-run toggle changed tree")
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "dry-run toggle report=%#v", report)
+	assert.True(t, report.DryRun)
+	require.Len(t, report.Proposed, 1)
+	assert.Equal(t, testManifest, report.Proposed[0].Path)
+	assert.Equal(t, beforeDry, f.tree(), "dry-run toggle changed tree")
 	report, err = f.setEnabled(mcpIDOne, true, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("enable report=%#v err=%v", report, err)
-	}
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "enable report=%#v", report)
+	assert.Len(t, report.Committed, 1)
 	updated := f.read(testManifest)
 	for _, want := range []string{
 		"# yaml-language-server: $schema=https://example.invalid/chameleon.schema.json",
@@ -46,20 +46,17 @@ func TestOperationsTargetByIDPreservePresentationAndNoOps(t *testing.T) {
 		"first authored after reorder", "keep three comment",
 		"command: [example-mcp, two]", "enabled: true",
 	} {
-		if !strings.Contains(updated, want) {
-			t.Fatalf("enable lost presentation %q:\n%s", want, updated)
-		}
+		assert.Contains(t, updated, want)
 	}
-	assertManifestMode(t, f, 0o640)
+	info, err := os.Lstat(filepath.Join(f.root, testManifest))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 	snapshot := f.load()
-	if len(snapshot.Manifest.MCP.Servers) != 3 {
-		t.Fatalf("servers = %#v", snapshot.Manifest.MCP.Servers)
-	}
+	require.Len(t, snapshot.Manifest.MCP.Servers, 3)
 	wantIDs := []harness.PortableID{mcpIDThree, mcpIDOne, mcpIDTwo}
 	for index, server := range snapshot.Manifest.MCP.Servers {
-		if server.ID != wantIDs[index] || server.Enabled != (server.ID == mcpIDOne) {
-			t.Fatalf("server[%d] = %#v, want ordered id %s", index, server, wantIDs[index])
-		}
+		assert.Equal(t, wantIDs[index], server.ID)
+		assert.Equal(t, server.ID == mcpIDOne, server.Enabled)
 	}
 	noOpBytes := f.read(testManifest)
 	noOpTree := f.tree()
@@ -71,59 +68,41 @@ func TestOperationsTargetByIDPreservePresentationAndNoOps(t *testing.T) {
 		{id: mcpIDOne, enabled: true},
 	} {
 		report, err = f.setEnabled(toggle.id, toggle.enabled, false)
-		if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-			t.Fatalf("no-op toggle %v report=%#v err=%v", toggle, report, err)
-		}
-		if f.read(testManifest) != noOpBytes {
-			t.Fatalf("no-op toggle %v rewrote manifest", toggle)
-		}
-		if after := f.tree(); !reflect.DeepEqual(noOpTree, after) {
-			t.Fatalf("no-op toggle %v changed tree", toggle)
-		}
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "no-op toggle %v report=%#v", toggle, report)
+		assert.Empty(t, report.Proposed)
+		assert.Empty(t, report.Committed)
+		assert.Equal(t, noOpBytes, f.read(testManifest), "no-op toggle %v rewrote manifest", toggle)
+		assert.Equal(t, noOpTree, f.tree(), "no-op toggle %v changed tree", toggle)
 	}
 	report, err = f.setEnabled(mcpIDMissing, true, false)
-	if err != nil || !report.HasConflicts() || !hasConflictCode(report.Conflicts, "mcp.not_found") {
-		t.Fatalf("unknown toggle report=%#v err=%v", report, err)
-	}
-	if after := f.tree(); !reflect.DeepEqual(noOpTree, after) {
-		t.Fatal("unknown toggle changed tree")
-	}
+	require.NoError(t, err)
+	require.True(t, report.HasConflicts(), "unknown toggle report=%#v", report)
+	assert.True(t, hasConflictCode(report.Conflicts, "mcp.not_found"))
+	assert.Equal(t, noOpTree, f.tree(), "unknown toggle changed tree")
 	report, err = f.delete(mcpIDOne, false)
-	if err != nil || report.HasConflicts() || len(report.Committed) != 1 {
-		t.Fatalf("delete report=%#v err=%v", report, err)
-	}
-	assertManifestMode(t, f, 0o640)
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "delete report=%#v", report)
+	assert.Len(t, report.Committed, 1)
+	info, err = os.Lstat(filepath.Join(f.root, testManifest))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())
 	snapshot = f.load()
-	if len(snapshot.Manifest.MCP.Servers) != 2 ||
-		snapshot.Manifest.MCP.Servers[0].ID != mcpIDThree ||
-		snapshot.Manifest.MCP.Servers[1].ID != mcpIDTwo {
-		t.Fatalf("servers after delete = %#v", snapshot.Manifest.MCP.Servers)
-	}
+	require.Len(t, snapshot.Manifest.MCP.Servers, 2)
+	assert.Equal(t, harness.PortableID(mcpIDThree), snapshot.Manifest.MCP.Servers[0].ID)
+	assert.Equal(t, harness.PortableID(mcpIDTwo), snapshot.Manifest.MCP.Servers[1].ID)
 	for _, want := range []string{"first authored after reorder", "keep three comment", "command: [example-mcp, two]"} {
-		if !strings.Contains(f.read(testManifest), want) {
-			t.Fatalf("delete lost unrelated content %q:\n%s", want, f.read(testManifest))
-		}
+		assert.Contains(t, f.read(testManifest), want)
 	}
 	deletedBytes := f.read(testManifest)
 	deletedTree := f.tree()
 	for _, id := range []string{mcpIDOne, mcpIDMissing} {
 		report, err = f.delete(id, false)
-		if err != nil || report.HasConflicts() || len(report.Proposed) != 0 || len(report.Committed) != 0 {
-			t.Fatalf("no-op delete %q report=%#v err=%v", id, report, err)
-		}
-		if f.read(testManifest) != deletedBytes {
-			t.Fatalf("no-op delete %q rewrote manifest", id)
-		}
-		if after := f.tree(); !reflect.DeepEqual(deletedTree, after) {
-			t.Fatalf("no-op delete %q changed tree", id)
-		}
-	}
-}
-
-func assertManifestMode(t *testing.T, f *fixture, want os.FileMode) {
-	t.Helper()
-	info, err := os.Lstat(filepath.Join(f.root, testManifest))
-	if err != nil || info.Mode().Perm() != want {
-		t.Fatalf("manifest mode = %v err=%v, want %04o", info, err, want)
+		require.NoError(t, err)
+		require.False(t, report.HasConflicts(), "no-op delete %q report=%#v", id, report)
+		assert.Empty(t, report.Proposed)
+		assert.Empty(t, report.Committed)
+		assert.Equal(t, deletedBytes, f.read(testManifest), "no-op delete %q rewrote manifest", id)
+		assert.Equal(t, deletedTree, f.tree(), "no-op delete %q changed tree", id)
 	}
 }
