@@ -14,6 +14,7 @@ import (
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application"
+	"github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/rule"
@@ -46,13 +47,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	renderer := output.New(stdout)
 	routerRenderer := routeradapter.New()
 	initializer := initialize.NewService(mutator, generator, routerRenderer)
+	editor := manifestadapter.NewMembershipEditor(validator)
+	parser := markdownadapter.Parser{}
 	rules := rule.NewService(
 		mutator,
-		manifestadapter.NewMembershipEditor(validator),
-		markdownadapter.Parser{},
+		editor,
+		parser,
 		initialize.NewRoutingPlanner(routerRenderer),
 	)
+	agents := agent.NewService(mutator, editor, parser)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, renderer, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

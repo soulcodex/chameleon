@@ -21,7 +21,12 @@ func (s staticSource) Load(context.Context, check.Request) (check.Snapshot, erro
 	return s.snapshot, s.err
 }
 
-const testGuidanceType = "Guidance"
+const (
+	testGuidanceType   = "Guidance"
+	testDocumentBody   = "body\n"
+	testDraftAgentPath = "agents/draft.md"
+	testErrorFormat    = "error[%d] = %q, want %q"
+)
 
 func routedMetadata(meta guidance.Metadata) guidance.Metadata {
 	if meta.Type == "" {
@@ -51,7 +56,7 @@ func validRule(path string, meta guidance.Metadata) check.Resource {
 		Path: path,
 		Raw:  []byte("---\ntype: Guidance\n---\nbody\n"),
 		Document: &check.Document{
-			Body:     []byte("body\n"),
+			Body:     []byte(testDocumentBody),
 			ParseOK:  true,
 			Metadata: meta,
 		},
@@ -60,21 +65,24 @@ func validRule(path string, meta guidance.Metadata) check.Resource {
 
 func validAgent(path, id string, status guidance.Status) check.Resource {
 	meta := guidance.Metadata{
-		Type:        "Agent",
-		TypePresent: true,
-		TypePos:     diagnostic.Position{Line: 1, Column: 1},
-		ID:          id,
-		IDPresent:   true,
-		IDIsString:  true,
-		IDPos:       diagnostic.Position{Line: 2, Column: 1},
-		Status:      status,
-		StatusPos:   diagnostic.Position{Line: 3, Column: 1},
+		Type:           "Agent",
+		TypePresent:    true,
+		TypePos:        diagnostic.Position{Line: 1, Column: 1},
+		ID:             id,
+		IDPresent:      true,
+		IDIsString:     true,
+		IDPos:          diagnostic.Position{Line: 2, Column: 1},
+		Status:         status,
+		StatusPos:      diagnostic.Position{Line: 3, Column: 1},
+		Description:    "Fixture agent description.",
+		DescriptionPos: diagnostic.Position{Line: 4, Column: 1},
 	}
 	return check.Resource{
 		Kind: check.ResourceAgent,
 		Path: path,
 		Raw:  []byte("---\ntype: Agent\nid: role\n---\nbody\n"),
 		Document: &check.Document{
+			Body:     []byte(testDocumentBody),
 			ParseOK:  true,
 			Metadata: meta,
 		},
@@ -104,7 +112,7 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 			validAgent("agents/a.md", "shared-id", guidance.StatusStable),
 			validAgent("agents/b.md", "shared-id", guidance.StatusStable),
 			validAgent("agents/c.md", secretID, guidance.StatusStable),
-			validAgent("agents/draft.md", "draft-agent", guidance.StatusDraft),
+			validAgent(testDraftAgentPath, "draft-agent", guidance.StatusDraft),
 		},
 	}
 	report := runSnapshot(t, snapshot)
@@ -122,7 +130,7 @@ func TestCheckProfilesDraftsAndDuplicateAgentIDs(t *testing.T) {
 	for index, want := range wantErrors {
 		got := report.Errors[index].Path + ":" + report.Errors[index].Code
 		if got != want {
-			t.Fatalf("error[%d] = %q, want %q", index, got, want)
+			t.Fatalf(testErrorFormat, index, got, want)
 		}
 	}
 	wantWarnings := []string{
@@ -254,7 +262,7 @@ func TestCheckRoutingProfileFindings(t *testing.T) {
 	for index, want := range wantErrors {
 		got := report.Errors[index].Path + ":" + report.Errors[index].Code
 		if got != want {
-			t.Fatalf("error[%d] = %q, want %q", index, got, want)
+			t.Fatalf(testErrorFormat, index, got, want)
 		}
 	}
 	if len(report.Warnings) != 1 || report.Warnings[0].Path != "rules/draft-incomplete.md" ||

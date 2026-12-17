@@ -7,14 +7,14 @@ import (
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
-	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-func scanRuleSources(ctx context.Context, categoryRoot *os.Root, state categoryState, folder harness.Folder, prefix harness.RelativePath) (rule.ScanSnapshot, error) {
-	scan := rule.ScanSnapshot{
-		Sources:  make([]rule.ScannedSource, 0),
+func scanCategorySources(ctx context.Context, categoryRoot *os.Root, state categoryState, folder harness.Folder, prefix harness.RelativePath, policy categoryPathPolicy) (source.ScanSnapshot, error) {
+	scan := source.ScanSnapshot{
+		Sources:  make([]source.ScannedSource, 0),
 		Findings: make([]diagnostic.Diagnostic, 0),
 	}
 	if state == categoryInvalid || state == categoryAbsent {
@@ -27,11 +27,11 @@ func scanRuleSources(ctx context.Context, categoryRoot *os.Root, state categoryS
 			if err := ctx.Err(); err != nil {
 				return scan, err
 			}
-			next := joinRulePath(current, segment)
-			harnessDir := ruleHarnessPath(folder, next)
+			next := joinCategoryPath(current, segment)
+			harnessDir := categoryHarnessPath(folder, next)
 			info, err := categoryRoot.Lstat(next)
 			if err != nil {
-				outcome, safe := classifyPathError(err, "inspect rule selection")
+				outcome, safe := classifyPathError(err, "inspect source selection")
 				if outcome == outcomeFatal {
 					return scan, safe
 				}
@@ -44,14 +44,14 @@ func scanRuleSources(ctx context.Context, categoryRoot *os.Root, state categoryS
 				return scan, nil
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
-				if err := ruleSelectionSymlink(categoryRoot, next, harnessDir, &scan.Findings); err != nil {
+				if err := categorySelectionSymlink(categoryRoot, next, harnessDir, policy, &scan.Findings); err != nil {
 					return scan, err
 				}
 				return scan, nil
 			}
 			if !info.IsDir() {
 				scan.Findings = append(scan.Findings, diagnostic.NewError(
-					codePathDirectory, harnessDir, diagnostic.Position{}, messagePathDir, fixPathDir,
+					codePathDirectory, harnessDir, diagnostic.Position{}, policy.directoryMessage, policy.directoryFix,
 				))
 				return scan, nil
 			}
@@ -59,7 +59,7 @@ func scanRuleSources(ctx context.Context, categoryRoot *os.Root, state categoryS
 		}
 		startRel = string(prefix)
 	}
-	walker := ruleScanWalker{ctx: ctx, root: categoryRoot, folder: folder, scan: &scan}
+	walker := categoryScanWalker{ctx: ctx, root: categoryRoot, folder: folder, policy: policy, scan: &scan}
 	if err := walker.walk(startRel); err != nil {
 		return scan, err
 	}
@@ -67,42 +67,43 @@ func scanRuleSources(ctx context.Context, categoryRoot *os.Root, state categoryS
 	return scan, nil
 }
 
-func ruleSelectionSymlink(categoryRoot *os.Root, rel, harnessPath string, findings *[]diagnostic.Diagnostic) error {
+func categorySelectionSymlink(categoryRoot *os.Root, rel, harnessPath string, policy categoryPathPolicy, findings *[]diagnostic.Diagnostic) error {
 	_, outcome, err := statContained(categoryRoot, rel)
 	if err != nil {
 		return err
 	}
 	if outcome == outcomeOK {
 		*findings = append(*findings, diagnostic.NewError(
-			codeRulePathSymlink, harnessPath, diagnostic.Position{}, messagePathSymlink, fixPathSymlink,
+			codePathSymlink, harnessPath, diagnostic.Position{}, policy.symlinkMessage, fixPathSymlink,
 		))
 		return nil
 	}
 	return recordOutcomeFinding(findings, outcome, harnessPath, nil)
 }
 
-type ruleScanWalker struct {
+type categoryScanWalker struct {
 	ctx    context.Context
 	root   *os.Root
 	folder harness.Folder
-	scan   *rule.ScanSnapshot
+	policy categoryPathPolicy
+	scan   *source.ScanSnapshot
 }
 
-func (w *ruleScanWalker) walk(relDir string) error {
+func (w *categoryScanWalker) walk(relDir string) error {
 	if err := w.ctx.Err(); err != nil {
 		return err
 	}
 	directory, err := w.root.Open(directoryOpenPath(relDir))
 	if err != nil {
-		return safeError("open rule directory", err)
+		return safeError("open category directory", err)
 	}
 	names, readErr := directory.Readdirnames(-1)
 	closeErr := directory.Close()
 	if readErr != nil {
-		return safeError("list rule directory", readErr)
+		return safeError("list category directory", readErr)
 	}
 	if closeErr != nil {
-		return safeError("close rule directory", closeErr)
+		return safeError("close category directory", closeErr)
 	}
 	sort.Strings(names)
 	for _, name := range names {
@@ -112,11 +113,11 @@ func (w *ruleScanWalker) walk(relDir string) error {
 		if err := w.ctx.Err(); err != nil {
 			return err
 		}
-		childRel := joinRulePath(relDir, name)
-		harnessPath := ruleHarnessPath(w.folder, childRel)
+		childRel := joinCategoryPath(relDir, name)
+		harnessPath := categoryHarnessPath(w.folder, childRel)
 		info, err := w.root.Lstat(childRel)
 		if err != nil {
-			outcome, safe := classifyPathError(err, "inspect rule source")
+			outcome, safe := classifyPathError(err, "inspect scanned source")
 			if outcome == outcomeFatal {
 				return safe
 			}
@@ -135,13 +136,13 @@ func (w *ruleScanWalker) walk(relDir string) error {
 				return err
 			}
 		case info.Mode().IsRegular():
-			if isRuleMarkdown(name) {
+			if isCategoryMarkdown(name) {
 				if err := w.addSource(childRel, harnessPath); err != nil {
 					return err
 				}
 			}
 		default:
-			if isRuleMarkdown(name) {
+			if isCategoryMarkdown(name) {
 				w.scan.Findings = append(w.scan.Findings, diagnostic.NewError(
 					codeResourceType, harnessPath, diagnostic.Position{}, messageNotRegular, fixNotRegular,
 				))
@@ -151,7 +152,7 @@ func (w *ruleScanWalker) walk(relDir string) error {
 	return nil
 }
 
-func (w *ruleScanWalker) walkSymlink(rel, name, harnessPath string) error {
+func (w *categoryScanWalker) walkSymlink(rel, name, harnessPath string) error {
 	info, outcome, err := statContained(w.root, rel)
 	if err != nil {
 		return err
@@ -160,7 +161,7 @@ func (w *ruleScanWalker) walkSymlink(rel, name, harnessPath string) error {
 	case outcomeEscape, outcomeInvalidLink:
 		return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
 	case outcomeMissing:
-		if isRuleMarkdown(name) {
+		if isCategoryMarkdown(name) {
 			return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
 		}
 		return nil
@@ -171,10 +172,10 @@ func (w *ruleScanWalker) walkSymlink(rel, name, harnessPath string) error {
 	if info.IsDir() {
 		return nil
 	}
-	if info.Mode().IsRegular() && isRuleMarkdown(name) {
+	if info.Mode().IsRegular() && isCategoryMarkdown(name) {
 		return w.addSource(rel, harnessPath)
 	}
-	if isRuleMarkdown(name) {
+	if isCategoryMarkdown(name) {
 		w.scan.Findings = append(w.scan.Findings, diagnostic.NewError(
 			codeResourceType, harnessPath, diagnostic.Position{}, messageNotRegular, fixNotRegular,
 		))
@@ -182,7 +183,7 @@ func (w *ruleScanWalker) walkSymlink(rel, name, harnessPath string) error {
 	return nil
 }
 
-func (w *ruleScanWalker) addSource(rel, harnessPath string) error {
+func (w *categoryScanWalker) addSource(rel, harnessPath string) error {
 	data, outcome, err := readContained(w.root, rel)
 	if err != nil {
 		return err
@@ -191,7 +192,7 @@ func (w *ruleScanWalker) addSource(rel, harnessPath string) error {
 		return recordOutcomeFinding(&w.scan.Findings, outcome, harnessPath, nil)
 	}
 	document, findings := markdown.Parse(data, harnessPath)
-	w.scan.Sources = append(w.scan.Sources, rule.ScannedSource{
+	w.scan.Sources = append(w.scan.Sources, source.ScannedSource{
 		Path:     harness.RelativePath(rel),
 		Document: document,
 		Raw:      data,
@@ -200,6 +201,6 @@ func (w *ruleScanWalker) addSource(rel, harnessPath string) error {
 	return nil
 }
 
-func isRuleMarkdown(name string) bool {
-	return strings.HasSuffix(name, markdownExtension) && !isReservedRuleFile(name)
+func isCategoryMarkdown(name string) bool {
+	return strings.HasSuffix(name, markdownExtension) && !isReservedMarkdownFile(name)
 }

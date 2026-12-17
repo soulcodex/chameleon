@@ -7,12 +7,12 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
-	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-// MembershipEditor edits locations.rules.entries through raw pinned YAML nodes and validates the result.
+// MembershipEditor edits one explicitly owned category membership through raw pinned YAML nodes and validates the result.
 type MembershipEditor struct {
 	validator *schema.Validator
 }
@@ -24,37 +24,41 @@ func NewMembershipEditor(validator *schema.Validator) *MembershipEditor {
 	return &MembershipEditor{validator: validator}
 }
 
-// EditRulesMembership appends or removes rule membership entries without reserializing no-op edits.
-func (e *MembershipEditor) EditRulesMembership(data []byte, edit rule.MembershipEdit) (rule.MembershipResult, error) {
+// EditMembership appends or removes category membership entries without reserializing no-op edits.
+func (e *MembershipEditor) EditMembership(data []byte, category source.Category, edit source.MembershipEdit) (source.MembershipResult, error) {
+	meta, ok := membershipCategoryFor(category)
+	if !ok {
+		return source.MembershipResult{}, errMembershipCategory
+	}
 	if len(edit.Add) == 0 && len(edit.Remove) == 0 {
-		return rule.MembershipResult{}, nil
+		return source.MembershipResult{}, nil
 	}
 	if e == nil || e.validator == nil {
-		return rule.MembershipResult{}, errMembershipValidator
+		return source.MembershipResult{}, errMembershipValidator
 	}
 	document, parseFindings := yaml.Parse(data, manifestName)
 	if len(parseFindings) > 0 {
-		return rule.MembershipResult{Findings: parseFindings}, nil
+		return source.MembershipResult{Findings: parseFindings}, nil
 	}
 	root := rawRoot(document)
 	if root == nil || root.Kind != yamlv4.MappingNode {
-		return rule.MembershipResult{}, errMembershipManifest
+		return source.MembershipResult{}, errMembershipManifest
 	}
-	navigator := membershipNavigator{referenced: aliasTargets(document)}
+	navigator := membershipNavigator{referenced: aliasTargets(document), category: meta}
 	entries, refusal, err := navigator.entriesSequence(root, len(edit.Add) > 0)
 	if err != nil {
-		return rule.MembershipResult{}, err
+		return source.MembershipResult{}, err
 	}
 	if refusal != nil {
-		return rule.MembershipResult{Findings: []diagnostic.Diagnostic{*refusal}}, nil
+		return source.MembershipResult{Findings: []diagnostic.Diagnostic{*refusal}}, nil
 	}
 	if len(edit.Remove) > 0 {
 		entries.Content, refusal, err = removeEntries(entries.Content, edit.Remove, navigator)
 		if err != nil {
-			return rule.MembershipResult{}, err
+			return source.MembershipResult{}, err
 		}
 		if refusal != nil {
-			return rule.MembershipResult{Findings: []diagnostic.Diagnostic{*refusal}}, nil
+			return source.MembershipResult{Findings: []diagnostic.Diagnostic{*refusal}}, nil
 		}
 	}
 	for _, path := range edit.Add {
@@ -62,13 +66,13 @@ func (e *MembershipEditor) EditRulesMembership(data []byte, edit rule.Membership
 	}
 	encoded, err := encodeDocument(document)
 	if err != nil {
-		return rule.MembershipResult{}, err
+		return source.MembershipResult{}, err
 	}
 	findings, err := e.validateEncoded(encoded)
 	if err != nil {
-		return rule.MembershipResult{}, err
+		return source.MembershipResult{}, err
 	}
-	return rule.MembershipResult{Data: encoded, Changed: true, Findings: findings}, nil
+	return source.MembershipResult{Data: encoded, Changed: true, Findings: findings}, nil
 }
 
 func removeEntries(items []*yamlv4.Node, remove []harness.RelativePath, navigator membershipNavigator) ([]*yamlv4.Node, *diagnostic.Diagnostic, error) {

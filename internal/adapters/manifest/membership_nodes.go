@@ -6,22 +6,47 @@ import (
 	yamlv4 "go.yaml.in/yaml/v4"
 
 	"github.com/soulcodex/chameleon/internal/adapters/yaml"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-const (
-	membershipMappingWidth = 2
-	codeMembershipAlias    = "rule.membership_alias"
-	messageMembershipAlias = "Manifest rule membership edit would modify or remove a YAML alias or shared anchor target."
-	fixMembershipAlias     = "Keep rule membership nodes independent from aliased manifest nodes before retrying."
-)
+const membershipMappingWidth = 2
 
 var (
 	errMembershipManifest  = errors.New("manifest membership edit requires a valid mapping manifest")
-	errMembershipMissing   = errors.New("manifest rule membership removal target was not found")
+	errMembershipMissing   = errors.New("manifest membership removal target was not found")
 	errMembershipValidator = errors.New("manifest membership editor requires a schema validator")
+	errMembershipCategory  = errors.New("manifest membership edit requires a supported category")
 )
+
+type membershipCategory struct {
+	locationKey  string
+	aliasCode    string
+	aliasMessage string
+	aliasFix     string
+}
+
+func membershipCategoryFor(category source.Category) (membershipCategory, bool) {
+	switch category {
+	case source.CategoryRules:
+		return membershipCategory{
+			locationKey:  "rules",
+			aliasCode:    "rule.membership_alias",
+			aliasMessage: "Manifest rule membership edit would modify or remove a YAML alias or shared anchor target.",
+			aliasFix:     "Keep rule membership nodes independent from aliased manifest nodes before retrying.",
+		}, true
+	case source.CategoryAgents:
+		return membershipCategory{
+			locationKey:  "agents",
+			aliasCode:    "agent.membership_alias",
+			aliasMessage: "Manifest agent membership edit would modify or remove a YAML alias or shared anchor target.",
+			aliasFix:     "Keep agent membership nodes independent from aliased manifest nodes before retrying.",
+		}, true
+	default:
+		return membershipCategory{}, false
+	}
+}
 
 func rawRoot(document *yamlv4.Node) *yamlv4.Node {
 	if document == nil {
@@ -104,6 +129,7 @@ func appendMappingEntry(mapping *yamlv4.Node, key string, value *yamlv4.Node) {
 
 type membershipNavigator struct {
 	referenced map[*yamlv4.Node]bool
+	category   membershipCategory
 }
 
 func (n membershipNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
@@ -111,7 +137,7 @@ func (n membershipNavigator) refusal(node *yamlv4.Node) *diagnostic.Diagnostic {
 		return nil
 	}
 	pos := diagnostic.Position{Line: node.Line, Column: node.Column}
-	finding := diagnostic.NewError(codeMembershipAlias, manifestName, pos, messageMembershipAlias, fixMembershipAlias)
+	finding := diagnostic.NewError(n.category.aliasCode, manifestName, pos, n.category.aliasMessage, n.category.aliasFix)
 	return &finding
 }
 
@@ -137,22 +163,22 @@ func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*y
 		locations = freshMapping()
 		appendMappingEntry(root, "locations", locations)
 	}
-	rules, found := rawMappingValue(locations, ruleLocationKey)
+	categoryMapping, found := rawMappingValue(locations, n.category.locationKey)
 	if found {
-		if refusal := n.refusal(rules); refusal != nil {
+		if refusal := n.refusal(categoryMapping); refusal != nil {
 			return nil, refusal, nil
 		}
-		if rules.Kind != yamlv4.MappingNode {
+		if categoryMapping.Kind != yamlv4.MappingNode {
 			return nil, nil, errMembershipManifest
 		}
 	} else {
 		if !create {
 			return nil, nil, errMembershipMissing
 		}
-		rules = freshMapping()
-		appendMappingEntry(locations, ruleLocationKey, rules)
+		categoryMapping = freshMapping()
+		appendMappingEntry(locations, n.category.locationKey, categoryMapping)
 	}
-	entries, found := rawMappingValue(rules, "entries")
+	entries, found := rawMappingValue(categoryMapping, "entries")
 	if found {
 		if refusal := n.refusal(entries); refusal != nil {
 			return nil, refusal, nil
@@ -166,7 +192,7 @@ func (n membershipNavigator) entriesSequence(root *yamlv4.Node, create bool) (*y
 		return nil, nil, errMembershipMissing
 	}
 	entries = &yamlv4.Node{Kind: yamlv4.SequenceNode, Tag: "!!seq"}
-	appendMappingEntry(rules, "entries", entries)
+	appendMappingEntry(categoryMapping, "entries", entries)
 	return entries, nil, nil
 }
 

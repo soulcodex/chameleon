@@ -70,7 +70,11 @@ func conceptProfileFindings(snapshot Snapshot) []diagnostic.Diagnostic {
 		case ResourceRule:
 			findings = append(findings, guidance.CheckRule(resource.Path, resource.Document.Metadata, resource.Document.Body)...)
 		case ResourceAgent:
-			agents = append(agents, agent.Declaration{Path: resource.Path, Metadata: resource.Document.Metadata})
+			agents = append(agents, agent.Declaration{
+				Path:     resource.Path,
+				Metadata: resource.Document.Metadata,
+				Body:     resource.Document.Body,
+			})
 		case ResourceSkillMarkdown, ResourceRootMarkdown, ResourceAdapterSettings:
 		}
 	}

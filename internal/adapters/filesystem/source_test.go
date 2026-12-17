@@ -39,7 +39,7 @@ func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, testManifestFile, customLocationsManifest)
 	writeHarnessFile(t, root, testGuidancePath, testRuleFront+"CUSTOM_RULE_MARKER\n")
-	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\n---\nCUSTOM_AGENT_MARKER\n")
+	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\ndescription: Custom fixture agent\n---\nCUSTOM_AGENT_MARKER\n")
 	writeHarnessFile(t, root, testAdapterPath, "NOT_JSONC {{{ CUSTOM_ADAPTER_MARKER\n")
 	writeHarnessFile(t, root, testSkillMainPath, "---\nname: local-skill\ndescription: custom\n---\n# CUSTOM_SKILL_MARKER\n")
 	writeHarnessFile(t, root, testSkillRefPath, "# CUSTOM_SKILL_RESOURCE\n")
@@ -153,7 +153,7 @@ func TestFolderRelocationReportsMissingWithoutOldRootFallback(t *testing.T) {
 	writeHarnessFile(t, root, testManifestFile, relocated)
 	writeHarnessFile(t, root, testGuidancePath, "---\ntype: Guidance\nstatus: stable\n---\nOLD_LOCATION_MARKER\n")
 	writeHarnessFile(t, root, testRulesA, "OLD_DEFAULT_MARKER\n")
-	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\n---\nbody\n")
+	writeHarnessFile(t, root, testRolesPath, "---\ntype: Agent\nid: architect\nstatus: stable\ndescription: Relocated fixture agent\n---\nbody\n")
 	writeHarnessFile(t, root, testAdapterPath, "{}\n")
 	writeHarnessFile(t, root, testSkillMainPath, "# skill\n")
 

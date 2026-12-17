@@ -52,7 +52,7 @@ func testIdentity() application.Identity {
 }
 
 func newCLI(stdout *bytes.Buffer, renderer output.Renderer, stderr *bytes.Buffer) *cobracli.CLI {
-	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, renderer, stdout, stderr)
+	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, renderer, stdout, stderr)
 }
 
 func requireExitCode(t *testing.T, got, want int) {
@@ -162,7 +162,7 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			cli := cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, output.New(failingWriter{}), failingWriter{}, &stderr)
+			cli := cobracli.New(testIdentity(), newChecker(), noopInitializer{}, noopRules{}, noopAgents{}, output.New(failingWriter{}), failingWriter{}, &stderr)
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 

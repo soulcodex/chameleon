@@ -2,17 +2,43 @@
 package agent
 
 import (
+	"bytes"
 	"sort"
+	"strings"
 
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
+const (
+	codeProfileType         = "agent.profile_type"
+	codeIDRequired          = "agent.id_required"
+	codeIDInvalid           = "agent.id_invalid"
+	codeDuplicateID         = "agent.duplicate_id"
+	codeDescriptionRequired = "agent.description_required"
+	codeBodyRequired        = "agent.body_required"
+
+	messageProfileType         = "Chameleon agent profile requires frontmatter type Agent for declared agent sources."
+	messageIDRequired          = "Declared agent requires a literal id field in frontmatter."
+	messageIDInvalid           = "Declared agent id must be a portable lower-case identifier."
+	messageDuplicateID         = "Declared agent id is used by more than one agent source."
+	messageDescriptionRequired = "Active declared agent requires a non-whitespace description."
+	messageBodyRequired        = "Active declared agent requires a non-whitespace body."
+
+	fixProfileType         = "Add or update frontmatter with type Agent, or remove the entry from locations.agents.entries."
+	fixIDRequired          = "Add a portable lower-case id to the agent frontmatter."
+	fixIDInvalid           = "Use a lower-case portable id beginning with a letter."
+	fixDuplicateID         = "Keep each declared agent id unique within the managed agent scope."
+	fixDescriptionRequired = "Add a meaningful description in frontmatter, or set status to draft until the active agent is complete."
+	fixBodyRequired        = "Add agent body content, or set status to draft until the active agent is complete."
+)
+
 // Declaration is one parsed declared agent source.
 type Declaration struct {
 	Path     string
 	Metadata guidance.Metadata
+	Body     []byte
 }
 
 // CheckDeclarations validates declared agent profiles and duplicate role IDs.
@@ -29,9 +55,8 @@ func CheckDeclarations(declarations []Declaration) []diagnostic.Diagnostic {
 		}
 		if _, exists := owners[id]; exists {
 			findings = append(findings, diagnostic.NewError(
-				"agent.duplicate_id", declaration.Path, declaration.Metadata.IDPos,
-				"Declared agent id is used by more than one agent source.",
-				"Keep each declared agent id unique within the managed agent scope.",
+				codeDuplicateID, declaration.Path, declaration.Metadata.IDPos,
+				messageDuplicateID, fixDuplicateID,
 			))
 			continue
 		}
@@ -45,25 +70,50 @@ func checkOne(declaration Declaration) []diagnostic.Diagnostic {
 	findings := make([]diagnostic.Diagnostic, 0)
 	if !m.TypeInvalid && (m.Type != "Agent" || !m.TypePresent) {
 		findings = append(findings, diagnostic.NewError(
-			"agent.profile_type", declaration.Path, m.TypePos,
-			"Chameleon agent profile requires frontmatter type Agent for declared agent sources.",
-			"Add or update frontmatter with type Agent, or remove the entry from locations.agents.entries.",
+			codeProfileType, declaration.Path, m.TypePos,
+			messageProfileType, fixProfileType,
 		))
 	}
 	switch {
 	case !m.IDPresent:
 		findings = append(findings, diagnostic.NewError(
-			"agent.id_required", declaration.Path, diagnostic.Position{},
-			"Declared agent requires a literal id field in frontmatter.",
-			"Add a portable lower-case id to the agent frontmatter.",
+			codeIDRequired, declaration.Path, diagnostic.Position{},
+			messageIDRequired, fixIDRequired,
 		))
 	case !m.IDIsString || !harness.ValidPortableID(m.ID):
 		findings = append(findings, diagnostic.NewError(
-			"agent.id_invalid", declaration.Path, m.IDPos,
-			"Declared agent id must be a portable lower-case identifier.",
-			"Use a lower-case portable id beginning with a letter.",
+			codeIDInvalid, declaration.Path, m.IDPos,
+			messageIDInvalid, fixIDInvalid,
 		))
 	}
 	findings = append(findings, guidance.CheckStatus(declaration.Path, "agent.draft", "agent.deprecated", m)...)
+	if isActiveAgentProfile(m) {
+		findings = append(findings, activeProfileFindings(declaration)...)
+	}
+	return findings
+}
+
+func isActiveAgentProfile(m guidance.Metadata) bool {
+	if m.TypeInvalid || !m.TypePresent || m.Type != "Agent" {
+		return false
+	}
+	return !m.StatusInvalid && m.Status == guidance.StatusStable
+}
+
+func activeProfileFindings(declaration Declaration) []diagnostic.Diagnostic {
+	m := declaration.Metadata
+	findings := make([]diagnostic.Diagnostic, 0)
+	if strings.TrimSpace(m.Description) == "" {
+		findings = append(findings, diagnostic.NewError(
+			codeDescriptionRequired, declaration.Path, m.DescriptionPos,
+			messageDescriptionRequired, fixDescriptionRequired,
+		))
+	}
+	if len(bytes.TrimSpace(declaration.Body)) == 0 {
+		findings = append(findings, diagnostic.NewError(
+			codeBodyRequired, declaration.Path, diagnostic.Position{},
+			messageBodyRequired, fixBodyRequired,
+		))
+	}
 	return findings
 }

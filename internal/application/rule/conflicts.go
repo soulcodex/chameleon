@@ -2,9 +2,9 @@ package rule
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -24,17 +24,21 @@ func errorFindings(findings []diagnostic.Diagnostic) []diagnostic.Diagnostic {
 }
 
 func membershipCollisionConflicts(manifest harness.Manifest, entries []harness.RelativePath) []diagnostic.Diagnostic {
-	seen := make(map[string]harness.RelativePath, len(entries))
-	conflicts := make([]diagnostic.Diagnostic, 0)
-	for _, entry := range entries {
-		key := strings.ToLower(string(entry))
-		if previous, collision := seen[key]; collision && previous != entry {
+	return problemConflicts(source.MembershipCollisionProblems(manifest.Locations.Rules.Folder, entries))
+}
+
+func problemConflicts(problems []source.Problem) []diagnostic.Diagnostic {
+	conflicts := make([]diagnostic.Diagnostic, 0, len(problems))
+	for _, problem := range problems {
+		if problem.Kind == source.ProblemInvalidScanPath {
 			conflicts = append(conflicts, conflict(
-				codePathCollision, harnessPath(manifest, entry), messagePathCollision, fixPathCollision,
+				codeScanPathInvalid, problem.Path, messageScanPathInvalid, fixScanPathInvalid,
 			))
 			continue
 		}
-		seen[key] = entry
+		conflicts = append(conflicts, conflict(
+			codePathCollision, problem.Path, messagePathCollision, fixPathCollision,
+		))
 	}
 	return conflicts
 }

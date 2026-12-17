@@ -32,6 +32,9 @@ chameleon --root <harness> doctor [--format text|json]
 chameleon rules add <name> [--path <dotted>] [--format markdown] [--dry-run]
 chameleon rules delete <name> [--path <dotted>] [--dry-run]
 chameleon rules sync [--path <dotted>] [--dry-run]
+chameleon agent add <id> [--dry-run]
+chameleon agent delete <id> [--dry-run]
+chameleon agent sync [--dry-run]
 ```
 
 `init` safely initializes a harness without overwriting an existing manifest.
@@ -45,18 +48,29 @@ builds require an explicitly verified immutable local schema source for
 the canonical `chameleon.yaml` manifest, location defaults, declared rule and
 agent sources, local skill Markdown resources, present `AGENTS.md` and
 `ROUTER.md`, readable adapter settings, OKF metadata profiles, duplicate role
-IDs, Markdown physical-line budgets, and present lock structure. Without
+IDs, active Agent description/body requirements, Markdown physical-line
+budgets, and present lock structure. Without
 `--root`, the nearest `chameleon.yaml` from the current directory upward is
 selected. An invalid explicit root is never bypassed.
 
 `rules add`, `rules delete`, and `rules sync` manage rule sources only inside
 `locations.rules.folder`. The leaf name plus directory-only dotted `--path`
 resolve once to a container-relative source and membership. `add` creates a
-minimal draft Guidance source and refreshes lazy routing; `delete` removes one
-registered regular source and its membership; `sync` reconciles only the
+minimal draft Guidance source and refreshes lazy routing, `delete` removes one
+registered regular source and its membership, and `sync` reconciles only the
 configured container or selected `--path` subtree, pruning selected missing
-membership and preserving unselected sources. All rule mutations share
-preflight, locking, fail-fast partial reports, and dry-run without writes.
+membership and preserving unselected sources.
+
+`agent add`, `agent delete`, and `agent sync` manage canonical Agent Markdown
+sources inside `locations.agents.folder` by portable frontmatter id. `add`
+derives and creates `<id>.md` as a minimal draft with relative membership,
+`delete` resolves one registered regular source by id, and `sync` reconciles
+the whole configured category without requiring filenames to match ids. Active
+stable Agent sources require a non-whitespace description and body, while
+drafts and unknown statuses remain inactive. Agent mutations leave `AGENTS.md`
+and `ROUTER.md` byte-unchanged. All rule and agent mutations share preflight,
+category confinement, membership validation, locking, fail-fast partial
+reports, and dry-run without writes.
 
 Version output prints the product version and source identity. Local builds use
 the `VERSION` file value and source `dev`. Exit codes are `0` for success with

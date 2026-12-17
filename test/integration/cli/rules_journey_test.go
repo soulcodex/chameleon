@@ -30,6 +30,9 @@ const (
 	testGoName       = "go"
 	testPathDdd      = "ddd"
 	testCommitted    = "Committed ("
+	testDryRunText   = "Dry run: true"
+	testErrorsZero   = "Errors (0)"
+	testWarningsZero = "Warnings (0)"
 	testSyncCommand  = "sync"
 	testDelete       = "delete"
 	testAdd          = "add"
@@ -69,7 +72,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	beforeDry := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testRules, testAdd, testGoName, testPathFlag, testPathDdd, testFormatFlag, testMarkdown, testDryRunFlag, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "Dry run: true") ||
+	if code != 0 || stderr != "" || !strings.Contains(stdout, testDryRunText) ||
 		!strings.Contains(stdout, "create "+testDraftRule) || !strings.Contains(stdout, "replace "+testManifestFile) {
 		t.Fatalf("dry-run add = exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
@@ -117,7 +120,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
 	if code != 0 || stderr != "" || !strings.Contains(stdout, "Warnings (1)") ||
 		!strings.Contains(stdout, "[rule.draft]") || !strings.Contains(stdout, testDraftRule) ||
-		!strings.Contains(stdout, "Errors (0)") {
+		!strings.Contains(stdout, testErrorsZero) {
 		t.Fatalf("check after add = exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
 
@@ -125,7 +128,7 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 	beforeSyncDry := treeSnapshot(t, root)
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted,
 		testRules, testSyncCommand, testPathFlag, testPathDdd, testDryRunFlag, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "Dry run: true") ||
+	if code != 0 || stderr != "" || !strings.Contains(stdout, testDryRunText) ||
 		!strings.Contains(stdout, "replace "+testManifestFile) || !strings.Contains(stdout, "replace "+testRouterFile) {
 		t.Fatalf("dry-run sync = exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
@@ -167,8 +170,8 @@ func TestRulesRestrictedPathPublicCLIJourney(t *testing.T) {
 		t.Fatal("delete changed unrelated active rule")
 	}
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testCheck, testRootFlag, testHarnessDir)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "Errors (0)") ||
-		!strings.Contains(stdout, "Warnings (0)") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, testErrorsZero) ||
+		!strings.Contains(stdout, testWarningsZero) {
 		t.Fatalf("final check = exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
 }

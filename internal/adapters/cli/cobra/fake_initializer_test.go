@@ -3,6 +3,7 @@ package cobra_test
 import (
 	"context"
 
+	"github.com/soulcodex/chameleon/internal/application/agent"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 )
@@ -25,4 +26,18 @@ func (noopRules) Delete(context.Context, rule.DeleteRequest) (rule.Report, error
 
 func (noopRules) Sync(context.Context, rule.SyncRequest) (rule.Report, error) {
 	return rule.Report{}, nil
+}
+
+type noopAgents struct{}
+
+func (noopAgents) Add(context.Context, agent.AddRequest) (agent.Report, error) {
+	return agent.Report{}, nil
+}
+
+func (noopAgents) Delete(context.Context, agent.DeleteRequest) (agent.Report, error) {
+	return agent.Report{}, nil
+}
+
+func (noopAgents) Sync(context.Context, agent.SyncRequest) (agent.Report, error) {
+	return agent.Report{}, nil
 }

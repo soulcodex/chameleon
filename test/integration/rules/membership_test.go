@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
-	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -37,7 +37,7 @@ const (
 func TestMembershipEditorPreservesManifestContextAndAliases(t *testing.T) {
 	validator := testValidator(t)
 	editor := manifestadapter.NewMembershipEditor(validator)
-	added, err := editor.EditRulesMembership([]byte(testPreservedManifest), rule.MembershipEdit{
+	added, err := editor.EditMembership([]byte(testPreservedManifest), source.CategoryRules, source.MembershipEdit{
 		Add: []harness.RelativePath{harness.RelativePath(testNestedEntry)},
 	})
 	if err != nil || !added.Changed || len(added.Findings) != 0 {
@@ -64,7 +64,7 @@ func TestMembershipEditorPreservesManifestContextAndAliases(t *testing.T) {
 		t.Fatalf("preserved manifest semantics changed: %#v", manifest)
 	}
 
-	removed, err := editor.EditRulesMembership(added.Data, rule.MembershipEdit{
+	removed, err := editor.EditMembership(added.Data, source.CategoryRules, source.MembershipEdit{
 		Remove: []harness.RelativePath{harness.RelativePath(testKeepEntry), harness.RelativePath(testNestedEntry)},
 	})
 	if err != nil || !removed.Changed || len(removed.Findings) != 0 {
@@ -85,11 +85,11 @@ func TestMembershipEditorPreservesManifestContextAndAliases(t *testing.T) {
 func TestMembershipEditorPreservesAbsentSchemaHintAndNoOp(t *testing.T) {
 	editor := manifestadapter.NewMembershipEditor(testValidator(t))
 	original := strings.TrimPrefix(testPreservedManifest, testSchemaHint+"\n")
-	noOp, err := editor.EditRulesMembership([]byte(original), rule.MembershipEdit{})
+	noOp, err := editor.EditMembership([]byte(original), source.CategoryRules, source.MembershipEdit{})
 	if err != nil || noOp.Changed || noOp.Data != nil || len(noOp.Findings) != 0 {
 		t.Fatalf("no-op edit = %#v err=%v", noOp, err)
 	}
-	added, err := editor.EditRulesMembership([]byte(original), rule.MembershipEdit{
+	added, err := editor.EditMembership([]byte(original), source.CategoryRules, source.MembershipEdit{
 		Add: []harness.RelativePath{harness.RelativePath(testNestedEntry)},
 	})
 	if err != nil || !added.Changed || len(added.Findings) != 0 {

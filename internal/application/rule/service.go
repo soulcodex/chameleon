@@ -6,6 +6,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
 
@@ -17,13 +18,13 @@ var errMembershipUnchanged = errors.New("rule membership editor produced no chan
 // Service owns rule source creation, deletion and selected reconciliation planning.
 type Service struct {
 	store    Store
-	editor   MembershipEditor
+	editor   source.MembershipEditor
 	markdown Markdown
 	planner  initialize.RoutingPlanner
 }
 
 // NewService constructs the rule use case from its narrow consumed ports.
-func NewService(store Store, editor MembershipEditor, markdown Markdown, planner initialize.RoutingPlanner) *Service {
+func NewService(store Store, editor source.MembershipEditor, markdown Markdown, planner initialize.RoutingPlanner) *Service {
 	return &Service{store: store, editor: editor, markdown: markdown, planner: planner}
 }
 

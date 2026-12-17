@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
-	"github.com/soulcodex/chameleon/internal/application/rule"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
@@ -44,20 +44,20 @@ func TestMembershipEditorRefusesAffectedAliasesAndReferencedAnchors(t *testing.T
 	testCases := []struct {
 		name     string
 		manifest string
-		edit     rule.MembershipEdit
+		edit     source.MembershipEdit
 	}{
-		{name: "shared entries sequence add", manifest: sharedSequence, edit: rule.MembershipEdit{Add: []harness.RelativePath{testEntryB}}},
-		{name: "shared entries sequence remove", manifest: sharedSequence, edit: rule.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
-		{name: "aliased entries value", manifest: aliasedEntries, edit: rule.MembershipEdit{Add: []harness.RelativePath{testEntryB}}},
-		{name: "shared navigation mapping", manifest: sharedRulesLocation, edit: rule.MembershipEdit{Add: []harness.RelativePath{testEntryA}}},
-		{name: "referenced entry anchor removed", manifest: sharedEntry, edit: rule.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
-		{name: "aliased selected item removed", manifest: selectedAlias, edit: rule.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
-		{name: "referenced path anchor removed", manifest: sharedPathAnchor, edit: rule.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
+		{name: "shared entries sequence add", manifest: sharedSequence, edit: source.MembershipEdit{Add: []harness.RelativePath{testEntryB}}},
+		{name: "shared entries sequence remove", manifest: sharedSequence, edit: source.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
+		{name: "aliased entries value", manifest: aliasedEntries, edit: source.MembershipEdit{Add: []harness.RelativePath{testEntryB}}},
+		{name: "shared navigation mapping", manifest: sharedRulesLocation, edit: source.MembershipEdit{Add: []harness.RelativePath{testEntryA}}},
+		{name: "referenced entry anchor removed", manifest: sharedEntry, edit: source.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
+		{name: "aliased selected item removed", manifest: selectedAlias, edit: source.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
+		{name: "referenced path anchor removed", manifest: sharedPathAnchor, edit: source.MembershipEdit{Remove: []harness.RelativePath{testEntryA}}},
 	}
 	editor := manifestadapter.NewMembershipEditor(testValidator(t))
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			result, err := editor.EditRulesMembership([]byte(testCase.manifest), testCase.edit)
+			result, err := editor.EditMembership([]byte(testCase.manifest), source.CategoryRules, testCase.edit)
 			if err != nil {
 				t.Fatalf("EditRulesMembership() error = %v", err)
 			}
@@ -79,7 +79,7 @@ func TestMembershipEditorAllowsUnrelatedLocalAliasRemoval(t *testing.T) {
 		"  agents:\n    folder: agents\n    entries:\n      - *shared_entry\n" + testManifestTail
 	validator := testValidator(t)
 	editor := manifestadapter.NewMembershipEditor(validator)
-	result, err := editor.EditRulesMembership([]byte(manifest), rule.MembershipEdit{
+	result, err := editor.EditMembership([]byte(manifest), source.CategoryRules, source.MembershipEdit{
 		Remove: []harness.RelativePath{testEntryB},
 	})
 	if err != nil || !result.Changed || len(result.Findings) != 0 {

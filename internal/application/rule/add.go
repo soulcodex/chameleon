@@ -6,6 +6,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -42,11 +43,11 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	}
 	draft := s.markdown.GuidanceDraft()
 	document, parseFindings := s.markdown.Parse(draft, string(sourcePath))
-	sources := make([]sourceDocument, 0, len(snapshot.Entries)+1)
+	sources := make([]source.Document, 0, len(snapshot.Entries)+1)
 	for _, entry := range snapshot.Entries {
-		sources = append(sources, sourceFromEntry(entry))
+		sources = append(sources, entry.SourceDocument())
 	}
-	sources = append(sources, sourceDocument{
+	sources = append(sources, source.Document{
 		Path: target.RelativePath, Raw: draft, Document: document, Findings: parseFindings,
 	})
 	conflicts = append(conflicts, validateSources(snapshot.Manifest, sources)...)
@@ -63,7 +64,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 	if len(routingConflicts) > 0 {
 		return conflictReport(request.DryRun, routingConflicts), nil
 	}
-	edited, err := s.editor.EditRulesMembership(snapshot.ManifestSnapshot.Data, MembershipEdit{
+	edited, err := s.editor.EditMembership(snapshot.ManifestSnapshot.Data, source.CategoryRules, source.MembershipEdit{
 		Add: []harness.RelativePath{target.RelativePath},
 	})
 	if err != nil {

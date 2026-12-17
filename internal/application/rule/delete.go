@@ -5,6 +5,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -36,12 +37,12 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
-	sources := make([]sourceDocument, 0, len(snapshot.Entries))
+	sources := make([]source.Document, 0, len(snapshot.Entries))
 	for _, entry := range snapshot.Entries {
 		if entry.Path == target.RelativePath {
 			continue
 		}
-		sources = append(sources, sourceFromEntry(entry))
+		sources = append(sources, entry.SourceDocument())
 	}
 	conflicts = append(conflicts, validateSources(snapshot.Manifest, sources)...)
 	if len(conflicts) > 0 {
@@ -57,7 +58,7 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 	if len(routingConflicts) > 0 {
 		return conflictReport(request.DryRun, routingConflicts), nil
 	}
-	edited, err := s.editor.EditRulesMembership(snapshot.ManifestSnapshot.Data, MembershipEdit{
+	edited, err := s.editor.EditMembership(snapshot.ManifestSnapshot.Data, source.CategoryRules, source.MembershipEdit{
 		Remove: []harness.RelativePath{target.RelativePath},
 	})
 	if err != nil {

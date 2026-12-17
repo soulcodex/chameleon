@@ -7,6 +7,7 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 )
 
@@ -49,7 +50,7 @@ func (c *CLI) rulesAddCommand() *spf13cobra.Command {
 		Short: rulesAddShort,
 		Args:  spf13cobra.ExactArgs(1),
 		RunE: func(command *spf13cobra.Command, args []string) error {
-			selection, err := ruleRootSelection(command)
+			selection, err := rootSelection(command)
 			if err != nil {
 				return err
 			}
@@ -60,7 +61,7 @@ func (c *CLI) rulesAddCommand() *spf13cobra.Command {
 				Format:    formatValue,
 				DryRun:    dryRun,
 			})
-			return c.writeRuleReport(report, runErr)
+			return c.writeMutationReport(report, runErr)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -77,7 +78,7 @@ func (c *CLI) rulesDeleteCommand() *spf13cobra.Command {
 		Short: rulesDeleteShort,
 		Args:  spf13cobra.ExactArgs(1),
 		RunE: func(command *spf13cobra.Command, args []string) error {
-			selection, err := ruleRootSelection(command)
+			selection, err := rootSelection(command)
 			if err != nil {
 				return err
 			}
@@ -87,7 +88,7 @@ func (c *CLI) rulesDeleteCommand() *spf13cobra.Command {
 				Path:      pathValue,
 				DryRun:    dryRun,
 			})
-			return c.writeRuleReport(report, runErr)
+			return c.writeMutationReport(report, runErr)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -103,7 +104,7 @@ func (c *CLI) rulesSyncCommand() *spf13cobra.Command {
 		Short: rulesSyncShort,
 		Args:  spf13cobra.NoArgs,
 		RunE: func(command *spf13cobra.Command, _ []string) error {
-			selection, err := ruleRootSelection(command)
+			selection, err := rootSelection(command)
 			if err != nil {
 				return err
 			}
@@ -112,7 +113,7 @@ func (c *CLI) rulesSyncCommand() *spf13cobra.Command {
 				Path:      pathValue,
 				DryRun:    dryRun,
 			})
-			return c.writeRuleReport(report, runErr)
+			return c.writeMutationReport(report, runErr)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -120,7 +121,7 @@ func (c *CLI) rulesSyncCommand() *spf13cobra.Command {
 	return command
 }
 
-func ruleRootSelection(command *spf13cobra.Command) (check.RootSelection, error) {
+func rootSelection(command *spf13cobra.Command) (check.RootSelection, error) {
 	rootPath, err := command.Flags().GetString(rootFlagName)
 	if err != nil {
 		return check.RootSelection{}, err
@@ -131,7 +132,7 @@ func ruleRootSelection(command *spf13cobra.Command) (check.RootSelection, error)
 	}, nil
 }
 
-func (c *CLI) writeRuleReport(report rule.Report, runErr error) error {
+func (c *CLI) writeMutationReport(report initialize.Report, runErr error) error {
 	if runErr != nil {
 		if report.Renderable() {
 			if err := c.renderer.WriteInitReport(report, output.FormatText); err != nil {
