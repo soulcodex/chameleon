@@ -10,11 +10,9 @@ import (
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
-	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
 type scriptedInitializer struct {
@@ -31,8 +29,7 @@ func (s *scriptedInitializer) Init(_ context.Context, request initialize.Request
 }
 
 func newInitCLI(initializer cobracli.Initializer, stdout, stderr *bytes.Buffer) *cobracli.CLI {
-	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	return cobracli.New(service, newChecker(), initializer, output.New(stdout), stdout, stderr)
+	return cobracli.New(testIdentity(), newChecker(), initializer, output.New(stdout), stdout, stderr)
 }
 
 func runInitCLI(t *testing.T, initializer *scriptedInitializer, args ...string) (int, string, string) {
@@ -156,8 +153,7 @@ func TestInitPartialCommitRendersBeforeError(t *testing.T) {
 		t.Fatalf("concise error missing: %q", stderr)
 	}
 	var outputBuffer, errorBuffer bytes.Buffer
-	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	cli := cobracli.New(service, newChecker(), &scriptedInitializer{report: initializer.report},
+	cli := cobracli.New(testIdentity(), newChecker(), &scriptedInitializer{report: initializer.report},
 		output.New(failingWriter{}), &outputBuffer, &errorBuffer)
 	code = cli.Run(context.Background(), []string{testInitCommand})
 	if code != cobracli.ExitInvocation || !strings.Contains(errorBuffer.String(), testOutputUnavailable) {

@@ -12,9 +12,6 @@ func (l *loader) loadManifest() error {
 	}
 	data, outcome, err := readContained(l.root, manifestName)
 	if outcome != outcomeOK {
-		if outcome == outcomeFatal {
-			return err
-		}
 		if outcome == outcomeMissing {
 			return errRootManifest
 		}

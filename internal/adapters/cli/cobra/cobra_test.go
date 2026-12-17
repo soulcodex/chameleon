@@ -11,7 +11,6 @@ import (
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/check"
-	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
 const (
@@ -48,9 +47,12 @@ func newChecker() check.UseCase {
 	return check.New(emptySource{})
 }
 
+func testIdentity() application.Identity {
+	return application.Identity{Product: application.ProductName, Version: testVersion, Source: testSourceRelease}
+}
+
 func newCLI(stdout *bytes.Buffer, renderer output.Renderer, stderr *bytes.Buffer) *cobracli.CLI {
-	service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-	return cobracli.New(service, newChecker(), noopInitializer{}, renderer, stdout, stderr)
+	return cobracli.New(testIdentity(), newChecker(), noopInitializer{}, renderer, stdout, stderr)
 }
 
 func requireExitCode(t *testing.T, got, want int) {
@@ -160,8 +162,7 @@ func TestRunOutputWriteFailureReturnsInvocationExit(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			service := application.New(buildversion.Info{Version: testVersion, Source: testSourceRelease})
-			cli := cobracli.New(service, newChecker(), noopInitializer{}, output.New(failingWriter{}), failingWriter{}, &stderr)
+			cli := cobracli.New(testIdentity(), newChecker(), noopInitializer{}, output.New(failingWriter{}), failingWriter{}, &stderr)
 
 			exitCode := cli.Run(context.Background(), testCase.args)
 

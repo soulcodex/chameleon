@@ -1,6 +1,9 @@
 package filesystem_test
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,6 +99,51 @@ func TestCustomLocationsResolveConfiguredSourcesOnce(t *testing.T) {
 	report := runReport(t, root, explicitRoot(root))
 	if report.HasErrors() || len(report.Warnings) != 0 {
 		t.Fatalf("report = %#v, want clean", report)
+	}
+}
+
+func TestUnreadableSourceReturnsFatalError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires non-root permission denial for unreadable source")
+	}
+	testCases := []struct {
+		name     string
+		manifest string
+		file     string
+		content  string
+	}{
+		{
+			name: "declared rule",
+			manifest: `api_version: chameleon.soulcodex.link/v1alpha
+locations:
+  rules:
+    entries:
+      - path: a.md
+`,
+			file:    testRulesA,
+			content: testRuleFront + "body\n",
+		},
+		{
+			name:     "optional root control",
+			manifest: minimalManifest,
+			file:     testAgentsFile,
+			content:  "# Instructions\n",
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeHarnessFile(t, root, testManifestFile, testCase.manifest)
+			writeHarnessFile(t, root, testCase.file, testCase.content)
+			path := filepath.Join(root, filepath.FromSlash(testCase.file))
+			if err := os.Chmod(path, 0o000); err != nil {
+				t.Fatalf("chmod %s: %v", testCase.file, err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+			if _, err := newSource(t, root).Load(context.Background(), check.Request{Root: explicitRoot(root)}); err == nil {
+				t.Fatalf("Load() succeeded for unreadable %s", testCase.file)
+			}
+		})
 	}
 }
 

@@ -110,6 +110,52 @@ locations:
 	}
 }
 
+func TestSkillScopesKeepIndependentRootsAndMissingStates(t *testing.T) {
+	root := t.TempDir()
+	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha
+locations:
+  skills:
+    folder: skill-store
+    scopes:
+      alpha: {path: alpha-root}
+      beta: {path: beta-root}
+      gamma: {path: gamma-root}
+    entries:
+      - id: alpha-skill
+        scope: alpha
+        source: {type: local, path: bundle}
+      - id: beta-skill
+        scope: beta
+        source: {type: local, path: bundle}
+      - id: gamma-skill
+        scope: gamma
+        source: {type: local, path: bundle}
+`)
+	writeHarnessFile(t, root, "skill-store/alpha-root/bundle/SKILL.md", "# ALPHA_SCOPE_MARKER\n")
+	writeHarnessFile(t, root, "skill-store/beta-root/bundle/SKILL.md", "# BETA_SCOPE_MARKER\n")
+
+	snapshot := loadSnapshot(t, root, explicitRoot(root))
+	loaded := make(map[string]string, len(snapshot.Resources))
+	for _, resource := range snapshot.Resources {
+		loaded[resource.Path] = string(resource.Raw)
+	}
+	alphaPath := "skill-store/alpha-root/bundle/SKILL.md"
+	betaPath := "skill-store/beta-root/bundle/SKILL.md"
+	if !strings.Contains(loaded[alphaPath], "ALPHA_SCOPE_MARKER") || strings.Contains(loaded[alphaPath], "BETA_SCOPE_MARKER") {
+		t.Fatalf("alpha scope resource = %q", loaded[alphaPath])
+	}
+	if !strings.Contains(loaded[betaPath], "BETA_SCOPE_MARKER") || strings.Contains(loaded[betaPath], "ALPHA_SCOPE_MARKER") {
+		t.Fatalf("beta scope resource = %q", loaded[betaPath])
+	}
+	if len(snapshot.Resources) != 2 {
+		t.Fatalf("resources = %#v, want only present scopes", snapshot.Resources)
+	}
+	if len(snapshot.Findings) != 1 || snapshot.Findings[0].Code != testCodeMissing ||
+		snapshot.Findings[0].Path != "skill-store/gamma-root/bundle" {
+		t.Fatalf("findings = %#v, want missing gamma scope source", snapshot.Findings)
+	}
+}
+
 func TestMissingLocalSkillAndAdapterSettingsReportResolvedPaths(t *testing.T) {
 	root := t.TempDir()
 	writeHarnessFile(t, root, testManifestFile, `api_version: chameleon.soulcodex.link/v1alpha

@@ -5,10 +5,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
+
+type skillScope struct {
+	root  *os.Root
+	state categoryState
+}
 
 func (l *loader) loadSkills() error {
 	skills := l.snapshot.Manifest.Locations.Skills
@@ -22,8 +26,7 @@ func (l *loader) loadSkills() error {
 	if state == categoryInvalid {
 		return nil
 	}
-	scopeRoots := make(map[harness.PortableID]*os.Root)
-	scopeStates := make(map[harness.PortableID]categoryState)
+	scopes := make(map[harness.PortableID]skillScope)
 	if state == categoryPresent {
 		for _, scopeID := range sortedScopes(skills.Scopes) {
 			scopePath := skills.Scopes[scopeID]
@@ -35,9 +38,8 @@ func (l *loader) loadSkills() error {
 			if err != nil {
 				return err
 			}
-			scopeStates[scopeID] = scopeState
+			scopes[scopeID] = skillScope{root: scopeRoot, state: scopeState}
 			if scopeRoot != nil {
-				scopeRoots[scopeID] = scopeRoot
 				defer func(root *os.Root) { _ = root.Close() }(scopeRoot)
 			}
 		}
@@ -55,18 +57,15 @@ func (l *loader) loadSkills() error {
 			continue
 		}
 		baseHarness := string(basePath)
-		if state == categoryAbsent || scopeStates[entry.Scope] == categoryAbsent {
+		scope := scopes[entry.Scope]
+		if state == categoryAbsent || scope.state == categoryAbsent {
 			l.addError(codeResourceMissing, baseHarness, messageMissing, fixMissing)
 			continue
 		}
-		if state == categoryInvalid || scopeStates[entry.Scope] == categoryInvalid {
+		if scope.state == categoryInvalid || scope.root == nil {
 			continue
 		}
-		scopeRoot := scopeRoots[entry.Scope]
-		if scopeRoot == nil {
-			continue
-		}
-		if err := l.loadSkillSource(scopeRoot, entry.Source.Path, baseHarness, seen); err != nil {
+		if err := l.loadSkillSource(scope.root, entry.Source.Path, baseHarness, seen); err != nil {
 			return err
 		}
 	}
@@ -76,9 +75,6 @@ func (l *loader) loadSkills() error {
 func (l *loader) loadSkillSource(scopeRoot *os.Root, sourcePath harness.RelativePath, baseHarness string, seen map[string]bool) error {
 	info, outcome, err := statContained(scopeRoot, string(sourcePath))
 	if outcome != outcomeOK {
-		if outcome == outcomeFatal {
-			return err
-		}
 		return l.recordOutcome(outcome, baseHarness, err)
 	}
 	if info.IsDir() {
@@ -93,9 +89,6 @@ func (l *loader) loadSkillSource(scopeRoot *os.Root, sourcePath harness.Relative
 	}
 	data, outcome, err := readContained(scopeRoot, string(sourcePath))
 	if outcome != outcomeOK {
-		if outcome == outcomeFatal {
-			return err
-		}
 		return l.recordOutcome(outcome, baseHarness, err)
 	}
 	return l.addSkillMarkdown(baseHarness, data, seen)
@@ -158,9 +151,6 @@ func (l *loader) walkSkillDirectory(scopeRoot *os.Root, relDir, harnessDir strin
 func (l *loader) readSkillMarkdown(scopeRoot *os.Root, childRel, childHarness string, seen map[string]bool) error {
 	data, outcome, err := readContained(scopeRoot, childRel)
 	if outcome != outcomeOK {
-		if outcome == outcomeFatal {
-			return err
-		}
 		return l.recordOutcome(outcome, childHarness, err)
 	}
 	return l.addSkillMarkdown(childHarness, data, seen)
@@ -171,14 +161,7 @@ func (l *loader) addSkillMarkdown(path string, data []byte, seen map[string]bool
 		return nil
 	}
 	seen[path] = true
-	document, findings := markdown.Parse(data, path)
-	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
-	l.snapshot.Resources = append(l.snapshot.Resources, check.Resource{
-		Kind:     check.ResourceSkillMarkdown,
-		Path:     path,
-		Raw:      data,
-		Document: &document,
-	})
+	l.addMarkdownResource(check.ResourceSkillMarkdown, path, data)
 	return nil
 }
 

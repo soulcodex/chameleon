@@ -42,8 +42,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	mutator := filesystem.NewMutator(cwd, validator)
 	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
 	initializer := initialize.NewService(mutator, generator, routeradapter.New())
-	service := application.New(info)
+	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
 	renderer := output.New(stdout)
-	cli := cobracli.New(service, checker, initializer, renderer, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, renderer, stdout, stderr)
 	return cli.Run(ctx, args)
 }

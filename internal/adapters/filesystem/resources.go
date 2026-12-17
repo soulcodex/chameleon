@@ -73,24 +73,25 @@ func (l *loader) loadConceptCategory(kind check.ResourceKind, folder harness.Fol
 		}
 		data, outcome, err := readContained(root, string(entry))
 		if outcome != outcomeOK {
-			if outcome == outcomeFatal {
-				return err
-			}
 			if err := l.recordOutcome(outcome, harnessPath, err); err != nil {
 				return err
 			}
 			continue
 		}
-		document, findings := markdown.Parse(data, harnessPath)
-		l.snapshot.Findings = append(l.snapshot.Findings, findings...)
-		l.snapshot.Resources = append(l.snapshot.Resources, check.Resource{
-			Kind:     kind,
-			Path:     harnessPath,
-			Raw:      data,
-			Document: &document,
-		})
+		l.addMarkdownResource(kind, harnessPath, data)
 	}
 	return nil
+}
+
+func (l *loader) addMarkdownResource(kind check.ResourceKind, path string, data []byte) {
+	document, findings := markdown.Parse(data, path)
+	l.snapshot.Findings = append(l.snapshot.Findings, findings...)
+	l.snapshot.Resources = append(l.snapshot.Resources, check.Resource{
+		Kind:     kind,
+		Path:     path,
+		Raw:      data,
+		Document: &document,
+	})
 }
 
 func (l *loader) loadAdapters() error {
@@ -116,9 +117,6 @@ func (l *loader) loadAdapters() error {
 		}
 		data, outcome, err := readContained(root, string(entry.Path))
 		if outcome != outcomeOK {
-			if outcome == outcomeFatal {
-				return err
-			}
 			if err := l.recordOutcome(outcome, harnessPath, err); err != nil {
 				return err
 			}
@@ -144,22 +142,12 @@ func (l *loader) loadRootDocuments() error {
 			continue
 		}
 		if outcome != outcomeOK {
-			if outcome == outcomeFatal {
-				return err
-			}
 			if err := l.recordOutcome(outcome, name, err); err != nil {
 				return err
 			}
 			continue
 		}
-		document, findings := markdown.Parse(data, name)
-		l.snapshot.Findings = append(l.snapshot.Findings, findings...)
-		l.snapshot.Resources = append(l.snapshot.Resources, check.Resource{
-			Kind:     check.ResourceRootMarkdown,
-			Path:     name,
-			Raw:      data,
-			Document: &document,
-		})
+		l.addMarkdownResource(check.ResourceRootMarkdown, name, data)
 	}
 	return nil
 }
@@ -173,9 +161,6 @@ func (l *loader) loadLock() error {
 		return nil
 	}
 	if outcome != outcomeOK {
-		if outcome == outcomeFatal {
-			return err
-		}
 		return l.recordOutcome(outcome, lockFileName, err)
 	}
 	value, decodeErr := jsonadapter.Decode(data)
