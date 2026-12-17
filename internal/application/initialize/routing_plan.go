@@ -33,6 +33,9 @@ func NewRoutingPlanner(renderer Renderer) RoutingPlanner {
 
 // Plan validates existing routing ownership and returns derived AGENTS/ROUTER actions or conflicts.
 func (p RoutingPlanner) Plan(input RoutingInput) ([]diagnostic.Diagnostic, []change.Action) {
+	if conflicts := targetConflicts(input.Agents, input.Router); len(conflicts) > 0 {
+		return conflicts, nil
+	}
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	section := AgentsSection{}
 	if input.Agents.Exists {
