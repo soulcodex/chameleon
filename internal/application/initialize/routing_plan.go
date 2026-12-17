@@ -92,23 +92,23 @@ func (p RoutingPlanner) Plan(input RoutingInput) ([]diagnostic.Diagnostic, []cha
 	}
 	actions := make([]change.Action, 0)
 	if !input.Agents.Exists {
-		actions = append(actions, createAction(agentsName, agentsData))
+		actions = append(actions, change.CreateAction(agentsName, agentsData))
 	} else if !bytes.Equal(input.Agents.Data, agentsData) {
-		actions = append(actions, replaceAction(agentsName, agentsData, input.Agents))
+		actions = append(actions, change.ReplaceAction(agentsName, agentsData, input.Agents))
 	}
 	if input.Mode == harness.RouterFile {
 		switch {
 		case ownedFileRouter:
 			if !bytes.Equal(input.Router.Data, routerData) {
-				actions = append(actions, replaceAction(routerName, routerData, input.Router))
+				actions = append(actions, change.ReplaceAction(routerName, routerData, input.Router))
 			}
 		case !input.Router.Exists:
-			actions = append(actions, createAction(routerName, routerData))
+			actions = append(actions, change.CreateAction(routerName, routerData))
 		}
 	} else if ownedFileRouter && input.Router.Exists {
-		actions = append(actions, removeAction(routerName, input.Router))
+		actions = append(actions, change.RemoveAction(routerName, input.Router))
 	}
-	sortActions(actions)
+	change.SortActions(actions)
 	return nil, actions
 }
 

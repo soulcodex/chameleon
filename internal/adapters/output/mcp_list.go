@@ -1,11 +1,8 @@
 package output
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"text/tabwriter"
 
@@ -38,10 +35,7 @@ func (r Renderer) WriteMCPList(summaries []mcpdomain.Summary, format Format) err
 	if err != nil {
 		return fmt.Errorf(errEncodeReport, err)
 	}
-	if _, err := io.WriteString(r.out, payload); err != nil {
-		return fmt.Errorf(errWriteReport, err)
-	}
-	return nil
+	return r.writePayload(payload)
 }
 
 func renderMCPListText(summaries []mcpdomain.Summary) (string, error) {
@@ -70,12 +64,5 @@ func renderMCPListJSON(summaries []mcpdomain.Summary) (string, error) {
 			Enabled:   summary.Enabled,
 		})
 	}
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(items); err != nil {
-		return "", err
-	}
-	return buffer.String(), nil
+	return encodeJSON(items)
 }

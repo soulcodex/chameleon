@@ -13,16 +13,16 @@ import (
 )
 
 // Add creates one minimal inactive Guidance draft, registers its relative membership and refreshes derived routing.
-func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
+func (s *Service) Add(ctx context.Context, request AddRequest) (change.Report, error) {
 	if err := ctx.Err(); err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	if request.Format != SourceFormatMarkdown {
-		return Report{}, ErrUnsupportedFormat
+		return change.Report{}, ErrUnsupportedFormat
 	}
 	target, err := guidance.ParseRuleTarget(request.Name, request.Path)
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	snapshot, err := s.store.LoadRules(ctx, LoadRequest{
 		Selection:     request.Selection,
@@ -30,7 +30,7 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 		Target:        target.RelativePath,
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	conflicts := baseConflicts(snapshot)
 	if len(conflicts) > 0 {
@@ -68,21 +68,21 @@ func (s *Service) Add(ctx context.Context, request AddRequest) (Report, error) {
 		Add: []harness.RelativePath{target.RelativePath},
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {
-		return Report{}, errMembershipUnchanged
+		return change.Report{}, errMembershipUnchanged
 	}
 	actions := make([]change.Action, 0, len(snapshot.Target.MissingDirectories)+3+len(routingActions))
 	for _, directory := range snapshot.Target.MissingDirectories {
-		actions = append(actions, directoryAction(directory))
+		actions = append(actions, change.DirectoryAction(directory))
 	}
 	actions = append(actions,
-		createAction(string(sourcePath), draft),
-		replaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
+		change.CreateAction(string(sourcePath), draft),
+		change.ReplaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
 	)
 	actions = append(actions, routingActions...)
 	return s.finish(ctx, snapshot.Root, request.DryRun, actions)

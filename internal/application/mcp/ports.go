@@ -5,15 +5,11 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
-
-// Report is the shared content-free mutation report type.
-type Report = initialize.Report
 
 // AddRequest is one mcp add invocation mapped from CLI input.
 type AddRequest struct {

@@ -5,7 +5,10 @@ import (
 
 	spf13cobra "github.com/spf13/cobra"
 
+	"github.com/soulcodex/chameleon/internal/adapters/output"
+
 	"github.com/soulcodex/chameleon/internal/application/agent"
+	"github.com/soulcodex/chameleon/internal/application/change"
 )
 
 const (
@@ -21,9 +24,9 @@ const (
 
 // Agents is the narrow agent mutation use-case consumed by the CLI.
 type Agents interface {
-	Add(ctx context.Context, request agent.AddRequest) (agent.Report, error)
-	Delete(ctx context.Context, request agent.DeleteRequest) (agent.Report, error)
-	Sync(ctx context.Context, request agent.SyncRequest) (agent.Report, error)
+	Add(ctx context.Context, request agent.AddRequest) (change.Report, error)
+	Delete(ctx context.Context, request agent.DeleteRequest) (change.Report, error)
+	Sync(ctx context.Context, request agent.SyncRequest) (change.Report, error)
 }
 
 func (c *CLI) agentCommand() *spf13cobra.Command {
@@ -51,7 +54,7 @@ func (c *CLI) agentAddCommand() *spf13cobra.Command {
 				ID:        args[0],
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().BoolVar(&dryRun, dryRunFlagName, false, dryRunFlagUsage)
@@ -74,7 +77,7 @@ func (c *CLI) agentDeleteCommand() *spf13cobra.Command {
 				ID:        args[0],
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().BoolVar(&dryRun, dryRunFlagName, false, dryRunFlagUsage)
@@ -96,7 +99,7 @@ func (c *CLI) agentSyncCommand() *spf13cobra.Command {
 				Selection: selection,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().BoolVar(&dryRun, dryRunFlagName, false, dryRunFlagUsage)

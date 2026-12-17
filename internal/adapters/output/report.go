@@ -1,11 +1,8 @@
 package output
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
@@ -46,19 +43,13 @@ func ParseFormat(raw string) (Format, error) {
 func (r Renderer) WriteReport(report check.Report, format Format) error {
 	switch format {
 	case FormatText:
-		if _, err := io.WriteString(r.out, renderText(report)); err != nil {
-			return fmt.Errorf(errWriteReport, err)
-		}
-		return nil
+		return r.writePayload(renderText(report))
 	case FormatJSON:
 		payload, err := renderJSON(report)
 		if err != nil {
 			return fmt.Errorf(errEncodeReport, err)
 		}
-		if _, err := io.WriteString(r.out, payload); err != nil {
-			return fmt.Errorf(errWriteReport, err)
-		}
-		return nil
+		return r.writePayload(payload)
 	default:
 		return errors.New(errFormat)
 	}
@@ -113,18 +104,10 @@ type reportJSON struct {
 }
 
 func renderJSON(report check.Report) (string, error) {
-	payload := reportJSON{
+	return encodeJSON(reportJSON{
 		Errors:   diagnosticsJSON(report.Errors),
 		Warnings: diagnosticsJSON(report.Warnings),
-	}
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(payload); err != nil {
-		return "", err
-	}
-	return buffer.String(), nil
+	})
 }
 
 func diagnosticsJSON(findings []diagnostic.Diagnostic) []diagnosticJSON {

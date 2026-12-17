@@ -2,15 +2,11 @@
 package agent
 
 import (
-	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
-
-// Report is the shared content-free mutation report type.
-type Report = initialize.Report
 
 // AddRequest is one agent add invocation mapped from CLI input.
 type AddRequest struct {

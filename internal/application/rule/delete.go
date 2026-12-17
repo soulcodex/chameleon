@@ -12,13 +12,13 @@ import (
 )
 
 // Delete removes exactly one registered regular selected rule source and its membership.
-func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, error) {
+func (s *Service) Delete(ctx context.Context, request DeleteRequest) (change.Report, error) {
 	if err := ctx.Err(); err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	target, err := guidance.ParseRuleTarget(request.Name, request.Path)
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	snapshot, err := s.store.LoadRules(ctx, LoadRequest{
 		Selection:     request.Selection,
@@ -26,7 +26,7 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 		Target:        target.RelativePath,
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	conflicts := baseConflicts(snapshot)
 	if len(conflicts) > 0 {
@@ -62,18 +62,18 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 		Remove: []harness.RelativePath{target.RelativePath},
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {
-		return Report{}, errMembershipUnchanged
+		return change.Report{}, errMembershipUnchanged
 	}
 	actions := make([]change.Action, 0, deleteBaseActionCount+len(routingActions))
 	actions = append(actions,
-		removeAction(string(sourcePath), snapshot.Target.Snapshot),
-		replaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
+		change.RemoveAction(string(sourcePath), snapshot.Target.Snapshot),
+		change.ReplaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
 	)
 	actions = append(actions, routingActions...)
 	return s.finish(ctx, snapshot.Root, request.DryRun, actions)

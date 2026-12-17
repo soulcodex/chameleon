@@ -22,24 +22,15 @@ func NewService(store Store, editor ManifestEditor, parser DeclarationParser, pr
 	return &Service{store: store, editor: editor, parser: parser, presence: presence}
 }
 
-func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) Report {
-	return Report{DryRun: dryRun, Conflicts: sortConflicts(conflicts)}
+func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) change.Report {
+	return change.Report{DryRun: dryRun, Conflicts: change.SortConflicts(conflicts)}
 }
 
-func (s *Service) finish(ctx context.Context, snapshot Snapshot, dryRun bool, edit ManifestEdit) (Report, error) {
-	plan := change.Plan{Actions: []change.Action{{
-		Kind:     change.Replace,
-		Path:     manifestName,
-		Data:     edit.Data,
-		Expected: snapshot.ManifestSnapshot,
-	}}}
-	report := Report{DryRun: dryRun, Proposed: plan.Summarize()}
-	if dryRun {
-		return report, nil
-	}
-	outcome, err := s.store.Commit(ctx, snapshot.Root, plan)
-	applyOutcome(&report, outcome)
-	return report, err
+func (s *Service) finish(ctx context.Context, snapshot Snapshot, dryRun bool, edit ManifestEdit) (change.Report, error) {
+	plan := change.Plan{Actions: []change.Action{
+		change.ReplaceAction(manifestName, edit.Data, snapshot.ManifestSnapshot),
+	}}
+	return change.Execute(ctx, s.store, snapshot.Root, dryRun, plan)
 }
 
 func (s *Service) proposedConflicts(manifest harness.Manifest, states map[harness.PortableID]mcpdomain.DirectoryState) []diagnostic.Diagnostic {

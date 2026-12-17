@@ -5,7 +5,6 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
@@ -14,9 +13,6 @@ import (
 
 // SourceFormatMarkdown is the only accepted rule source format for add.
 const SourceFormatMarkdown = "markdown"
-
-// Report is the shared content-free mutation report type.
-type Report = initialize.Report
 
 // AddRequest is one rules add invocation mapped from CLI input.
 type AddRequest struct {

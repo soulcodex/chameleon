@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
@@ -42,7 +43,7 @@ func (l Lister) List(ctx context.Context, request ListRequest) (ListReport, erro
 		))
 	}
 	if len(conflicts) > 0 {
-		return ListReport{Conflicts: sortConflicts(conflicts)}, nil
+		return ListReport{Conflicts: change.SortConflicts(conflicts)}, nil
 	}
 	summaries := mcpdomain.Summaries(snapshot.Manifest.MCP)
 	if !hasFilter {

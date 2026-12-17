@@ -11,13 +11,13 @@ import (
 )
 
 // Sync reconciles valid selected sources and prunes selected missing membership before routing validation.
-func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error) {
+func (s *Service) Sync(ctx context.Context, request SyncRequest) (change.Report, error) {
 	if err := ctx.Err(); err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	selection, err := guidance.ParseRuleSelection(request.Path)
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	snapshot, err := s.store.LoadRules(ctx, LoadRequest{
 		Selection:  request.Selection,
@@ -25,7 +25,7 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error)
 		ScanPrefix: selection.Prefix,
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	conflicts := baseConflicts(snapshot)
 	if len(conflicts) > 0 {
@@ -49,13 +49,13 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error)
 			Add: reconciled.Additions, Remove: reconciled.Removals,
 		})
 		if err != nil {
-			return Report{}, err
+			return change.Report{}, err
 		}
 		if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 			return conflictReport(request.DryRun, editConflicts), nil
 		}
 		if !edited.Changed {
-			return Report{}, errMembershipUnchanged
+			return change.Report{}, errMembershipUnchanged
 		}
 	}
 	routingConflicts, routingActions := s.planner.Plan(initialize.RoutingInput{
@@ -70,7 +70,7 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (Report, error)
 	}
 	actions := make([]change.Action, 0, 1+len(routingActions))
 	if edited.Changed {
-		actions = append(actions, replaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot))
+		actions = append(actions, change.ReplaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot))
 	}
 	actions = append(actions, routingActions...)
 	return s.finish(ctx, snapshot.Root, request.DryRun, actions)

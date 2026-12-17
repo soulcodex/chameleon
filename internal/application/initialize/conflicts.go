@@ -1,8 +1,6 @@
 package initialize
 
 import (
-	"sort"
-
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
@@ -42,27 +40,6 @@ func targetConflicts(agents, router change.Snapshot) []diagnostic.Diagnostic {
 		))
 	}
 	return conflicts
-}
-
-func sortConflicts(conflicts []diagnostic.Diagnostic) []diagnostic.Diagnostic {
-	ordered := append([]diagnostic.Diagnostic(nil), conflicts...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		left, right := ordered[i], ordered[j]
-		if left.Path != right.Path {
-			return left.Path < right.Path
-		}
-		if left.Code != right.Code {
-			return left.Code < right.Code
-		}
-		if left.Line != right.Line {
-			return left.Line < right.Line
-		}
-		if left.Column != right.Column {
-			return left.Column < right.Column
-		}
-		return left.Message < right.Message
-	})
-	return ordered
 }
 
 func conflict(code, path, message, fix string) diagnostic.Diagnostic {

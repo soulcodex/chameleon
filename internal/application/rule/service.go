@@ -28,18 +28,11 @@ func NewService(store Store, editor source.MembershipEditor, markdown Markdown, 
 	return &Service{store: store, editor: editor, markdown: markdown, planner: planner}
 }
 
-func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) Report {
-	return Report{DryRun: dryRun, Conflicts: sortConflicts(conflicts)}
+func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) change.Report {
+	return change.Report{DryRun: dryRun, Conflicts: change.SortConflicts(conflicts)}
 }
 
-func (s *Service) finish(ctx context.Context, root string, dryRun bool, actions []change.Action) (Report, error) {
-	sortActions(actions)
-	plan := change.Plan{Actions: actions}
-	report := Report{DryRun: dryRun, Proposed: plan.Summarize()}
-	if dryRun || len(actions) == 0 {
-		return report, nil
-	}
-	outcome, err := s.store.Commit(ctx, root, plan)
-	applyOutcome(&report, outcome)
-	return report, err
+func (s *Service) finish(ctx context.Context, root string, dryRun bool, actions []change.Action) (change.Report, error) {
+	change.SortActions(actions)
+	return change.Execute(ctx, s.store, root, dryRun, change.Plan{Actions: actions})
 }

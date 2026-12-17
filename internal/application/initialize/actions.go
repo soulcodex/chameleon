@@ -1,30 +1,11 @@
 package initialize
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
-
-func createAction(path string, data []byte) change.Action {
-	return change.Action{Kind: change.Create, Path: path, Data: data}
-}
-
-func replaceAction(path string, data []byte, existing change.Snapshot) change.Action {
-	return change.Action{Kind: change.Replace, Path: path, Data: data, Expected: existing}
-}
-
-func removeAction(path string, existing change.Snapshot) change.Action {
-	return change.Action{Kind: change.Remove, Path: path, Expected: existing}
-}
-
-func sortActions(actions []change.Action) {
-	sort.SliceStable(actions, func(i, j int) bool {
-		return actions[i].Path < actions[j].Path
-	})
-}
 
 func ensureStateIgnore(existing change.Snapshot, folder harness.Folder, eol string) (change.Action, bool) {
 	if eol == "" {
@@ -32,7 +13,7 @@ func ensureStateIgnore(existing change.Snapshot, folder harness.Folder, eol stri
 	}
 	entry := string(folder) + "/"
 	if !existing.Exists {
-		return createAction(gitignoreName, []byte(entry+eol)), true
+		return change.CreateAction(gitignoreName, []byte(entry+eol)), true
 	}
 	if hasIgnoreEntry(existing.Data, string(folder), entry) {
 		return change.Action{}, false
@@ -44,7 +25,7 @@ func ensureStateIgnore(existing change.Snapshot, folder harness.Folder, eol stri
 	}
 	builder.WriteString(entry)
 	builder.WriteString(eol)
-	return replaceAction(gitignoreName, []byte(builder.String()), existing), true
+	return change.ReplaceAction(gitignoreName, []byte(builder.String()), existing), true
 }
 
 func hasIgnoreEntry(data []byte, candidates ...string) bool {

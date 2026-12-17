@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	"github.com/soulcodex/chameleon/internal/domain/routing"
 )
@@ -37,27 +36,6 @@ type Snapshot struct {
 	Router         change.Snapshot
 	Gitignore      change.Snapshot
 	Lock           change.Snapshot
-}
-
-// Report distinguishes proposed, committed, failed and remaining actions.
-type Report struct {
-	DryRun    bool
-	Conflicts []diagnostic.Diagnostic
-	Proposed  []change.Summary
-	Committed []change.Summary
-	Failed    []change.Summary
-	Remaining []change.Summary
-}
-
-// HasConflicts reports whether a preflight or ownership conflict stopped init.
-func (r Report) HasConflicts() bool {
-	return len(r.Conflicts) > 0
-}
-
-// Renderable reports whether a report carries user-visible outcome state.
-func (r Report) Renderable() bool {
-	return r.DryRun || r.HasConflicts() || len(r.Proposed) > 0 ||
-		len(r.Committed) > 0 || len(r.Failed) > 0 || len(r.Remaining) > 0
 }
 
 // Store is the narrow mutation preflight and commit port separate from check reads.

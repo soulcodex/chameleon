@@ -13,6 +13,7 @@ import (
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	appmcp "github.com/soulcodex/chameleon/internal/application/mcp"
@@ -102,7 +103,7 @@ func (f *fixture) selection() source.RootSelection {
 	return source.RootSelection{Explicit: true, Path: f.root}
 }
 
-func (f *fixture) add(id, file string, dryRun bool) (appmcp.Report, error) {
+func (f *fixture) add(id, file string, dryRun bool) (change.Report, error) {
 	return f.service.Add(context.Background(), appmcp.AddRequest{
 		Selection: f.selection(),
 		ID:        id,
@@ -111,7 +112,7 @@ func (f *fixture) add(id, file string, dryRun bool) (appmcp.Report, error) {
 	})
 }
 
-func (f *fixture) setEnabled(id string, enabled, dryRun bool) (appmcp.Report, error) {
+func (f *fixture) setEnabled(id string, enabled, dryRun bool) (change.Report, error) {
 	return f.service.SetEnabled(context.Background(), appmcp.SetEnabledRequest{
 		Selection: f.selection(),
 		ID:        id,
@@ -120,7 +121,7 @@ func (f *fixture) setEnabled(id string, enabled, dryRun bool) (appmcp.Report, er
 	})
 }
 
-func (f *fixture) delete(id string, dryRun bool) (appmcp.Report, error) {
+func (f *fixture) delete(id string, dryRun bool) (change.Report, error) {
 	return f.service.Delete(context.Background(), appmcp.DeleteRequest{
 		Selection: f.selection(),
 		ID:        id,

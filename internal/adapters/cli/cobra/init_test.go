@@ -19,12 +19,12 @@ import (
 
 type scriptedInitializer struct {
 	request initialize.Request
-	report  initialize.Report
+	report  change.Report
 	err     error
 	calls   int
 }
 
-func (s *scriptedInitializer) Init(_ context.Context, request initialize.Request) (initialize.Report, error) {
+func (s *scriptedInitializer) Init(_ context.Context, request initialize.Request) (change.Report, error) {
 	s.calls++
 	s.request = request
 	return s.report, s.err
@@ -42,7 +42,7 @@ func runInitCLI(t *testing.T, initializer *scriptedInitializer, args ...string) 
 }
 
 func TestInitMapsPositionalFlagsAndJSON(t *testing.T) {
-	initializer := &scriptedInitializer{report: initialize.Report{
+	initializer := &scriptedInitializer{report: change.Report{
 		DryRun:   true,
 		Proposed: []change.Summary{{Kind: change.Create, Path: testManifestFileName}},
 	}}
@@ -67,7 +67,7 @@ func TestInitMapsPositionalFlagsAndJSON(t *testing.T) {
 	assert.Equal(t, "create", first["kind"])
 	assert.Equal(t, testManifestFileName, first["path"])
 
-	rootInitializer := &scriptedInitializer{report: initialize.Report{Proposed: []change.Summary{}}}
+	rootInitializer := &scriptedInitializer{report: change.Report{Proposed: []change.Summary{}}}
 	code, stdout, stderr = runInitCLI(t, rootInitializer, testRootFlag, testCustomRoot, testInitCommand)
 	require.Equal(t, 0, code)
 	require.NotEmpty(t, stdout)
@@ -106,7 +106,7 @@ func TestInitInvocationAndSchemaErrors(t *testing.T) {
 }
 
 func TestInitConflictRendersReportAndExitFindings(t *testing.T) {
-	initializer := &scriptedInitializer{report: initialize.Report{
+	initializer := &scriptedInitializer{report: change.Report{
 		DryRun: true,
 		Conflicts: []diagnostic.Diagnostic{diagnostic.NewError(
 			"init.manifest_exists", testManifestFileName, diagnostic.Position{},
@@ -123,7 +123,7 @@ func TestInitConflictRendersReportAndExitFindings(t *testing.T) {
 
 func TestInitPartialCommitRendersBeforeError(t *testing.T) {
 	initializer := &scriptedInitializer{
-		report: initialize.Report{
+		report: change.Report{
 			Proposed: []change.Summary{
 				{Kind: change.Create, Path: "a.txt"}, {Kind: change.Create, Path: "b.txt"},
 			},

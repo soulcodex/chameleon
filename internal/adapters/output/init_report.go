@@ -1,15 +1,11 @@
 package output
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
 
@@ -35,7 +31,7 @@ type initReportJSON struct {
 }
 
 // WriteInitReport renders an init or routing mutation report in the requested format.
-func (r Renderer) WriteInitReport(report initialize.Report, format Format) error {
+func (r Renderer) WriteInitReport(report change.Report, format Format) error {
 	var payload string
 	var err error
 	switch format {
@@ -49,13 +45,10 @@ func (r Renderer) WriteInitReport(report initialize.Report, format Format) error
 	default:
 		return errors.New(errFormat)
 	}
-	if _, err := io.WriteString(r.out, payload); err != nil {
-		return fmt.Errorf(errWriteReport, err)
-	}
-	return nil
+	return r.writePayload(payload)
 }
 
-func renderInitText(report initialize.Report) string {
+func renderInitText(report change.Report) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "Dry run: %t\n", report.DryRun)
 	writeConflictSection(&builder, "Conflicts", report.Conflicts)
@@ -89,23 +82,15 @@ func writeActionSection(builder *strings.Builder, title string, actions []change
 	}
 }
 
-func renderInitJSON(report initialize.Report) (string, error) {
-	payload := initReportJSON{
+func renderInitJSON(report change.Report) (string, error) {
+	return encodeJSON(initReportJSON{
 		DryRun:    report.DryRun,
 		Conflicts: conflictsJSON(report.Conflicts),
 		Proposed:  actionsJSON(report.Proposed),
 		Committed: actionsJSON(report.Committed),
 		Failed:    actionsJSON(report.Failed),
 		Remaining: actionsJSON(report.Remaining),
-	}
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(payload); err != nil {
-		return "", err
-	}
-	return buffer.String(), nil
+	})
 }
 
 func conflictsJSON(conflicts []diagnostic.Diagnostic) []conflictJSON {

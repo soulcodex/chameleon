@@ -7,6 +7,7 @@ import (
 	spf13cobra "github.com/spf13/cobra"
 
 	"github.com/soulcodex/chameleon/internal/adapters/output"
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 )
@@ -31,9 +32,9 @@ const (
 
 // MCP is the narrow MCP mutation use-case consumed by the CLI.
 type MCP interface {
-	Add(ctx context.Context, request mcp.AddRequest) (mcp.Report, error)
-	Delete(ctx context.Context, request mcp.DeleteRequest) (mcp.Report, error)
-	SetEnabled(ctx context.Context, request mcp.SetEnabledRequest) (mcp.Report, error)
+	Add(ctx context.Context, request mcp.AddRequest) (change.Report, error)
+	Delete(ctx context.Context, request mcp.DeleteRequest) (change.Report, error)
+	SetEnabled(ctx context.Context, request mcp.SetEnabledRequest) (change.Report, error)
 }
 
 // MCPList is the read-only MCP list use-case consumed by the CLI.
@@ -77,7 +78,7 @@ func (c *CLI) mcpAddCommand() *spf13cobra.Command {
 				File:      filePath,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().StringVar(&filePath, mcpFileFlagName, "", mcpFileFlagUsage)
@@ -101,7 +102,7 @@ func (c *CLI) mcpDeleteCommand() *spf13cobra.Command {
 				ID:        args[0],
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().BoolVar(&dryRun, dryRunFlagName, false, dryRunFlagUsage)
@@ -125,7 +126,7 @@ func (c *CLI) mcpToggleCommand(name, short string, enabled bool) *spf13cobra.Com
 				Enabled:   enabled,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().BoolVar(&dryRun, dryRunFlagName, false, dryRunFlagUsage)

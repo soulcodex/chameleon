@@ -6,7 +6,7 @@ import (
 	spf13cobra "github.com/spf13/cobra"
 
 	"github.com/soulcodex/chameleon/internal/adapters/output"
-	"github.com/soulcodex/chameleon/internal/application/initialize"
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/application/source"
 )
@@ -27,9 +27,9 @@ const (
 
 // Rules is the narrow rule mutation use-case consumed by the CLI.
 type Rules interface {
-	Add(ctx context.Context, request rule.AddRequest) (rule.Report, error)
-	Delete(ctx context.Context, request rule.DeleteRequest) (rule.Report, error)
-	Sync(ctx context.Context, request rule.SyncRequest) (rule.Report, error)
+	Add(ctx context.Context, request rule.AddRequest) (change.Report, error)
+	Delete(ctx context.Context, request rule.DeleteRequest) (change.Report, error)
+	Sync(ctx context.Context, request rule.SyncRequest) (change.Report, error)
 }
 
 func (c *CLI) rulesCommand() *spf13cobra.Command {
@@ -61,7 +61,7 @@ func (c *CLI) rulesAddCommand() *spf13cobra.Command {
 				Format:    formatValue,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -88,7 +88,7 @@ func (c *CLI) rulesDeleteCommand() *spf13cobra.Command {
 				Path:      pathValue,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -113,7 +113,7 @@ func (c *CLI) rulesSyncCommand() *spf13cobra.Command {
 				Path:      pathValue,
 				DryRun:    dryRun,
 			})
-			return c.writeMutationReport(report, runErr)
+			return c.writeMutationReport(report, runErr, output.FormatText)
 		},
 	}
 	command.Flags().StringVar(&pathValue, rulePathFlagName, "", rulePathFlagUsage)
@@ -130,20 +130,4 @@ func rootSelection(command *spf13cobra.Command) (source.RootSelection, error) {
 		Explicit: command.Root().PersistentFlags().Changed(rootFlagName),
 		Path:     rootPath,
 	}, nil
-}
-
-func (c *CLI) writeMutationReport(report initialize.Report, runErr error) error {
-	if runErr != nil {
-		if report.Renderable() {
-			if err := c.renderer.WriteInitReport(report, output.FormatText); err != nil {
-				return err
-			}
-		}
-		return runErr
-	}
-	if err := c.renderer.WriteInitReport(report, output.FormatText); err != nil {
-		return err
-	}
-	c.findings = report.HasConflicts()
-	return nil
 }

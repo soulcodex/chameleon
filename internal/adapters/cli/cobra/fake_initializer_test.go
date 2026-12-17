@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/agent"
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
@@ -11,50 +12,50 @@ import (
 
 type noopInitializer struct{}
 
-func (noopInitializer) Init(context.Context, initialize.Request) (initialize.Report, error) {
-	return initialize.Report{}, nil
+func (noopInitializer) Init(context.Context, initialize.Request) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 type noopRules struct{}
 
-func (noopRules) Add(context.Context, rule.AddRequest) (rule.Report, error) {
-	return rule.Report{}, nil
+func (noopRules) Add(context.Context, rule.AddRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopRules) Delete(context.Context, rule.DeleteRequest) (rule.Report, error) {
-	return rule.Report{}, nil
+func (noopRules) Delete(context.Context, rule.DeleteRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopRules) Sync(context.Context, rule.SyncRequest) (rule.Report, error) {
-	return rule.Report{}, nil
+func (noopRules) Sync(context.Context, rule.SyncRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 type noopAgents struct{}
 
-func (noopAgents) Add(context.Context, agent.AddRequest) (agent.Report, error) {
-	return agent.Report{}, nil
+func (noopAgents) Add(context.Context, agent.AddRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopAgents) Delete(context.Context, agent.DeleteRequest) (agent.Report, error) {
-	return agent.Report{}, nil
+func (noopAgents) Delete(context.Context, agent.DeleteRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopAgents) Sync(context.Context, agent.SyncRequest) (agent.Report, error) {
-	return agent.Report{}, nil
+func (noopAgents) Sync(context.Context, agent.SyncRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 type noopMCP struct{}
 
-func (noopMCP) Add(context.Context, mcp.AddRequest) (mcp.Report, error) {
-	return mcp.Report{}, nil
+func (noopMCP) Add(context.Context, mcp.AddRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopMCP) Delete(context.Context, mcp.DeleteRequest) (mcp.Report, error) {
-	return mcp.Report{}, nil
+func (noopMCP) Delete(context.Context, mcp.DeleteRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
-func (noopMCP) SetEnabled(context.Context, mcp.SetEnabledRequest) (mcp.Report, error) {
-	return mcp.Report{}, nil
+func (noopMCP) SetEnabled(context.Context, mcp.SetEnabledRequest) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 func (noopMCP) List(context.Context, mcp.ListRequest) (mcp.ListReport, error) {

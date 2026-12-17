@@ -11,20 +11,20 @@ import (
 )
 
 // Delete removes exactly one registered regular source resolved by canonical frontmatter id and its membership.
-func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, error) {
+func (s *Service) Delete(ctx context.Context, request DeleteRequest) (change.Report, error) {
 	if err := ctx.Err(); err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	id, err := agentdomain.ParseID(request.ID)
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	snapshot, err := s.store.LoadSources(ctx, source.LoadRequest{
 		Selection: request.Selection,
 		Category:  source.CategoryAgents,
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	conflicts := baseConflicts(snapshot)
 	if len(conflicts) > 0 {
@@ -63,17 +63,17 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (Report, er
 		Remove: []harness.RelativePath{target.Path},
 	})
 	if err != nil {
-		return Report{}, err
+		return change.Report{}, err
 	}
 	if editConflicts := diagnostic.Errors(edited.Findings); len(editConflicts) > 0 {
 		return conflictReport(request.DryRun, editConflicts), nil
 	}
 	if !edited.Changed {
-		return Report{}, errMembershipUnchanged
+		return change.Report{}, errMembershipUnchanged
 	}
 	actions := []change.Action{
-		removeAction(harnessPath(snapshot.Manifest, target.Path), target.Snapshot),
-		replaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
+		change.RemoveAction(harnessPath(snapshot.Manifest, target.Path), target.Snapshot),
+		change.ReplaceAction(manifestName, edited.Data, snapshot.ManifestSnapshot),
 	}
 	return s.finish(ctx, snapshot.Root, request.DryRun, actions)
 }
