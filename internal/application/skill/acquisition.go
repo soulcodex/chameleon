@@ -83,3 +83,8 @@ type Acquisition interface {
 	Resolve(ctx context.Context, request ResolveRequest) (ResolvedSnapshot, error)
 	FetchBlob(ctx context.Context, request BlobRequest, writer io.Writer) error
 }
+
+// AcquisitionFactory creates one invocation-owned acquisition session.
+type AcquisitionFactory interface {
+	NewSession() Acquisition
+}

@@ -15,6 +15,7 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 	if err := ctx.Err(); err != nil {
 		return change.Report{}, err
 	}
+	acquisition := s.acquisition.NewSession()
 	parsed, err := parseInstallRequest(request)
 	if err != nil {
 		return change.Report{}, err
@@ -33,7 +34,7 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 			conflict(codeInstallScopeMissing, manifestName, messageInstallScopeMissing, fixInstallScopeMissing),
 		}), nil
 	}
-	resolved, err := s.acquisition.Resolve(ctx, ResolveRequest{
+	resolved, err := acquisition.Resolve(ctx, ResolveRequest{
 		Repository:   parsed.repository,
 		RequestedRef: request.Ref,
 		TokenEnv:     parsed.tokenEnv,
@@ -56,7 +57,8 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 	for _, directory := range selectedDirs {
 		repositoryDirs = append(repositoryDirs, harness.RepositoryPath(directory))
 	}
-	payloads, payloadConflicts := buildSelectedPayloads(resolved.Entries, repositoryDirs)
+	budget := &selectedPayloadBudget{}
+	payloads, payloadConflicts := buildSelectedPayloads(resolved.Entries, repositoryDirs, budget)
 	if len(payloadConflicts) > 0 {
 		return conflictReport(request.DryRun, payloadConflicts), nil
 	}
@@ -72,7 +74,7 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 	}
 	defer func() { _ = scratch.Cleanup() }()
 	validated, validationConflicts, err := fetchAndInspectPayloads(
-		ctx, s.acquisition, scratch, parsed.repository, resolved, payloads, snapshot.Manifest.Markdown,
+		ctx, acquisition, scratch, parsed.repository, resolved, payloads, snapshot.Manifest.Markdown,
 	)
 	if err != nil {
 		return change.Report{}, err

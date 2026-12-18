@@ -27,6 +27,11 @@ const (
 	fixtureCLIInstallCommand  = "install"
 	fixtureSkillMapKey        = "skill"
 	fixtureKeyDefaultBranch   = "default_branch"
+	fixtureDefaultBranch      = "main"
+	fixtureKeyTruncated       = "truncated"
+	fixtureTempDirEnv         = "TMPDIR"
+	fixtureToolPath           = "bin/tool.sh"
+	fixtureSkillsFolder       = "skills"
 	fixtureKeyObject          = "object"
 	fixtureKeyRef             = "ref"
 	fixtureKeyType            = "type"
@@ -108,7 +113,7 @@ func expectedDeclarationDigest(scope, id, skillPath, ref, destination string) st
 
 func assertScratchClean(t *testing.T) {
 	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(os.Getenv("TMPDIR"), "chameleon-skills-*"))
+	matches, err := filepath.Glob(filepath.Join(os.Getenv(fixtureTempDirEnv), "chameleon-skills-*"))
 	require.NoError(t, err)
 	require.Empty(t, matches, "acquisition scratch was not cleaned")
 }

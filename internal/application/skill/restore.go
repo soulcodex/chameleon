@@ -16,6 +16,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	if err := ctx.Err(); err != nil {
 		return change.Report{}, err
 	}
+	acquisition := s.acquisition.NewSession()
 	keyScope, keyID, hasKey, err := parseRestoreKey(request.Key)
 	if err != nil {
 		return change.Report{}, err
@@ -75,7 +76,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	for _, entry := range snapshot.Lock.Lock.Entries {
 		lockByKey[skilldomain.LockKey(entry)] = entry
 	}
-	items, conflicts, err := s.resolveRestoreItems(ctx, snapshot, selected, lockByKey)
+	items, conflicts, err := s.resolveRestoreItems(ctx, acquisition, snapshot, selected, lockByKey)
 	if err != nil {
 		return change.Report{}, err
 	}
@@ -136,13 +137,14 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	return change.Execute(ctx, s.store, snapshot.Root, request.DryRun, change.Plan{Actions: actions})
 }
 
-func (s *Service) resolveRestoreItems(ctx context.Context, snapshot Snapshot, selected []harness.SkillEntry, lockByKey map[skilldomain.Key]skilldomain.LockEntry) ([]restoreItem, []diagnostic.Diagnostic, error) {
+func (s *Service) resolveRestoreItems(ctx context.Context, acquisition Acquisition, snapshot Snapshot, selected []harness.SkillEntry, lockByKey map[skilldomain.Key]skilldomain.LockEntry) ([]restoreItem, []diagnostic.Diagnostic, error) {
 	scratch, err := s.installStore.CreateScratch(ctx, snapshot.Root)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = scratch.Cleanup() }()
 	items := make([]restoreItem, 0, len(selected))
+	budget := &selectedPayloadBudget{}
 	skills := snapshot.Manifest.Locations.Skills
 	for _, entry := range selected {
 		if err := ctx.Err(); err != nil {
@@ -169,7 +171,7 @@ func (s *Service) resolveRestoreItems(ctx context.Context, snapshot Snapshot, se
 				codeRestoreSelection, manifestName, messageRestoreSelection, fixRestoreSelection,
 			)}, nil
 		}
-		resolved, resolveErr := s.acquisition.Resolve(ctx, ResolveRequest{
+		resolved, resolveErr := acquisition.Resolve(ctx, ResolveRequest{
 			Repository:   repository,
 			RequestedRef: lockEntry.Source.ResolvedCommit,
 			TokenEnv:     entry.Source.TokenEnv,
@@ -189,14 +191,14 @@ func (s *Service) resolveRestoreItems(ctx context.Context, snapshot Snapshot, se
 			)}, nil
 		}
 		payloads, payloadConflicts := buildSelectedPayloads(
-			resolved.Entries, []harness.RepositoryPath{lockEntry.Source.SkillPath},
+			resolved.Entries, []harness.RepositoryPath{lockEntry.Source.SkillPath}, budget,
 		)
 		if len(payloadConflicts) > 0 {
 			return nil, payloadConflicts, nil
 		}
 		payloads[0].Base = string(target)
 		validated, validationConflicts, fetchErr := fetchAndInspectPayloads(
-			ctx, s.acquisition, scratch, repository, resolved, payloads, snapshot.Manifest.Markdown,
+			ctx, acquisition, scratch, repository, resolved, payloads, snapshot.Manifest.Markdown,
 		)
 		if fetchErr != nil {
 			return nil, nil, fetchErr

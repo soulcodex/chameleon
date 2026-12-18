@@ -14,11 +14,11 @@ type Service struct {
 	installStore InstallStore
 	editor       ManifestEditor
 	codec        LockCodec
-	acquisition  Acquisition
+	acquisition  AcquisitionFactory
 }
 
 // NewService constructs skill use cases from narrow consumed ports.
-func NewService(store Store, installStore InstallStore, editor ManifestEditor, codec LockCodec, acquisition Acquisition) *Service {
+func NewService(store Store, installStore InstallStore, editor ManifestEditor, codec LockCodec, acquisition AcquisitionFactory) *Service {
 	return &Service{
 		store:        store,
 		installStore: installStore,

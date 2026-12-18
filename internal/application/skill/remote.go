@@ -26,10 +26,17 @@ type selectedPayload struct {
 }
 
 type validatedPayload struct {
-	Selection selectedPayload
-	Digest    string
-	Files     []skilldomain.PayloadFile
-	Findings  []diagnostic.Diagnostic
+	Digest string
+	Files  []skilldomain.PayloadFile
+}
+
+type selectedPayloadBudget struct {
+	bytes int64
+	files int
+}
+
+func (b *selectedPayloadBudget) exceeds() bool {
+	return b.bytes > maxSelectedPayloadBytes || b.files > maxSelectedPayloadFiles
 }
 
 func validateResolvedSnapshot(snapshot ResolvedSnapshot) error {
@@ -106,11 +113,9 @@ func selectionConflict(code, message, fix string) diagnostic.Diagnostic {
 	return conflict(code, manifestName, message, fix)
 }
 
-func buildSelectedPayloads(entries []SnapshotEntry, directories []harness.RepositoryPath) ([]selectedPayload, []diagnostic.Diagnostic) {
+func buildSelectedPayloads(entries []SnapshotEntry, directories []harness.RepositoryPath, budget *selectedPayloadBudget) ([]selectedPayload, []diagnostic.Diagnostic) {
 	payloads := make([]selectedPayload, 0, len(directories))
 	conflicts := make([]diagnostic.Diagnostic, 0)
-	var totalBytes int64
-	totalFiles := 0
 	for _, directory := range directories {
 		prefix := ""
 		if directory != "." {
@@ -145,8 +150,8 @@ func buildSelectedPayloads(entries []SnapshotEntry, directories []harness.Reposi
 			if relative == skillMDName {
 				hasSkill = true
 			}
-			totalBytes += entry.Size
-			totalFiles++
+			budget.bytes += entry.Size
+			budget.files++
 			files = append(files, selectedPayloadFile{
 				RepoPath: entry.Path,
 				Path:     relative,
@@ -163,7 +168,7 @@ func buildSelectedPayloads(entries []SnapshotEntry, directories []harness.Reposi
 		sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 		payloads = append(payloads, selectedPayload{Dir: directory, Files: files})
 	}
-	if totalBytes > maxSelectedPayloadBytes || totalFiles > maxSelectedPayloadFiles {
+	if budget.exceeds() {
 		conflicts = append(conflicts, selectionConflict(
 			codeInstallPayloadLimit, fmt.Sprintf(messagePayloadLimit, maxSelectedPayloadBytes, maxSelectedPayloadFiles),
 			fixPayloadLimit,
@@ -224,10 +229,8 @@ func fetchAndInspectPayloads(ctx context.Context, acquisition Acquisition, scrat
 			}
 		}
 		validated = append(validated, validatedPayload{
-			Selection: payload,
-			Digest:    inspection.Digest,
-			Files:     inspection.Files,
-			Findings:  inspection.Findings,
+			Digest: inspection.Digest,
+			Files:  inspection.Files,
 		})
 	}
 	return validated, conflicts, nil

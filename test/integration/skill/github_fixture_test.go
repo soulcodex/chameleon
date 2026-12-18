@@ -62,6 +62,7 @@ type fixtureRoute struct {
 	location    string
 	block       bool
 	blockBody   []byte
+	gate        *fixtureGate
 }
 
 type fixtureRequest struct {
@@ -170,6 +171,17 @@ func (g *githubFixture) serveHTTP(writer http.ResponseWriter, request *http.Requ
 	if status == 0 {
 		status = http.StatusOK
 	}
+	if route.gate != nil {
+		writer.WriteHeader(status)
+		route.gate.once.Do(func() { close(route.gate.reached) })
+		select {
+		case <-route.gate.release:
+		case <-request.Context().Done():
+		case <-g.stop:
+		}
+		_, _ = writer.Write(route.body)
+		return
+	}
 	if route.block {
 		writer.WriteHeader(status)
 		if len(route.blockBody) > 0 {
@@ -244,7 +256,7 @@ func (g *githubFixture) addCommit(commitID, treeID string, files []fixtureFile) 
 	}
 	g.addFiles(files)
 	g.setJSON(fixtureTreePrefix+treeID, http.StatusOK, map[string]any{
-		fixtureKeySHA: treeID, fixtureKeyTree: entries, "truncated": false,
+		fixtureKeySHA: treeID, fixtureKeyTree: entries, fixtureKeyTruncated: false,
 	})
 	g.setJSON(fixtureCommitPath+commitID, http.StatusOK, map[string]any{
 		fixtureKeySHA: commitID, fixtureKeyTree: map[string]any{fixtureKeySHA: treeID},
@@ -252,7 +264,7 @@ func (g *githubFixture) addCommit(commitID, treeID string, files []fixtureFile) 
 }
 
 func (g *githubFixture) addCommitRef(commitID, treeID string, files []fixtureFile) {
-	g.setJSON(fixtureRepoPrefix, http.StatusOK, map[string]any{fixtureKeyDefaultBranch: "main"})
+	g.setJSON(fixtureRepoPrefix, http.StatusOK, map[string]any{fixtureKeyDefaultBranch: fixtureDefaultBranch})
 	g.setJSON(fixtureRefPrefix+"heads/main", http.StatusOK, map[string]any{
 		fixtureKeyRef: fixtureDefaultRef, fixtureKeyObject: map[string]any{fixtureKeyType: fixtureKeyCommit, fixtureKeySHA: commitID},
 	})
@@ -265,7 +277,7 @@ func newGitHubSkillFixture(t *testing.T) (*fixture, *githubFixture) {
 	g := newGitHubFixture(t)
 	scratch := filepath.Join(t.TempDir(), "scratch")
 	require.NoError(t, os.Mkdir(scratch, 0o700))
-	t.Setenv("TMPDIR", scratch)
+	t.Setenv(fixtureTempDirEnv, scratch)
 	editor := manifestadapter.NewSkillEditor(f.validator)
 	codec := manifestadapter.NewLockCodec(f.validator)
 	f.service = skillapp.NewService(f.mutator, f.mutator, editor, codec, g.adapter())

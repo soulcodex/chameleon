@@ -103,8 +103,8 @@ func TestValidatorCompilesEmbeddedEntrypoints(t *testing.T) {
 		keyAPIVersion: testAPI,
 		keyMCP: map[string]any{
 			keyServers: []any{
-				withID(valueLocal, validStdioServer()),
-				withID(valueRemote, validHTTPServer()),
+				withID("local", validStdioServer()),
+				withID("remote", validHTTPServer()),
 			},
 		},
 	}
@@ -112,7 +112,7 @@ func TestValidatorCompilesEmbeddedEntrypoints(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, issues)
 	for _, invalid := range []map[string]any{
-		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: map[string]any{valueLocal: validStdioServer()}}},
+		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: map[string]any{"local": validStdioServer()}}},
 		{keyAPIVersion: testAPI, keyMCP: map[string]any{keyServers: []any{validStdioServer()}}},
 	} {
 		issues, err = validator.ValidateManifest(invalid)
@@ -213,12 +213,12 @@ func TestMCPSchemaAcceptsAndRefusesShapesWithoutValueLeak(t *testing.T) {
 func TestLockSchemaValidatesStructure(t *testing.T) {
 	validator := newTestValidator(t)
 	validEntry := map[string]any{
-		keyScope:       sharedScope,
-		keyID:          localSkillID,
-		keyDeclaration: strings.Repeat("a", 64),
-		keySource:      map[string]any{keySourceType: valueLocal, keyPathField: localSkillID},
-		keyDestination: localSkillID,
-		keyContentSHA:  strings.Repeat("b", 64),
+		keyScope:         sharedScope,
+		keyID:            localSkillID,
+		keyDeclaration:   strings.Repeat("a", 64),
+		keySource:        map[string]any{keySourceType: valueLocal, "path": localSkillID},
+		keyDestination:   localSkillID,
+		"content_sha256": strings.Repeat("b", 64),
 	}
 	validLock := map[string]any{
 		keySchemaVersion: json.Number("1"),
@@ -232,15 +232,15 @@ func TestLockSchemaValidatesStructure(t *testing.T) {
 		{keySchemaVersion: json.Number("1"), keyEntries: []any{}, "extra": true},
 		{keySchemaVersion: json.Number("1"), keyEntries: []any{map[string]any{
 			keyScope: sharedScope, "id": localSkillID, keyDeclaration: strings.Repeat("a", 64),
-			keySource: map[string]any{keySourceType: valueLocal, keyPathField: localSkillID}, keyDestination: localSkillID,
+			keySource: map[string]any{keySourceType: valueLocal, "path": localSkillID}, keyDestination: localSkillID,
 		}}},
 		{keySchemaVersion: json.Number("1"), keyEntries: []any{map[string]any{
 			keyScope: sharedScope, "id": "remote-skill", keyDeclaration: strings.Repeat("a", 64),
 			keySource: map[string]any{
-				keySourceType: valueGit, keyRepositoryField: "http://example.invalid/team/skills.git",
-				keySkillPath: "skills/remote-skill", "resolved_commit": strings.Repeat("c", 40),
+				keySourceType: "git", "repository": "http://example.invalid/team/skills.git",
+				"skill_path": "skills/remote-skill", "resolved_commit": strings.Repeat("c", 40),
 			},
-			keyDestination: "remote-skill", keyContentSHA: strings.Repeat("b", 64),
+			keyDestination: "remote-skill", "content_sha256": strings.Repeat("b", 64),
 		}}},
 	}
 	for index, lock := range invalid {

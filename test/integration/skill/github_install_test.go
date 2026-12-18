@@ -96,7 +96,7 @@ func TestInstallNestedBundleRecordsLockAndOwnership(t *testing.T) {
 	assert.Equal(t, binaryData, readBytes(t, filepath.Join(f.root, installedDir, "assets/data.bin")))
 	assert.Equal(t, remoteHiddenBody, f.read(installedDir+"/.hidden/note.txt"))
 	assert.Equal(t, remoteNestedBody, f.read(installedDir+"/nested/SKILL.md"))
-	assert.Equal(t, os.FileMode(0o755), fileMode(t, filepath.Join(f.root, installedDir, "bin/tool.sh")))
+	assert.Equal(t, os.FileMode(0o755), fileMode(t, filepath.Join(f.root, installedDir, fixtureToolPath)))
 	assert.Equal(t, os.FileMode(0o644), fileMode(t, filepath.Join(f.root, installedDir, fixtureSkillFileName)))
 	assert.Equal(t, agentsBefore, f.read(fixtureAgentsPath))
 	assert.Equal(t, routerBefore, f.read(fixtureRouterPath))
@@ -125,7 +125,7 @@ func TestInstallNestedBundleRecordsLockAndOwnership(t *testing.T) {
 	assert.Equal(t, declarationDigest, receipt.Entries[0].DeclarationSHA256)
 	assert.Equal(t, contentDigest, receipt.Entries[0].ContentSHA256)
 	assert.Equal(t, []string{
-		".hidden/note.txt", fixtureSkillFileName, "assets/data.bin", "bin/tool.sh", "docs/guide.md", "nested/SKILL.md",
+		".hidden/note.txt", fixtureSkillFileName, "assets/data.bin", fixtureToolPath, "docs/guide.md", "nested/SKILL.md",
 	}, receipt.Entries[0].Files)
 	checkReport := f.check()
 	assert.False(t, checkReport.HasErrors(), "offline check after install errors=%#v", checkReport.Errors)

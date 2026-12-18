@@ -30,12 +30,12 @@ func kindTreeEntry(path, mode, entryType string) map[string]any {
 }
 
 func addCustomRepo(g *githubFixture, commitID, treeID string, entries []map[string]any, blobs map[string][]byte) {
-	g.setJSON(fixtureRepoPrefix, http.StatusOK, map[string]any{fixtureKeyDefaultBranch: "main"})
+	g.setJSON(fixtureRepoPrefix, http.StatusOK, map[string]any{fixtureKeyDefaultBranch: fixtureDefaultBranch})
 	g.setJSON(fixtureRefPrefix+"heads/main", http.StatusOK, map[string]any{
 		fixtureKeyRef: fixtureDefaultRef, fixtureKeyObject: map[string]any{fixtureKeyType: fixtureKeyCommit, fixtureKeySHA: commitID},
 	})
 	g.setJSON(fixtureTreePrefix+treeID, http.StatusOK, map[string]any{
-		fixtureKeySHA: treeID, fixtureKeyTree: entries, "truncated": false,
+		fixtureKeySHA: treeID, fixtureKeyTree: entries, fixtureKeyTruncated: false,
 	})
 	g.setJSON(fixtureCommitPath+commitID, http.StatusOK, map[string]any{
 		fixtureKeySHA: commitID, fixtureKeyTree: map[string]any{fixtureKeySHA: treeID},

@@ -35,14 +35,27 @@ const (
 	digitEnd            = '9'
 )
 
-// Adapter owns per-operation private GitHub API transport and bounded object reads.
+// Adapter is the reusable GitHub acquisition factory with immutable configuration.
 type Adapter struct {
-	base      *http.Transport
-	operation *operation
+	base *http.Transport
+}
+
+// NewSession creates one invocation-owned acquisition session.
+func (a *Adapter) NewSession() skillapp.Acquisition {
+	session := &operation{transport: privateTransport(a.base), start: time.Now()}
+	session.httpClient = &http.Client{
+		Transport: &boundedTransport{base: session.transport, op: session},
+		Jar:       nil,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errRedirectRefused
+		},
+		Timeout: requestTimeout,
+	}
+	return session
 }
 
 // Resolve resolves one validated selector to an immutable commit and bounded tree metadata.
-func (a *Adapter) Resolve(ctx context.Context, request skillapp.ResolveRequest) (skillapp.ResolvedSnapshot, error) {
+func (o *operation) Resolve(ctx context.Context, request skillapp.ResolveRequest) (skillapp.ResolvedSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return skillapp.ResolvedSnapshot{}, err
 	}
@@ -55,10 +68,8 @@ func (a *Adapter) Resolve(ctx context.Context, request skillapp.ResolveRequest) 
 	if err != nil {
 		return skillapp.ResolvedSnapshot{}, err
 	}
-	op := &operation{repository: request.Repository, start: time.Now()}
-	httpClient := privateHTTPClient(a.base, op)
 	options := []gogithub.ClientOptionsFunc{
-		gogithub.WithHTTPClient(httpClient),
+		gogithub.WithHTTPClient(o.httpClient),
 		gogithub.WithDisableRateLimitCheck(),
 	}
 	if token != "" {
@@ -71,26 +82,17 @@ func (a *Adapter) Resolve(ctx context.Context, request skillapp.ResolveRequest) 
 	if client.BaseURL() != defaultGitHubAPI {
 		return skillapp.ResolvedSnapshot{}, skillapp.ErrAcquisitionInvalid
 	}
-	op.client = client
-	snapshot, err := op.resolve(ctx, request.RequestedRef)
+	o.repository = request.Repository
+	o.commit = ""
+	o.treeID = ""
+	o.client = client
+	snapshot, err := o.resolve(ctx, request.RequestedRef)
 	if err != nil {
 		return skillapp.ResolvedSnapshot{}, err
 	}
-	op.commit = snapshot.Commit
-	op.treeID = snapshot.TreeID
-	a.operation = op
+	o.commit = snapshot.Commit
+	o.treeID = snapshot.TreeID
 	return snapshot, nil
-}
-
-func privateHTTPClient(base *http.Transport, op *operation) *http.Client {
-	return &http.Client{
-		Transport: &boundedTransport{base: privateTransport(base), op: op},
-		Jar:       nil,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errRedirectRefused
-		},
-		Timeout: requestTimeout,
-	}
 }
 
 func readToken(name string) (string, error) {
@@ -122,16 +124,15 @@ func validRepositoryPart(part string) bool {
 }
 
 // FetchBlob streams one immutable Git blob and verifies exact size and identity.
-func (a *Adapter) FetchBlob(ctx context.Context, request skillapp.BlobRequest, writer io.Writer) error {
+func (o *operation) FetchBlob(ctx context.Context, request skillapp.BlobRequest, writer io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	op := a.operation
-	if writer == nil || op == nil || op.client == nil {
+	if writer == nil || o == nil || o.client == nil {
 		return skillapp.ErrAcquisitionInvalid
 	}
-	if request.Repository.Owner != op.repository.Owner || request.Repository.Name != op.repository.Name ||
-		request.Commit != op.commit || request.TreeID != op.treeID {
+	if request.Repository.Owner != o.repository.Owner || request.Repository.Name != o.repository.Name ||
+		request.Commit != o.commit || request.TreeID != o.treeID {
 		return skillapp.ErrAcquisitionInvalid
 	}
 	if !validRepositoryPart(request.Repository.Owner) || !validRepositoryPart(request.Repository.Name) ||
@@ -156,13 +157,13 @@ func (a *Adapter) FetchBlob(ctx context.Context, request skillapp.BlobRequest, w
 		hasher:       hasher,
 	}
 	relative := fmt.Sprintf(blobRequestPathFmt, request.Repository.Owner, request.Repository.Name, request.BlobID)
-	err = op.call(ctx, func(requestCtx context.Context) error {
-		request, requestErr := op.client.NewRequest(withRawResponseLimit(requestCtx), http.MethodGet, relative, nil)
+	err = o.call(ctx, func(requestCtx context.Context) error {
+		request, requestErr := o.client.NewRequest(withRawResponseLimit(requestCtx), http.MethodGet, relative, nil)
 		if requestErr != nil {
 			return requestErr
 		}
 		request.Header.Set("Accept", rawBlobMediaType)
-		_, doErr := op.client.Do(request, verifier)
+		_, doErr := o.client.Do(request, verifier)
 		return doErr
 	})
 	if err != nil {

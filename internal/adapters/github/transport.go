@@ -38,7 +38,10 @@ var (
 
 type rawResponseKey struct{}
 
+// operation is one invocation-owned acquisition session.
 type operation struct {
+	transport  *http.Transport
+	httpClient *http.Client
 	client     *gogithub.Client
 	repository skilldomain.Repository
 	commit     string
@@ -60,9 +63,9 @@ type boundedResponseBody struct {
 	op        *operation
 }
 
-// New constructs a GitHub adapter for the fixed public GitHub API origin.
+// New constructs a reusable GitHub acquisition factory for the fixed public GitHub API origin.
 // A nonnil base transport only supplies controlled TLS roots and dialing; proxy,
-// redirect, timeout, header and transfer limits remain adapter-owned per operation.
+// redirect, timeout, header and transfer limits remain adapter-owned per invocation.
 func New(base *http.Transport) *Adapter {
 	return &Adapter{base: base}
 }
