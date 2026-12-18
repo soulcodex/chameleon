@@ -8,6 +8,7 @@ import (
 
 	cobracli "github.com/soulcodex/chameleon/internal/adapters/cli/cobra"
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
+	githubadapter "github.com/soulcodex/chameleon/internal/adapters/github"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
@@ -66,7 +67,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	mcpList := mcp.NewLister(mutator)
 	skillEditor := manifestadapter.NewSkillEditor(validator)
 	lockCodec := manifestadapter.NewLockCodec(validator)
-	skills := skill.NewService(mutator, skillEditor, lockCodec)
+	acquisition := githubadapter.New(nil)
+	skills := skill.NewService(mutator, mutator, skillEditor, lockCodec, acquisition)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
 	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, renderer, stdout, stderr)
 	return cli.Run(ctx, args)

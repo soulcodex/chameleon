@@ -8,16 +8,24 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-// Service owns skill scope, profile, declaration and lock use cases.
+// Service owns skill scope, profile, declaration, acquisition and lock use cases.
 type Service struct {
-	store  Store
-	editor ManifestEditor
-	codec  LockCodec
+	store        Store
+	installStore InstallStore
+	editor       ManifestEditor
+	codec        LockCodec
+	acquisition  Acquisition
 }
 
 // NewService constructs skill use cases from narrow consumed ports.
-func NewService(store Store, editor ManifestEditor, codec LockCodec) *Service {
-	return &Service{store: store, editor: editor, codec: codec}
+func NewService(store Store, installStore InstallStore, editor ManifestEditor, codec LockCodec, acquisition Acquisition) *Service {
+	return &Service{
+		store:        store,
+		installStore: installStore,
+		editor:       editor,
+		codec:        codec,
+		acquisition:  acquisition,
+	}
 }
 
 func conflict(code, path, message, fix string) diagnostic.Diagnostic {

@@ -74,14 +74,14 @@ func TestRemotePinIsPreservedByLocalDeclareAndRelock(t *testing.T) {
 	assert.Empty(t, checkReport.Warnings)
 
 	f.write(remoteContainer+"/work-root/local-review/SKILL.md",
-		validSkillContent(testLocalReviewID, "Local fixture", "# Local body"))
-	f.write(remoteContainer+"/work-root/local-review/data.txt", "local data\n")
+		validSkillContent(testLocalReviewID, fixtureLocalDescription, fixtureLocalBodyText))
+	f.write(remoteContainer+"/work-root/local-review/data.txt", fixtureLocalData)
 	report, err := f.declare(testLocalReviewID, remoteWorkScope, testLocalReviewID, "", false)
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "declare with remote pin report=%#v", report)
 	lock := f.read(testLockFile)
 	assert.Contains(t, lock, remoteLockEntry, "declare changed remote lock entry values")
-	assert.Contains(t, lock, `"id":"local-review"`)
+	assert.Contains(t, lock, fixtureLocalLockFragment)
 	assert.Contains(t, lock, `"skill_path":"skills/remote-review"`)
 	assert.NotContains(t, lock, `"skill_path":"team-skills`)
 	checkReport = f.check()
@@ -120,7 +120,7 @@ func TestRemoteLockRefusesDriftSelectorOrMissingEvidenceWithoutWrites(t *testing
 	})
 	t.Run("changed branch selector", func(t *testing.T) {
 		f := setupRemoteFixture(t)
-		manifest := strings.Replace(remoteManifest(true), "ref: "+remoteCommit, "ref: refs/heads/main", 1)
+		manifest := strings.Replace(remoteManifest(true), "ref: "+remoteCommit, fixtureDefaultRefLine, 1)
 		f.writeMode(testManifestFile, manifest, testFileMode)
 		before := f.tree()
 		checkReport := f.check()

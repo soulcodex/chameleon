@@ -89,6 +89,31 @@ fail before writes rather than silently selecting the last scope. Distinct
 versions of the same ID in disjoint scopes or profiles remain valid. Deleting a
 default profile fails until author intent is changed explicitly.
 
+## Scope, profile, declaration and lock commands
+
+Scopes are generic user-defined portable IDs under `locations.skills.scopes` with paths relative
+to `locations.skills.folder`, not a fixed shared/work/personal whitelist. Scope add creates no
+directory or scan, and scope delete removes only an unreferenced definition without its files.
+Missing or duplicate definitions, unknown scope references, overlapping scope roots, referenced
+scope deletion and default profile deletion conflict before writes. Profiles list explicit scopes
+without ordering override, and duplicate or unknown scopes, existing IDs and default profile
+deletion conflict. Profile deletion leaves payloads and lock untouched. Lists return sorted
+ID/path or ID/scope JSON arrays including empty arrays. Scope and profile edits preserve unrelated
+YAML values, comments, schema-hint presence, supported styles and modes while refusing affected
+aliases or shared anchors.
+
+`skill declare` registers one existing local tree under its selected scope through confined scope
+roots. It requires root `SKILL.md` with meaningful string `name` and `description` using portable
+skill metadata rules rather than OKF concept rules, preserves payload bytes and modes and never
+rewrites or executes resources. Escaping links, directory links, special files, unsafe names,
+invalid metadata, duplicate scope/id declarations and over-budget payload Markdown conflict before
+planning. Declare plans manifest then lock in one preflight and commits fail-fast without rollback.
+
+`skill lock` generates missing locks for local-only or empty harnesses and refreshes validated
+local bytes or source intent. It preserves matching remote pins unchanged and refuses missing
+remote evidence, changed remote declarations, selectors or installed digests, orphan remote
+entries and invalid or duplicate lock bytes without overwriting them.
+
 ## Local refresh and remote preservation
 
 `skill lock` refreshes validated local payload resolutions and changed local
@@ -106,9 +131,26 @@ metadata, resource and Markdown policy findings. They never write, lock, look up
 credential values, launch processes, fetch URLs or execute payload resources.
 Fatal I/O remains distinct from known content-free findings.
 
-## Receipts boundary
+## Ownership receipt
 
-Install receipts are ignored ownership metadata under `locations.state.folder`.
-They are never resolution intent, a second lock or offline check authority. This
-contract defines only that boundary. Receipt creation, adoption, move and
-removal belong to the real acquisition and lifecycle consumer that owns them.
+One derived `skills-owned.json` lives under the resolved `locations.state.folder`,
+default `.chameleon/skills-owned.json`. It records schema version 1, the
+normalized selected harness root, and for each owned scope/id entry the exact
+resolved canonical harness target, declaration and content digests, and sorted
+owned payload-relative regular file paths. It contains no secret, file content,
+cached update or alternate source intent. It is never resolution intent, a second
+lock or offline check authority.
+
+Receipt shape and version are validated against
+`schemas/skills-owned.schema.json`, with regular file snapshots and selected
+root/target binding. Configuration changes never cause old container or state
+roots to be scanned. A receipt never grants ownership of another target:
+replacement or deletion requires matching current manifest, lock and receipt plus
+unchanged complete payload; unknown extra files or local edits block remote
+replacement or deletion. A missing or foreign receipt preserves existing files
+even when content matches a lock. Creating a wholly absent payload is allowed and
+records current ownership only after real planned writes. Existing real empty
+parent directories are preserved and removal is never recursive. Local and
+imported source trees remain outside downloaded-payload ownership. See
+[skill acquisition](SKILLS_ACQUISITION.md) for the actual install and
+locked-restore lifecycle that consumes this receipt.

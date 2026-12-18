@@ -15,6 +15,7 @@ const LockSchemaVersion = 1
 const (
 	commitSHA1HexLength   = 40
 	commitSHA256HexLength = 64
+	sha256DigestHexLength = 64
 
 	codeLockDuplicateEntry = "lock.duplicate_entry"
 	codeLockPinConflict    = "lock.pin_conflict"
@@ -33,7 +34,7 @@ type Source struct {
 	Type           harness.SkillSourceKind
 	Path           harness.RelativePath
 	Repository     string
-	SkillPath      harness.RelativePath
+	SkillPath      harness.RepositoryPath
 	RequestedRef   string
 	ResolvedCommit string
 }
@@ -88,7 +89,15 @@ func LockEqual(left, right Lock) bool {
 
 // CommitID reports whether raw is a full lowercase Git commit identifier.
 func CommitID(raw string) bool {
-	if len(raw) != commitSHA1HexLength && len(raw) != commitSHA256HexLength {
+	return validLowerHex(raw, commitSHA1HexLength) || validLowerHex(raw, commitSHA256HexLength)
+}
+
+func validSHA256Digest(raw string) bool {
+	return validLowerHex(raw, sha256DigestHexLength)
+}
+
+func validLowerHex(raw string, length int) bool {
+	if len(raw) != length {
 		return false
 	}
 	for index := 0; index < len(raw); index++ {

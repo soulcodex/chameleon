@@ -241,7 +241,7 @@ func decodeLockSource(value any) (skilldomain.Source, bool) {
 		return skilldomain.Source{
 			Type:           harness.SkillSourceGit,
 			Repository:     repository,
-			SkillPath:      harness.RelativePath(skillPath),
+			SkillPath:      harness.RepositoryPath(skillPath),
 			RequestedRef:   requested,
 			ResolvedCommit: resolved,
 		}, true

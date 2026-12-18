@@ -93,6 +93,14 @@ func (noopSkillProfiles) ListProfiles(context.Context, skill.ProfileListRequest)
 
 type noopSkills struct{}
 
+func (noopSkills) Install(context.Context, skill.InstallRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkills) Restore(context.Context, skill.RestoreRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
 func (noopSkills) Declare(context.Context, skill.DeclareRequest) (change.Report, error) {
 	return change.Report{}, nil
 }

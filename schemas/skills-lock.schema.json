@@ -102,7 +102,7 @@
           "$ref": "shared.schema.json#/$defs/https_repository"
         },
         "skill_path": {
-          "$ref": "shared.schema.json#/$defs/relative_path"
+          "$ref": "shared.schema.json#/$defs/repository_path"
         },
         "requested_ref": {
           "$ref": "shared.schema.json#/$defs/git_ref"

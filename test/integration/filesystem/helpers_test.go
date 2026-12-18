@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
+	githubadapter "github.com/soulcodex/chameleon/internal/adapters/github"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/check"
@@ -45,6 +46,8 @@ const (
 	testOutsideFile   = "outside.txt"
 	testLinkFile      = "link.txt"
 	testFirstFile     = "first.txt"
+	testSameContent   = "SAME"
+	testSameFile      = "same.txt"
 )
 
 func newSource(t *testing.T, cwd string) *filesystem.Source {
@@ -71,7 +74,7 @@ func lockSkills(t *testing.T, root string) {
 	validator, err := schema.NewValidator()
 	require.NoError(t, err)
 	mutator := filesystem.NewMutator(root, validator)
-	service := skillapp.NewService(mutator, manifestadapter.NewSkillEditor(validator), manifestadapter.NewLockCodec(validator))
+	service := skillapp.NewService(mutator, mutator, manifestadapter.NewSkillEditor(validator), manifestadapter.NewLockCodec(validator), githubadapter.New(nil))
 	report, err := service.Lock(context.Background(), skillapp.LockRequest{Selection: explicitRoot(root)})
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "Lock() report=%#v", report)

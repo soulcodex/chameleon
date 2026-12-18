@@ -9,7 +9,6 @@ import (
 	"strings"
 	"syscall"
 
-	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
@@ -49,10 +48,7 @@ type skillTreeWalker struct {
 	policy          harness.MarkdownPolicy
 	files           []skilldomain.PayloadFile
 	findings        []diagnostic.Diagnostic
-	generic         []rawMarkdown
 	digestAvailable bool
-	skillData       []byte
-	hasSkillFile    bool
 }
 
 func scanSkillTree(ctx context.Context, scopeRoot *os.Root, relRoot harness.RelativePath, harnessBase string, policy harness.MarkdownPolicy) (scannedSkillTree, error) {
@@ -79,23 +75,19 @@ func scanSkillTree(ctx context.Context, scopeRoot *os.Root, relRoot harness.Rela
 		policy:          policy,
 		files:           make([]skilldomain.PayloadFile, 0),
 		findings:        result.Findings,
-		generic:         result.GenericMarkdown,
 		digestAvailable: true,
 	}
-	if err := walker.walkDir("", harnessBase, false); err != nil {
+	if err := walker.walkDir("", harnessBase); err != nil {
 		return result, err
 	}
-	result.Findings = walker.findings
-	result.GenericMarkdown = walker.generic
-	if walker.digestAvailable {
-		digest, err := skilldomain.PayloadSHA256(walker.files)
-		if err != nil {
-			return result, safeError("hash skill payload", err)
-		}
-		result.Digest = digest
-		result.DigestAvailable = true
+	content, err := inspectPayloadContent(walker.files, harnessBase, policy, walker.digestAvailable, walker.findings)
+	if err != nil {
+		return result, safeError("hash skill payload", err)
 	}
-	result.Findings = append(result.Findings, walker.metadataFindings()...)
+	result.Findings = append(walker.findings, content.Findings...)
+	result.GenericMarkdown = content.Generic
+	result.Digest = content.Digest
+	result.DigestAvailable = content.DigestAvailable
 	return result, nil
 }
 
@@ -103,11 +95,7 @@ func verifySkillRoot(scopeRoot *os.Root, relRoot harness.RelativePath, harnessBa
 	raw := string(relRoot)
 	current := ""
 	for _, segment := range strings.Split(raw, "/") {
-		if current == "" {
-			current = segment
-		} else {
-			current = current + "/" + segment
-		}
+		current = joinCategoryPath(current, segment)
 		info, err := scopeRoot.Lstat(current)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
@@ -145,7 +133,7 @@ func verifySkillRoot(scopeRoot *os.Root, relRoot harness.RelativePath, harnessBa
 	return true, nil, nil
 }
 
-func (w *skillTreeWalker) walkDir(treeRel, harnessDir string, hiddenAncestor bool) error {
+func (w *skillTreeWalker) walkDir(treeRel, harnessDir string) error {
 	if err := w.ctx.Err(); err != nil {
 		return err
 	}
@@ -183,7 +171,6 @@ func (w *skillTreeWalker) walkDir(treeRel, harnessDir string, hiddenAncestor boo
 		}
 		accessRel := w.sourcePath + "/" + childTreeRel
 		harnessPath := harnessDir + "/" + name
-		hidden := hiddenAncestor || strings.HasPrefix(name, ".")
 		info, err := w.scopeRoot.Lstat(accessRel)
 		if err != nil {
 			outcome, safe := classifyPathError(err, "inspect skill payload resource")
@@ -194,14 +181,14 @@ func (w *skillTreeWalker) walkDir(treeRel, harnessDir string, hiddenAncestor boo
 			w.digestAvailable = false
 			continue
 		}
-		if err := w.scanEntry(childTreeRel, accessRel, harnessPath, hidden, info); err != nil {
+		if err := w.scanEntry(childTreeRel, accessRel, harnessPath, info); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (w *skillTreeWalker) scanEntry(treePath, accessPath, harnessPath string, hidden bool, info fs.FileInfo) error {
+func (w *skillTreeWalker) scanEntry(treePath, accessPath, harnessPath string, info fs.FileInfo) error {
 	if info.Mode()&os.ModeSymlink != 0 {
 		target, outcome, err := statContained(w.scopeRoot, accessPath)
 		if err != nil {
@@ -223,19 +210,19 @@ func (w *skillTreeWalker) scanEntry(treePath, accessPath, harnessPath string, hi
 			w.addSpecialFinding(harnessPath)
 			return nil
 		}
-		return w.readRegular(treePath, accessPath, harnessPath, hidden, target.Mode().Perm()&executableMask != 0)
+		return w.readRegular(treePath, accessPath, harnessPath, target.Mode().Perm()&executableMask != 0)
 	}
 	if info.IsDir() {
-		return w.walkDir(treePath, harnessPath, hidden)
+		return w.walkDir(treePath, harnessPath)
 	}
 	if info.Mode().IsRegular() {
-		return w.readRegular(treePath, accessPath, harnessPath, hidden, info.Mode().Perm()&executableMask != 0)
+		return w.readRegular(treePath, accessPath, harnessPath, info.Mode().Perm()&executableMask != 0)
 	}
 	w.addSpecialFinding(harnessPath)
 	return nil
 }
 
-func (w *skillTreeWalker) readRegular(treePath, accessPath, harnessPath string, hidden, executable bool) error {
+func (w *skillTreeWalker) readRegular(treePath, accessPath, harnessPath string, executable bool) error {
 	data, outcome, err := readContained(w.scopeRoot, accessPath)
 	if err != nil {
 		return err
@@ -246,16 +233,6 @@ func (w *skillTreeWalker) readRegular(treePath, accessPath, harnessPath string, 
 		return nil
 	}
 	w.files = append(w.files, skilldomain.PayloadFile{Path: treePath, Content: data, Executable: executable})
-	if treePath == skilldomain.SkillFileName {
-		w.skillData = data
-		w.hasSkillFile = true
-	}
-	if strings.HasSuffix(treePath, markdownExtension) {
-		w.findings = append(w.findings, harness.MarkdownBudgetFindings(w.policy, harnessPath, data)...)
-		if !hidden {
-			w.generic = append(w.generic, rawMarkdown{Path: harnessPath, Raw: data})
-		}
-	}
 	return nil
 }
 
@@ -264,23 +241,4 @@ func (w *skillTreeWalker) addSpecialFinding(harnessPath string) {
 		codeSkillResourceSpecial, harnessPath, diagnostic.Position{}, messageSkillResourceSpecial, fixSkillPayload,
 	))
 	w.digestAvailable = false
-}
-
-func (w *skillTreeWalker) metadataFindings() []diagnostic.Diagnostic {
-	skillMDPath := w.harnessBase + "/" + skilldomain.SkillFileName
-	if !w.hasSkillFile {
-		for _, finding := range w.findings {
-			if finding.Path == skillMDPath {
-				return nil
-			}
-		}
-		return []diagnostic.Diagnostic{diagnostic.NewError(
-			codeSkillMetadataMissing, skillMDPath, diagnostic.Position{}, messageSkillMetadataMissing, fixSkillMetadataMissing,
-		)}
-	}
-	metadata, ok, findings := markdownadapter.ParseSkill(w.skillData, skillMDPath)
-	if !ok {
-		return findings
-	}
-	return append(findings, skilldomain.CheckMetadata(metadata, skillMDPath)...)
 }

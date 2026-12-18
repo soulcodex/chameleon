@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/adapters/filesystem"
+	githubadapter "github.com/soulcodex/chameleon/internal/adapters/github"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/change"
@@ -73,7 +74,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	mutator := filesystem.NewMutator(base, validator)
 	editor := manifestadapter.NewSkillEditor(validator)
-	service := skillapp.NewService(mutator, editor, manifestadapter.NewLockCodec(validator))
+	service := skillapp.NewService(mutator, mutator, editor, manifestadapter.NewLockCodec(validator), githubadapter.New(nil))
 	return &fixture{t: t, base: base, root: root, validator: validator, mutator: mutator, service: service}
 }
 

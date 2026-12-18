@@ -179,7 +179,7 @@ MCP edits reuse raw YAML nodes and locked manifest replacement, preserving
 unrelated values, comments, schema-hint presence, styles and modes while
 rejecting affected aliases, shared ancestors, selected values and anchors.
 
-### Skill scopes, profiles, declarations and lock
+### Skill scopes, profiles, declarations, install and lock
 
 ```bash
 chameleon scope add <id> --path <relative-scope-root> [--dry-run] [--format text|json]
@@ -189,31 +189,19 @@ chameleon skill-profile add <id> --scopes <scope,...> [--dry-run] [--format text
 chameleon skill-profile delete <id> [--dry-run] [--format text|json]
 chameleon skill-profile list [--format text|json]
 chameleon skill declare <id> --scope <id> --path <relative-source-tree> [--destination <relative-destination>] [--dry-run] [--format text|json]
+chameleon skill install <source> --scope <scope> [--skill <path>...] [--all] [--ref <selector>] [--id <id>] [--destination <folder>] [--token-env <name>] [--dry-run] [--format text|json]
+chameleon skill install --locked [<scope/id>] [--scope <scope>] [--dry-run] [--format text|json]
 chameleon skill lock [--dry-run] [--format text|json]
 ```
 
-Scopes are generic user-defined portable IDs under `locations.skills.scopes` with paths relative
-to `locations.skills.folder`, not a fixed shared/work/personal whitelist. Scope add creates no
-directory or scan, and scope delete removes only an unreferenced definition without its files.
-Missing or duplicate definitions, unknown scope references, overlapping scope roots, referenced
-scope deletion and default profile deletion conflict before writes. Profiles list explicit scopes
-without ordering override, and duplicate or unknown scopes, existing IDs and default profile
-deletion conflict. Profile deletion leaves payloads and lock untouched. Lists return sorted
-ID/path or ID/scope JSON arrays including empty arrays. Scope and profile edits preserve unrelated
-YAML values, comments, schema-hint presence, supported styles and modes while refusing affected
-aliases or shared anchors.
-
-`skill declare` registers one existing local tree under its selected scope through confined scope
-roots. It requires root `SKILL.md` with meaningful string `name` and `description` using portable
-skill metadata rules rather than OKF concept rules, preserves payload bytes and modes and never
-rewrites or executes resources. Escaping links, directory links, special files, unsafe names,
-invalid metadata, duplicate scope/id declarations and over-budget payload Markdown conflict before
-planning. Declare plans manifest then lock in one preflight and commits fail-fast without rollback.
-`skill lock` generates missing locks for local-only or empty harnesses and refreshes validated
-local bytes or source intent. It preserves matching remote pins unchanged and refuses missing
-remote evidence, changed remote declarations, selectors or installed digests, orphan remote
-entries and invalid or duplicate lock bytes without overwriting them. No `skill add` alias
-exists. See [skills lock](dev/SKILLS_LOCK.md).
+`skill install` also accepts `add` as an alias. Scopes, profiles and `skill declare` manage generic
+contained intent and existing local trees. `skill install` acquires selected GitHub repository skill
+trees with bounded HTTPS validation, complete payload/mode preservation, immutable lock evidence and
+a derived ownership receipt. `skill install --locked` restores exact locked revisions without latest
+fallback. `skill lock` refreshes validated local resolutions while preserving remote pins. Detailed
+scope, profile, declaration, lock and integrity contracts are in [skills lock](dev/SKILLS_LOCK.md);
+GitHub source, selection, transfer, ownership, restore and failure contracts are in
+[skill acquisition](dev/SKILLS_ACQUISITION.md).
 
 ### Shared mutation and root selection
 

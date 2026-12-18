@@ -205,7 +205,7 @@ func (d *decoder) decodeSource(raw map[string]any, pointer string) (harness.Skil
 		return harness.SkillSource{Kind: harness.SkillSourceLocal, Path: rel}, true
 	case string(harness.SkillSourceGit):
 		repository := stringValue(raw["repository"])
-		skillPath, pathErr := harness.ParseRelativePath(stringValue(raw["skill_path"]))
+		skillPath, pathErr := harness.ParseRepositoryPath(stringValue(raw["skill_path"]))
 		if pathErr != nil || !validRepository(repository) {
 			d.add(pointer, messageSkillSource, fixSkillSource)
 			return harness.SkillSource{}, false

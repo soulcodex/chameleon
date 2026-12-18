@@ -19,6 +19,15 @@
         "rules/example.md"
       ]
     },
+    "repository_path": {
+      "type": "string",
+      "description": "A remote repository path where dot names the repository root or a portable relative path selects a nested tree.",
+      "pattern": "^(?:\\.|[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*)$",
+      "examples": [
+        ".",
+        "skills/remote-review"
+      ]
+    },
     "https_repository": {
       "type": "string",
       "description": "A sanitized HTTPS Git repository URL without userinfo, query or fragment.",

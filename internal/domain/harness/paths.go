@@ -34,9 +34,10 @@ const (
 )
 
 var (
-	errPortableID   = errors.New("invalid portable identifier")
-	errFolder       = errors.New("invalid folder name")
-	errRelativePath = errors.New("invalid relative path")
+	errPortableID     = errors.New("invalid portable identifier")
+	errFolder         = errors.New("invalid folder name")
+	errRelativePath   = errors.New("invalid relative path")
+	errRepositoryPath = errors.New("invalid repository path")
 )
 
 // PortableID is a lower-case portable identifier for owned named concepts.
@@ -47,6 +48,9 @@ type Folder string
 
 // RelativePath is a safe path relative to its owning location root.
 type RelativePath string
+
+// RepositoryPath is a remote upstream path where "." names the repository root.
+type RepositoryPath string
 
 // ResourcePath is a harness-relative resource path used in reports.
 type ResourcePath string
@@ -134,6 +138,19 @@ func ParseRelativePath(raw string) (RelativePath, error) {
 		return "", errRelativePath
 	}
 	return RelativePath(raw), nil
+}
+
+// ParseRepositoryPath validates and converts a remote repository path.
+func ParseRepositoryPath(raw string) (RepositoryPath, error) {
+	if !ValidRepositoryPath(raw) {
+		return "", errRepositoryPath
+	}
+	return RepositoryPath(raw), nil
+}
+
+// ValidRepositoryPath reports whether raw is "." or a safe relative repository path.
+func ValidRepositoryPath(raw string) bool {
+	return raw == "." || ValidRelativePath(raw)
 }
 
 // ValidRelativePath reports whether raw is a safe slash-separated relative path.

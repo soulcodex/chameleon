@@ -129,6 +129,48 @@ func localLockEntry(entry harness.SkillEntry, scan EntryScan) (LockEntry, bool) 
 	}, true
 }
 
+// ExtendRemoteLock appends one resolved remote declaration without refreshing prior lock entries.
+func ExtendRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, payloadSHA256 string) (Lock, []diagnostic.Diagnostic) {
+	if existing.SchemaVersion != LockSchemaVersion {
+		return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
+			codeLockInvalid, harness.LockFileName, diagnostic.Position{}, messageLockInvalid, fixLockInspect,
+		)}
+	}
+	if entry.Source.Kind != harness.SkillSourceGit || !CommitID(resolvedCommit) ||
+		!validSHA256Digest(payloadSHA256) || ExactCommitRef(entry.Source.Ref) && entry.Source.Ref != resolvedCommit {
+		return Lock{}, []diagnostic.Diagnostic{remoteConflict(entry)}
+	}
+	declaration, err := DeclarationSHA256(entry)
+	if err != nil {
+		return Lock{}, []diagnostic.Diagnostic{remoteConflict(entry)}
+	}
+	lockEntry := LockEntry{
+		Scope:             entry.Scope,
+		ID:                entry.ID,
+		DeclarationSHA256: declaration,
+		Source: Source{
+			Type:           harness.SkillSourceGit,
+			Repository:     entry.Source.Repository,
+			SkillPath:      entry.Source.SkillPath,
+			RequestedRef:   entry.Source.Ref,
+			ResolvedCommit: resolvedCommit,
+		},
+		Destination:   Destination(entry),
+		ContentSHA256: payloadSHA256,
+	}
+	for _, existingEntry := range existing.Entries {
+		if LockKey(existingEntry) == LockKey(lockEntry) {
+			return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
+				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
+				messageLockDuplicateEntry, fixLockInspect,
+			)}
+		}
+	}
+	entries := append([]LockEntry(nil), existing.Entries...)
+	entries = append(entries, lockEntry)
+	return SortLock(Lock{SchemaVersion: LockSchemaVersion, Entries: entries}), nil
+}
+
 // ExtendLocalLock appends one new local declaration without refreshing prior lock entries.
 func ExtendLocalLock(existing Lock, entry harness.SkillEntry, scan EntryScan) (Lock, []diagnostic.Diagnostic) {
 	if existing.SchemaVersion != LockSchemaVersion {

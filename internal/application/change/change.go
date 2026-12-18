@@ -34,6 +34,7 @@ type Action struct {
 	Path     string
 	Data     []byte
 	Expected Snapshot
+	Mode     fs.FileMode
 }
 
 // Summary reports an action without file content.

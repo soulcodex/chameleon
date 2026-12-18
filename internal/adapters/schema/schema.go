@@ -21,6 +21,7 @@ const (
 	manifestResource = "chameleon.schema.json"
 	mcpResource      = "mcp-server.schema.json"
 	lockResource     = "skills-lock.schema.json"
+	ownedResource    = "skills-owned.schema.json"
 )
 
 // Issue is a redacted schema constraint finding without instance values.
@@ -65,7 +66,7 @@ func NewValidator() (*Validator, error) {
 			return nil, fmt.Errorf("register embedded schema %s: %w", name, err)
 		}
 	}
-	entrypoints := []string{manifestResource, mcpResource, lockResource}
+	entrypoints := []string{manifestResource, mcpResource, lockResource, ownedResource}
 	validator := &Validator{compiled: make(map[string]*jsonschema.Schema, len(entrypoints))}
 	for _, name := range entrypoints {
 		compiled, err := compiler.Compile(resourceBase + name)
@@ -90,6 +91,11 @@ func (v *Validator) ValidateMCPServer(value any) ([]Issue, error) {
 // ValidateLock validates a parsed skills lock instance.
 func (v *Validator) ValidateLock(value any) ([]Issue, error) {
 	return v.validate(lockResource, value)
+}
+
+// ValidateOwnership validates a parsed skills ownership receipt instance.
+func (v *Validator) ValidateOwnership(value any) ([]Issue, error) {
+	return v.validate(ownedResource, value)
 }
 
 func (v *Validator) validate(resource string, value any) ([]Issue, error) {

@@ -79,7 +79,7 @@ func TestCommitRefusesSnapshotDriftBeforeContentWrites(t *testing.T) {
 
 func TestCommitRefusesModeOnlySnapshotDriftBeforeWrites(t *testing.T) {
 	root := t.TempDir()
-	writeHarnessFile(t, root, testFileB, "SAME")
+	writeHarnessFile(t, root, testFileB, testSameContent)
 	expectedB := existingSnapshot(t, root, testFileB)
 	require.NoError(t, os.Chmod(filepath.Join(root, testFileB), 0o640))
 	plan := change.Plan{Actions: []change.Action{
@@ -98,7 +98,7 @@ func TestCommitRefusesModeOnlySnapshotDriftBeforeWrites(t *testing.T) {
 	assert.True(t, errors.Is(err, os.ErrNotExist), "mode drift still wrote later action: %v", err)
 	data, err := os.ReadFile(filepath.Join(root, testFileB))
 	require.NoError(t, err)
-	assert.Equal(t, "SAME", string(data))
+	assert.Equal(t, testSameContent, string(data))
 	info, err := os.Lstat(filepath.Join(root, testFileB))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm())

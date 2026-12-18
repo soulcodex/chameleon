@@ -15,9 +15,10 @@ import (
 const lockFlags = unix.LOCK_EX | unix.LOCK_NB
 
 var (
-	errRootAppeared   = errors.New("harness root appeared before exclusive creation")
-	errSnapshotChange = errors.New("planned target changed before commit")
-	errPlanShape      = errors.New("invalid mutation plan")
+	errRootAppeared    = errors.New("harness root appeared before exclusive creation")
+	errSnapshotChange  = errors.New("planned target changed before commit")
+	errPlanShape       = errors.New("invalid mutation plan")
+	errInvalidFileMode = errors.New("desired file mode must be 0644 or 0755")
 )
 
 // Commit locks an existing or exclusively created root and applies the bounded plan.

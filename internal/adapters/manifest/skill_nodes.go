@@ -9,15 +9,19 @@ import (
 )
 
 const (
-	keyLocations = "locations"
-	keySkills    = "skills"
-	keyEntries   = "entries"
-	keyPath      = "path"
-	keyID        = "id"
-	keyScope     = "scope"
-	keySource    = "source"
-	keyType      = "type"
-	keyDest      = "destination"
+	keyLocations  = "locations"
+	keySkills     = "skills"
+	keyEntries    = "entries"
+	keyPath       = "path"
+	keyID         = "id"
+	keyScope      = "scope"
+	keySource     = "source"
+	keyType       = "type"
+	keyDest       = "destination"
+	keyRepository = "repository"
+	keySkillPath  = "skill_path"
+	keyRef        = "ref"
+	keyTokenEnv   = "token_env"
 )
 
 type skillNavigator struct {
@@ -146,7 +150,19 @@ func entryNode(entry harness.SkillEntry) *yamlv4.Node {
 	}
 	source := freshMapping()
 	appendMappingEntry(source, keyType, freshScalar(string(entry.Source.Kind)))
-	appendMappingEntry(source, keyPath, freshScalar(string(entry.Source.Path)))
+	switch entry.Source.Kind {
+	case harness.SkillSourceGit:
+		appendMappingEntry(source, keyRepository, freshScalar(entry.Source.Repository))
+		appendMappingEntry(source, keySkillPath, freshScalar(string(entry.Source.SkillPath)))
+		if entry.Source.Ref != "" {
+			appendMappingEntry(source, keyRef, freshScalar(entry.Source.Ref))
+		}
+		if entry.Source.TokenEnv != "" {
+			appendMappingEntry(source, keyTokenEnv, freshScalar(entry.Source.TokenEnv))
+		}
+	default:
+		appendMappingEntry(source, keyPath, freshScalar(string(entry.Source.Path)))
+	}
 	appendMappingEntry(mapping, keySource, source)
 	return mapping
 }

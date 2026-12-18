@@ -350,8 +350,8 @@
           "$ref": "shared.schema.json#/$defs/https_repository"
         },
         "skill_path": {
-          "$ref": "shared.schema.json#/$defs/relative_path",
-          "description": "Skill path relative to the upstream repository root."
+          "$ref": "shared.schema.json#/$defs/repository_path",
+          "description": "Skill path relative to the upstream repository root, or dot for the root."
         },
         "ref": {
           "$ref": "shared.schema.json#/$defs/git_ref"

@@ -19,9 +19,9 @@ const (
 )
 
 func replaceFile(root *os.Root, action change.Action) error {
-	mode := os.FileMode(defaultFileMode)
-	if action.Kind == change.Replace {
-		mode = action.Expected.Mode.Perm()
+	mode, err := desiredFileMode(action)
+	if err != nil {
+		return err
 	}
 	tempRel, file, err := openTemp(root, action.Path)
 	if err != nil {
@@ -56,6 +56,19 @@ func replaceFile(root *os.Root, action change.Action) error {
 	}
 	cleanupTemp = false
 	return nil
+}
+
+func desiredFileMode(action change.Action) (os.FileMode, error) {
+	if action.Mode != 0 {
+		if !change.ValidDesiredMode(action.Mode) {
+			return 0, errInvalidFileMode
+		}
+		return action.Mode.Perm(), nil
+	}
+	if action.Kind == change.Replace {
+		return action.Expected.Mode.Perm(), nil
+	}
+	return os.FileMode(defaultFileMode), nil
 }
 
 func openTemp(root *os.Root, targetPath string) (string, *os.File, error) {

@@ -99,7 +99,7 @@ type SkillSource struct {
 	Kind       SkillSourceKind
 	Path       RelativePath
 	Repository string
-	SkillPath  RelativePath
+	SkillPath  RepositoryPath
 	Ref        string
 	TokenEnv   string
 }

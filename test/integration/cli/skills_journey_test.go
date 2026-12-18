@@ -175,7 +175,7 @@ func TestSkillsPublicCLIOfflineJourney(t *testing.T) {
 	assert.Equal(t, beforeDefaultDelete, treeSnapshot(t, root), "default profile delete changed tree")
 
 	beforeDeclare := treeSnapshot(t, root)
-	dryDeclare := withRoot(skillCLICommand, skillDeclareCommand, reviewSkillID, "--scope", scopeSharedID,
+	dryDeclare := withRoot(skillCLICommand, skillDeclareCommand, reviewSkillID, skillScopeFlag, scopeSharedID,
 		testPathFlag, reviewSkillPath, "--destination", reviewDestination,
 		testDryRunFlag, testFormatFlag, skillCLIJSONFormat)
 	require.Equal(t, 0, dryDeclare.code, "dry declare = exit %d stdout %q stderr %q", dryDeclare.code, dryDeclare.stdout, dryDeclare.stderr)
@@ -183,7 +183,7 @@ func TestSkillsPublicCLIOfflineJourney(t *testing.T) {
 	dryReport := parseMutationReport(t, dryDeclare.stdout)
 	assert.Equal(t, []string{"replace " + skillCLIManifestPath, "replace " + skillCLILockPath}, actionLines(dryReport["proposed"]))
 
-	declareResult := withRoot(skillCLICommand, skillDeclareCommand, reviewSkillID, "--scope", scopeSharedID,
+	declareResult := withRoot(skillCLICommand, skillDeclareCommand, reviewSkillID, skillScopeFlag, scopeSharedID,
 		testPathFlag, reviewSkillPath, "--destination", reviewDestination,
 		testFormatFlag, skillCLIJSONFormat)
 	require.Equal(t, 0, declareResult.code, "declare = exit %d stdout %q stderr %q", declareResult.code, declareResult.stdout, declareResult.stderr)

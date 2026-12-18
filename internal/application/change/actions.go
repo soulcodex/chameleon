@@ -1,6 +1,22 @@
 package change
 
-import "sort"
+import (
+	"io/fs"
+	"sort"
+)
+
+// Supported desired payload file modes for new create or replace actions.
+const (
+	// FileModeRegular is the desired non-executable payload file mode.
+	FileModeRegular fs.FileMode = 0o644
+	// FileModeExecutable is the desired executable payload file mode.
+	FileModeExecutable fs.FileMode = 0o755
+)
+
+// ValidDesiredMode reports whether mode is an accepted payload file mode.
+func ValidDesiredMode(mode fs.FileMode) bool {
+	return mode == FileModeRegular || mode == FileModeExecutable
+}
 
 // DirectoryAction constructs one directory creation action.
 func DirectoryAction(path string) Action {
