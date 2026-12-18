@@ -1,6 +1,6 @@
 # Skills Lock and Integrity Contract
 
-This page defines the stable Slice 08 contract for skill scopes, profiles,
+This page defines the stable product contract for skill scopes, profiles,
 local declarations, the single resolution lock and offline integrity findings.
 `chameleon.yaml` remains the sole authoring manifest. The repository root owns one
 generated `chameleon.skills.lock.json` with `schema_version: 1`, not per-scope

@@ -79,19 +79,12 @@ func ResolveLock(manifest harness.Manifest, existing LockState, scans []EntrySca
 				addConflict(remoteConflict(entry))
 				continue
 			}
-			declaration, err := DeclarationSHA256(entry)
-			if err != nil {
+			localEntry, ok := localLockEntry(entry, scan)
+			if !ok {
 				addConflict(resolutionConflict(entry))
 				continue
 			}
-			resolved = append(resolved, LockEntry{
-				Scope:             entry.Scope,
-				ID:                entry.ID,
-				DeclarationSHA256: declaration,
-				Source:            Source{Type: harness.SkillSourceLocal, Path: entry.Source.Path},
-				Destination:       Destination(entry),
-				ContentSHA256:     scan.PayloadSHA256,
-			})
+			resolved = append(resolved, localEntry)
 			continue
 		}
 		if !hasOld {
@@ -116,6 +109,54 @@ func ResolveLock(manifest harness.Manifest, existing LockState, scans []EntrySca
 		return Lock{}, conflicts
 	}
 	return SortLock(Lock{SchemaVersion: LockSchemaVersion, Entries: resolved}), nil
+}
+
+func localLockEntry(entry harness.SkillEntry, scan EntryScan) (LockEntry, bool) {
+	if !scan.Valid() {
+		return LockEntry{}, false
+	}
+	declaration, err := DeclarationSHA256(entry)
+	if err != nil {
+		return LockEntry{}, false
+	}
+	return LockEntry{
+		Scope:             entry.Scope,
+		ID:                entry.ID,
+		DeclarationSHA256: declaration,
+		Source:            Source{Type: harness.SkillSourceLocal, Path: entry.Source.Path},
+		Destination:       Destination(entry),
+		ContentSHA256:     scan.PayloadSHA256,
+	}, true
+}
+
+// ExtendLocalLock appends one new local declaration without refreshing prior lock entries.
+func ExtendLocalLock(existing Lock, entry harness.SkillEntry, scan EntryScan) (Lock, []diagnostic.Diagnostic) {
+	if existing.SchemaVersion != LockSchemaVersion {
+		return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
+			codeLockInvalid, harness.LockFileName, diagnostic.Position{}, messageLockInvalid, fixLockInspect,
+		)}
+	}
+	if !scan.Valid() {
+		if scanFindings := diagnostic.Errors(scan.Findings); len(scanFindings) > 0 {
+			return Lock{}, scanFindings
+		}
+		return Lock{}, []diagnostic.Diagnostic{resolutionConflict(entry)}
+	}
+	lockEntry, ok := localLockEntry(entry, scan)
+	if !ok {
+		return Lock{}, []diagnostic.Diagnostic{resolutionConflict(entry)}
+	}
+	for _, existingEntry := range existing.Entries {
+		if LockKey(existingEntry) == LockKey(lockEntry) {
+			return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
+				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
+				messageLockDuplicateEntry, fixLockInspect,
+			)}
+		}
+	}
+	entries := append([]LockEntry(nil), existing.Entries...)
+	entries = append(entries, lockEntry)
+	return SortLock(Lock{SchemaVersion: LockSchemaVersion, Entries: entries}), nil
 }
 
 func remoteMatches(entry harness.SkillEntry, old LockEntry, payloadSHA256 string) bool {

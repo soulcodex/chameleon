@@ -47,6 +47,12 @@ const (
 	testCodeRemoteOrphan   = "skill.remote_lock_orphan"
 	testCodeMissingLock    = "lock.missing"
 	testCodeEntryOrphan    = "lock.entry_orphan"
+	testOriginalData       = "original data\n"
+	testFirstBody          = "# First body"
+	testSecondBody         = "# Second body"
+	testFirstDescription   = "First local fixture"
+	testSecondDescription  = "Second local fixture"
+	testConflictFormat     = "conflicts=%#v"
 )
 
 type fixture struct {

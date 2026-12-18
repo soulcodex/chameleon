@@ -42,6 +42,7 @@ func (s *Service) Declare(ctx context.Context, request DeclareRequest) (change.R
 		return change.Report{}, err
 	}
 	conflicts := skillConflicts(snapshot)
+	conflicts = append(conflicts, skilldomain.DeclarationFindings(snapshot.Manifest, snapshot.Lock, snapshot.Scans)...)
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
@@ -72,8 +73,11 @@ func (s *Service) Declare(ctx context.Context, request DeclareRequest) (change.R
 	if !edit.Changed {
 		return change.Report{}, errManifestUnchanged
 	}
-	scans := append(append([]skilldomain.EntryScan(nil), snapshot.Scans...), scanned.Scan)
-	resolved, lockConflicts := skilldomain.ResolveLock(edit.Manifest, snapshot.Lock, scans)
+	baseLock := snapshot.Lock.Lock
+	if !snapshot.Lock.Present {
+		baseLock = skilldomain.Lock{SchemaVersion: skilldomain.LockSchemaVersion, Entries: []skilldomain.LockEntry{}}
+	}
+	resolved, lockConflicts := skilldomain.ExtendLocalLock(baseLock, entry, scanned.Scan)
 	if len(lockConflicts) > 0 {
 		return conflictReport(request.DryRun, lockConflicts), nil
 	}

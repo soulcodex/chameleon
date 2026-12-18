@@ -25,6 +25,20 @@ const (
 	fixLockDrift   = "Restore the locked payload bytes or explicitly re-lock validated local edits."
 )
 
+// DeclarationFindings reports prior resolution issues that a new declaration must preserve rather than refresh.
+func DeclarationFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
+	if !state.Present && len(manifest.Locations.Skills.Entries) == 0 {
+		return nil
+	}
+	findings := IntegrityFindings(manifest, state, scans)
+	for _, scan := range scans {
+		for _, finding := range diagnostic.Errors(scan.Findings) {
+			findings = appendUniqueDiagnostic(findings, finding)
+		}
+	}
+	return findings
+}
+
 // IntegrityFindings reports missing, stale, orphan and drifted lock entries for offline check.
 func IntegrityFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
 	if !state.Present {

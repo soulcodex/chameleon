@@ -142,7 +142,7 @@ func TestRemoteLockRefusesDriftSelectorOrMissingEvidenceWithoutWrites(t *testing
 		report, err := f.lock(false)
 		require.NoError(t, err)
 		require.True(t, report.HasConflicts(), "changed commit report=%#v", report)
-		assert.True(t, hasConflictCode(report.Conflicts, testCodeRemoteConflict), "conflicts=%#v", report.Conflicts)
+		assert.True(t, hasConflictCode(report.Conflicts, testCodeRemoteConflict), testConflictFormat, report.Conflicts)
 		assert.Equal(t, before, f.tree(), "changed commit relock changed tree")
 	})
 	t.Run("conflicting lock pin", func(t *testing.T) {

@@ -78,7 +78,7 @@ func TestLockRefusesMalformedDuplicateAndUnknownLockWithoutOverwrite(t *testing.
 			report, err := f.lock(false)
 			require.NoError(t, err)
 			require.True(t, report.HasConflicts(), "lock accepted invalid lock bytes")
-			assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode), "conflicts=%#v", report.Conflicts)
+			assert.True(t, hasConflictCode(report.Conflicts, testCase.wantCode), testConflictFormat, report.Conflicts)
 			assert.Equal(t, before, f.tree(), "refused lock overwrote invalid bytes")
 			assert.Equal(t, testCase.content, f.read(testLockFile))
 		})
