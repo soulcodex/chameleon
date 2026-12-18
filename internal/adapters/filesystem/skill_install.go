@@ -180,6 +180,7 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 		case info.Mode().IsRegular():
 			entry.Kind = skillapp.ExistingRegular
 			entry.Executable = info.Mode().Perm()&executableMask != 0
+			entry.Mode = info.Mode().Perm()
 			data, outcome, readErr := readContained(root, rel)
 			if readErr != nil {
 				return readErr

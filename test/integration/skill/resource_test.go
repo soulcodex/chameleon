@@ -32,15 +32,15 @@ func prepareResourceFixture(t *testing.T) *fixture {
 func TestDeclarePreservesFullPayloadAndDetectsHiddenOrExecutableDrift(t *testing.T) {
 	f := prepareResourceFixture(t)
 	root := "skills/shared/review/"
-	f.write(root+"SKILL.md", reviewSkillMD)
+	f.write(root+fixtureSkillFileName, reviewSkillMD)
 	f.write(root+"docs/guide.md", "# Guide\n")
 	f.write(root+"docs/notes 1.txt", "space resource\n")
 	f.write("skills/shared/shared-note.txt", "shared scope note\n")
-	f.symlink("../../shared-note.txt", root+"docs/shared-link.txt")
+	f.symlink("../../shared-note.txt", root+testImportLinkPath)
 	f.writeBytes(root+".secret.bin", []byte{0, 1, 255, 10}, testSecretMode)
 	f.writeMode(root+".private/info.txt", "hidden nested\n", testSecretMode)
 	markerPath := filepath.Join(f.base, processMarker)
-	f.writeMode(root+"bin/run.sh", scriptModeDoc+markerPath+"\nexit 99\n", testExecMode)
+	f.writeMode(root+testImportScriptPath, scriptModeDoc+markerPath+"\nexit 99\n", testExecMode)
 	before := f.tree()
 
 	report, err := f.declare(testReviewID, testSharedScope, testReviewID, "", false)
@@ -55,7 +55,7 @@ func TestDeclarePreservesFullPayloadAndDetectsHiddenOrExecutableDrift(t *testing
 	}
 	_, err = os.Lstat(markerPath)
 	assert.True(t, errors.Is(err, os.ErrNotExist), "declare executed payload script: %v", err)
-	assert.Equal(t, reviewSkillMD, f.read(root+"SKILL.md"), "unknown metadata or body bytes changed")
+	assert.Equal(t, reviewSkillMD, f.read(root+fixtureSkillFileName), "unknown metadata or body bytes changed")
 	lockBefore := f.read(testLockFile)
 	checkReport := f.check()
 	assert.False(t, checkReport.HasErrors(), "initial full payload check errors = %#v", checkReport.Errors)
@@ -80,13 +80,13 @@ func TestDeclarePreservesFullPayloadAndDetectsHiddenOrExecutableDrift(t *testing
 	assert.Empty(t, report.Committed, "non-executable permission change rewrote lock")
 	assert.Equal(t, lockBefore, f.read(testLockFile))
 
-	f.chmod(root+"bin/run.sh", 0o700)
+	f.chmod(root+testImportScriptPath, 0o700)
 	assert.False(t, f.check().HasErrors(), "executable bit subset changed integrity")
 	report, err = f.lock(false)
 	require.NoError(t, err)
 	assert.Empty(t, report.Committed, "equivalent executable mode rewrote lock")
 
-	f.chmod(root+"bin/run.sh", testFileMode)
+	f.chmod(root+testImportScriptPath, testFileMode)
 	checkReport = f.check()
 	require.True(t, hasFindingCode(checkReport.Errors, testCodeContentDrift), "executable bit change not detected")
 	report, err = f.lock(false)
@@ -110,7 +110,7 @@ func TestDeclareRejectsInvalidMetadataAndUnsafeResourcesWithoutWrites(t *testing
 			setup: func(_ *testing.T, f *fixture, tree string) {
 				f.write(tree+"/SKILL.md", "---\nname: bad\n---\n# body\n")
 			},
-			wantCode: "skill.metadata_description",
+			wantCode: testCodeMetadataDescription,
 		},
 		{
 			name: "non-string name",
@@ -152,7 +152,7 @@ func TestDeclareRejectsInvalidMetadataAndUnsafeResourcesWithoutWrites(t *testing
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), testSkillDirMode))
 				require.NoError(t, unix.Mkfifo(path, testFileMode))
 			},
-			wantCode: "skill.resource_special",
+			wantCode: testCodeResourceSpecial,
 		},
 		{
 			name: "unsafe resource name",
@@ -166,9 +166,9 @@ func TestDeclareRejectsInvalidMetadataAndUnsafeResourcesWithoutWrites(t *testing
 			name: "over-budget hidden markdown",
 			setup: func(_ *testing.T, f *fixture, tree string) {
 				f.write(tree+"/SKILL.md", reviewSkillMD)
-				f.write(tree+"/.private/over.md", strings.Repeat("line\n", 301))
+				f.write(tree+"/.private/over.md", strings.Repeat(testOverLimitLine, 301))
 			},
-			wantCode: "markdown.over_line_limit",
+			wantCode: testCodeMarkdownOverLimit,
 		},
 	}
 	for _, testCase := range cases {

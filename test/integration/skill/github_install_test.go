@@ -46,13 +46,13 @@ func TestInstallNestedBundleRecordsLockAndOwnership(t *testing.T) {
 		Source: "acme/skills", Scope: testSharedScope, Skills: []string{remoteSkillDir},
 	})
 	require.NoError(t, err)
-	require.False(t, report.HasConflicts(), "install report=%#v", report)
+	require.False(t, report.HasConflicts(), testReportInstall, report)
 	assertScratchClean(t)
 
 	manifest := f.read(testManifestFile)
 	for _, want := range []string{
 		"type: git", "repository: " + fixtureRepoURL, "skill_path: " + remoteSkillDir,
-		fixtureDefaultRefLine, "id: " + remoteID, "scope: shared",
+		fixtureDefaultRefLine, "id: " + remoteID, testScopeSharedYAML,
 	} {
 		assert.Contains(t, manifest, want)
 	}
@@ -180,7 +180,7 @@ func TestInstallSelectionDiscoveryAmbiguityAndAll(t *testing.T) {
 	f, g := newGitHubManifestFixture(t)
 	alphaFiles := []fixtureFile{
 		{Path: fixtureAlphaSkillPath, Content: []byte(remoteSkillBody)},
-		{Path: "alpha/data.txt", Content: []byte(fixtureAlphaData)},
+		{Path: testAlphaDataPath, Content: []byte(fixtureAlphaData)},
 	}
 	betaFiles := []fixtureFile{
 		{Path: fixtureBetaSkillPath, Content: []byte(remoteSkillBody)},
@@ -191,7 +191,7 @@ func TestInstallSelectionDiscoveryAmbiguityAndAll(t *testing.T) {
 	report, err := f.installRemote(skillapp.InstallRequest{Source: fixtureRepoURL, Scope: testSharedScope})
 	require.NoError(t, err)
 	require.True(t, report.HasConflicts())
-	assert.True(t, hasConflictCode(report.Conflicts, "skill.install_selection_ambiguous"))
+	assert.True(t, hasConflictCode(report.Conflicts, testCodeSelectionAmbiguous))
 	assert.Contains(t, conflictText(report.Conflicts), fixtureAlphaName)
 	assert.Contains(t, conflictText(report.Conflicts), fixtureBetaName)
 	assert.Equal(t, before, f.tree(), "ambiguous selection changed tree")

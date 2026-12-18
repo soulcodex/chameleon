@@ -27,7 +27,7 @@ func installFixtureSkill(t *testing.T, f *fixture, g *githubFixture, files []fix
 	g.addCommitRef(fixtureCommitA, fixtureTreeA, files)
 	report, err := f.installRemote(skillapp.InstallRequest{Source: fixtureRepoURL, Scope: testSharedScope})
 	require.NoError(t, err)
-	require.False(t, report.HasConflicts(), "initial install report=%#v", report)
+	require.False(t, report.HasConflicts(), testReportInitialInstall, report)
 }
 
 func TestLockedRestoreIsImmutableAndHandlesMissingPayloadOwnership(t *testing.T) {
@@ -163,10 +163,10 @@ func TestLockedRestoreSelectionNarrowsAndUnrelatedLockEvidenceBlocks(t *testing.
 	require.NoError(t, err)
 	require.False(t, report.HasConflicts(), "default restore report=%#v", report)
 
-	f.write(fixtureLocalSkillPath, validSkillContent(testLocalReviewID, fixtureLocalDescription, "# Local"))
+	f.write(fixtureLocalSkillPath, validSkillContent(testLocalReviewID, fixtureLocalDescription, testLocalHeading))
 	report, err = f.declare(testLocalReviewID, testSharedScope, testLocalReviewID, "", false)
 	require.NoError(t, err)
-	require.False(t, report.HasConflicts(), "local declare report=%#v", report)
+	require.False(t, report.HasConflicts(), testReportLocalDeclare, report)
 	f.write(fixtureLocalSkillPath, "drifted local\n")
 	before := f.tree()
 	report, err = f.restoreLocked(skillapp.RestoreRequest{Key: testSharedScope + "/other"})

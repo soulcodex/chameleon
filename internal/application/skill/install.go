@@ -49,7 +49,15 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 		return change.Report{}, err
 	}
 	candidates := discoveredSkillDirectories(resolved.Entries)
-	selectedDirs, selectionConflicts := selectPayloadDirectories(candidates, parsed.skills, request.All)
+	requestedSkills := parsed.skills
+	if !request.All && len(parsed.skills) == 0 && len(candidates) > 1 && request.Choose != nil {
+		chosen, chooseErr := request.Choose(append([]string(nil), candidates...))
+		if chooseErr != nil {
+			return change.Report{}, chooseErr
+		}
+		requestedSkills = chosen
+	}
+	selectedDirs, selectionConflicts := selectPayloadDirectories(candidates, requestedSkills, request.All)
 	if len(selectionConflicts) > 0 {
 		return conflictReport(request.DryRun, selectionConflicts), nil
 	}

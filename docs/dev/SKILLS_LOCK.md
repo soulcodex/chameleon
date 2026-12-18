@@ -152,5 +152,5 @@ even when content matches a lock. Creating a wholly absent payload is allowed an
 records current ownership only after real planned writes. Existing real empty
 parent directories are preserved and removal is never recursive. Local and
 imported source trees remain outside downloaded-payload ownership. See
-[skill acquisition](SKILLS_ACQUISITION.md) for the actual install and
-locked-restore lifecycle that consumes this receipt.
+[skill acquisition](SKILLS_ACQUISITION.md) for the install, update, import,
+remove, recovery and locked-restore lifecycle that consumes this receipt.

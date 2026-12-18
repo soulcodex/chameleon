@@ -136,6 +136,7 @@ type ManifestEditor interface {
 	AddProfile(data []byte, id harness.PortableID, scopes []harness.PortableID) (ManifestEdit, error)
 	DeleteProfile(data []byte, id harness.PortableID) (ManifestEdit, error)
 	AddEntry(data []byte, entry harness.SkillEntry) (ManifestEdit, error)
+	DeleteEntry(data []byte, scope harness.PortableID, id harness.PortableID) (ManifestEdit, error)
 }
 
 // LockCodec renders validated canonical version1 lock bytes.

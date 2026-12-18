@@ -29,16 +29,16 @@ const currentDirectoryError = "Error: resolve current directory\n"
 const schemaCompileError = "Error: prepare embedded schemas\n"
 
 // Run wires the CLI dependencies and returns its process exit code.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cwd, err := os.Getwd()
 	if err != nil {
 		_, _ = io.WriteString(stderr, currentDirectoryError)
 		return cobracli.ExitInvocation
 	}
-	return run(ctx, args, stdout, stderr, cwd, buildversion.Get())
+	return run(ctx, args, stdin, stdout, stderr, cwd, buildversion.Get())
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd string, info buildversion.Info) int {
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, cwd string, info buildversion.Info) int {
 	validator, err := schema.NewValidator()
 	if err != nil {
 		_, _ = io.WriteString(stderr, schemaCompileError)
@@ -70,6 +70,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, cwd strin
 	acquisition := githubadapter.New(nil)
 	skills := skill.NewService(mutator, mutator, skillEditor, lockCodec, acquisition)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, renderer, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, renderer, stdin, stdout, stderr)
 	return cli.Run(ctx, args)
 }

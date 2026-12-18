@@ -132,9 +132,7 @@ func localLockEntry(entry harness.SkillEntry, scan EntryScan) (LockEntry, bool) 
 // ExtendRemoteLock appends one resolved remote declaration without refreshing prior lock entries.
 func ExtendRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, payloadSHA256 string) (Lock, []diagnostic.Diagnostic) {
 	if existing.SchemaVersion != LockSchemaVersion {
-		return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
-			codeLockInvalid, harness.LockFileName, diagnostic.Position{}, messageLockInvalid, fixLockInspect,
-		)}
+		return Lock{}, []diagnostic.Diagnostic{lockSchemaInvalid()}
 	}
 	if entry.Source.Kind != harness.SkillSourceGit || !CommitID(resolvedCommit) ||
 		!validSHA256Digest(payloadSHA256) || ExactCommitRef(entry.Source.Ref) && entry.Source.Ref != resolvedCommit {
@@ -174,9 +172,7 @@ func ExtendRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, p
 // ExtendLocalLock appends one new local declaration without refreshing prior lock entries.
 func ExtendLocalLock(existing Lock, entry harness.SkillEntry, scan EntryScan) (Lock, []diagnostic.Diagnostic) {
 	if existing.SchemaVersion != LockSchemaVersion {
-		return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
-			codeLockInvalid, harness.LockFileName, diagnostic.Position{}, messageLockInvalid, fixLockInspect,
-		)}
+		return Lock{}, []diagnostic.Diagnostic{lockSchemaInvalid()}
 	}
 	if !scan.Valid() {
 		if scanFindings := diagnostic.Errors(scan.Findings); len(scanFindings) > 0 {

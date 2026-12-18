@@ -153,7 +153,7 @@ func TestDeclareRefusesMissingExistingLocalResolution(t *testing.T) {
 		report, err := f.declare(secondLocalID, testSharedScope, secondLocalID, "", dryRun)
 		require.NoError(t, err)
 		require.True(t, report.HasConflicts(), "declare with missing entry dryRun=%t report=%#v", dryRun, report)
-		assert.True(t, hasConflictCode(report.Conflicts, "lock.entry_missing"), testConflictFormat, report.Conflicts)
+		assert.True(t, hasConflictCode(report.Conflicts, testCodeEntryMissing), testConflictFormat, report.Conflicts)
 		assert.Empty(t, report.Proposed)
 		assert.Empty(t, report.Committed)
 		assert.Equal(t, beforeEmpty, f.tree(), "dryRun=%t missing-entry declare changed tree", dryRun)

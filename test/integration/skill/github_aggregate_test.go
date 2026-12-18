@@ -52,7 +52,7 @@ func TestAggregateLockedRestoreSelectedByteCeilingRefusesBeforeWrites(t *testing
 	report, err := f.restoreLocked(skillapp.RestoreRequest{})
 	require.NoError(t, err)
 	require.True(t, report.HasConflicts(), "aggregate byte refusal missing")
-	assert.True(t, hasConflictCode(report.Conflicts, "skill.payload_limit"), testConflictFormat, report.Conflicts)
+	assert.True(t, hasConflictCode(report.Conflicts, testCodePayloadLimit), testConflictFormat, report.Conflicts)
 	assert.Empty(t, report.Committed)
 	assert.Equal(t, before, f.tree(), "aggregate byte refusal changed protected tree")
 	assertScratchClean(t)
@@ -60,12 +60,12 @@ func TestAggregateLockedRestoreSelectedByteCeilingRefusesBeforeWrites(t *testing
 
 func TestAggregateLockedRestoreSelectedFileCeilingRefusesBeforeWrites(t *testing.T) {
 	f, g := newGitHubManifestFixture(t)
-	alphaSkill := []byte(validSkillContent(fixtureAlphaName, "Alpha fixture", "# alpha"))
-	betaSkill := []byte(validSkillContent(fixtureBetaName, "Beta fixture", "# beta"))
+	alphaSkill := []byte(validSkillContent(fixtureAlphaName, testAlphaDescription, testAlphaHeading))
+	betaSkill := []byte(validSkillContent(fixtureBetaName, testBetaDescription, testBetaHeading))
 	resource := []byte("x")
 	files := []fixtureFile{
 		{Path: "alpha/" + fixtureSkillFileName, Content: alphaSkill},
-		{Path: "alpha/data.txt", Content: resource},
+		{Path: testAlphaDataPath, Content: resource},
 		{Path: "beta/" + fixtureSkillFileName, Content: betaSkill},
 	}
 	for index := 0; index < 998; index++ {
@@ -90,7 +90,7 @@ func TestAggregateLockedRestoreSelectedFileCeilingRefusesBeforeWrites(t *testing
 	report, err := f.restoreLocked(skillapp.RestoreRequest{})
 	require.NoError(t, err)
 	require.True(t, report.HasConflicts(), "aggregate file refusal missing")
-	assert.True(t, hasConflictCode(report.Conflicts, "skill.payload_limit"), testConflictFormat, report.Conflicts)
+	assert.True(t, hasConflictCode(report.Conflicts, testCodePayloadLimit), testConflictFormat, report.Conflicts)
 	assert.Empty(t, report.Committed)
 	assert.Equal(t, before, f.tree(), "aggregate file refusal changed protected tree")
 	assertScratchClean(t)

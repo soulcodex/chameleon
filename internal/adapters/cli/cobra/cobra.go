@@ -54,15 +54,16 @@ type CLI struct {
 	skillProfiles SkillProfiles
 	skills        Skills
 	renderer      output.Renderer
+	stdin         io.Reader
 	stdout        *trackingWriter
 	stderr        io.Writer
 	findings      bool
 }
 
 // New constructs the Chameleon command tree from application and output adapters.
-func New(identity application.Identity, checker check.UseCase, initializer Initializer, rules Rules, agents Agents, mcps MCP, mcpList MCPList, scopes Scopes, skillProfiles SkillProfiles, skills Skills, renderer output.Renderer, stdout, stderr io.Writer) *CLI {
+func New(identity application.Identity, checker check.UseCase, initializer Initializer, rules Rules, agents Agents, mcps MCP, mcpList MCPList, scopes Scopes, skillProfiles SkillProfiles, skills Skills, renderer output.Renderer, stdin io.Reader, stdout, stderr io.Writer) *CLI {
 	tracked := &trackingWriter{writer: stdout}
-	cli := &CLI{checker: checker, initializer: initializer, rules: rules, agents: agents, mcps: mcps, mcpList: mcpList, scopes: scopes, skillProfiles: skillProfiles, skills: skills, renderer: renderer, stdout: tracked, stderr: stderr}
+	cli := &CLI{checker: checker, initializer: initializer, rules: rules, agents: agents, mcps: mcps, mcpList: mcpList, scopes: scopes, skillProfiles: skillProfiles, skills: skills, renderer: renderer, stdin: stdin, stdout: tracked, stderr: stderr}
 	command := &spf13cobra.Command{
 		Use:           identity.Product,
 		Short:         "Portable agent harness manager",

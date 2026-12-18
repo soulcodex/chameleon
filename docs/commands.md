@@ -192,16 +192,26 @@ chameleon skill declare <id> --scope <id> --path <relative-source-tree> [--desti
 chameleon skill install <source> --scope <scope> [--skill <path>...] [--all] [--ref <selector>] [--id <id>] [--destination <folder>] [--token-env <name>] [--dry-run] [--format text|json]
 chameleon skill install --locked [<scope/id>] [--scope <scope>] [--dry-run] [--format text|json]
 chameleon skill lock [--dry-run] [--format text|json]
+chameleon skill check-updates [<scope/id>] [--scope <scope>|--all] [--format text|json]
+chameleon skill update [<scope/id>] [--scope <scope>|--all] [--dry-run] [--format text|json]
+chameleon skill import --path <directory> --scope <scope> [--id <id>] [--destination <folder>] [--dry-run] [--format text|json]
+chameleon skill remove <scope/id> [--dry-run] [--format text|json]
+chameleon skill recover-metadata <scope/id> --source <repo> [--ref <candidate-ref>] [--dry-run] [--format text|json]
 ```
 
 `skill install` also accepts `add` as an alias. Scopes, profiles and `skill declare` manage generic
 contained intent and existing local trees. `skill install` acquires selected GitHub repository skill
 trees with bounded HTTPS validation, complete payload/mode preservation, immutable lock evidence and
 a derived ownership receipt. `skill install --locked` restores exact locked revisions without latest
-fallback. `skill lock` refreshes validated local resolutions while preserving remote pins. Detailed
-scope, profile, declaration, lock and integrity contracts are in [skills lock](dev/SKILLS_LOCK.md);
-GitHub source, selection, transfer, ownership, restore and failure contracts are in
-[skill acquisition](dev/SKILLS_ACQUISITION.md).
+fallback. `skill check-updates` inspects declared selectors without writes, and
+`skill update` applies tracked branch tips for selected entries. `skill import`
+copies one explicit external directory into a local scope. `skill remove` and
+`delete` unregister one skill and unchanged owned remote payload.
+`skill recover-metadata` verifies an explicit candidate before repairing selected
+derived lock evidence. Detailed scope, profile, declaration, lock and integrity
+contracts are in [skills lock](dev/SKILLS_LOCK.md). GitHub source, selection,
+transfer, ownership, restore, update, import, remove, recovery and failure
+contracts are in [skill acquisition](dev/SKILLS_ACQUISITION.md).
 
 ### Shared mutation and root selection
 

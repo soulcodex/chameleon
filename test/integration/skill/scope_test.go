@@ -75,7 +75,7 @@ func TestGenericScopesAddListAndDeleteWithoutDirectoryEffects(t *testing.T) {
 	info, err := os.Lstat(filepath.Join(f.root, testManifestFile))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(testManifestMode), info.Mode().Perm())
-	_, err = os.Lstat(filepath.Join(f.root, "skills", testCustomRootPath))
+	_, err = os.Lstat(filepath.Join(f.root, fixtureSkillsFolder, testCustomRootPath))
 	assert.True(t, errors.Is(err, os.ErrNotExist), "scope add created a directory: %v", err)
 
 	for _, item := range []struct {

@@ -22,7 +22,7 @@ const (
 func runDI(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := di.Run(context.Background(), args, &stdout, &stderr)
+	code := di.Run(context.Background(), args, bytes.NewBuffer(nil), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 

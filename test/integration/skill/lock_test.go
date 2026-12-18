@@ -47,10 +47,10 @@ func writeCustomContainerFixture(t *testing.T, reverse bool) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.writeMode(testManifestFile, customContainerManifest(reverse), testFileMode)
-	f.write("skill-store/alpha-root/tree/SKILL.md", validSkillContent("zeta", "Alpha fixture", "# alpha"))
+	f.write("skill-store/alpha-root/tree/SKILL.md", validSkillContent("zeta", testAlphaDescription, testAlphaHeading))
 	f.write("skill-store/alpha-root/tree/"+skillTreeResourcePath, "# alpha ref\n")
 	f.write("skill-store/alpha-root/tree/.hidden.txt", "HIDDEN_ALPHA\n")
-	f.write("skill-store/beta-root/tree/SKILL.md", validSkillContent("alpha-skill", "Beta fixture", "# beta"))
+	f.write("skill-store/beta-root/tree/SKILL.md", validSkillContent("alpha-skill", testBetaDescription, testBetaHeading))
 	f.write(testDecoySkillPath, "DECOY_OLD_CONTAINER_MARKER\n")
 	f.write("skills/beta-root/tree/SKILL.md", "DECOY_OLD_CONTAINER_MARKER\n")
 	return f
@@ -90,7 +90,7 @@ func TestCustomContainerResolvesOneTreeIntoDeterministicLock(t *testing.T) {
 		checkReport := fixture.check()
 		assert.False(t, checkReport.HasErrors(), "check errors = %#v", checkReport.Errors)
 		assert.Empty(t, checkReport.Warnings)
-		_, statErr := os.Lstat(filepath.Join(fixture.root, "skills", "alpha-root"))
+		_, statErr := os.Lstat(filepath.Join(fixture.root, fixtureSkillsFolder, "alpha-root"))
 		require.NoError(t, statErr, "decoy old container disappeared")
 	}
 

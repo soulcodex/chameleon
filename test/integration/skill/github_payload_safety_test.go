@@ -71,7 +71,7 @@ func TestInstallRefusesSelectedLinksAndGitlinksButIgnoresUnselectedLinks(t *test
 			report, err := f.installRemote(skillapp.InstallRequest{Source: fixtureRepoURL, Scope: testSharedScope})
 			require.NoError(t, err)
 			require.True(t, report.HasConflicts(), "unsupported kind report=%#v", report)
-			assert.True(t, hasConflictCode(report.Conflicts, "skill.resource_special"))
+			assert.True(t, hasConflictCode(report.Conflicts, testCodeResourceSpecial))
 			assert.Equal(t, before, f.tree(), "unsupported kind changed tree")
 			assert.Zero(t, g.hitCount(fixtureBlobPrefix+fixtureBlobID(skillContent)))
 			assertScratchClean(t)
@@ -135,13 +135,13 @@ func TestInstallRejectsCaseCollisionUnsafePathAndBadMetadataOrMarkdown(t *testin
 		report, err := f.installRemote(skillapp.InstallRequest{Source: fixtureRepoURL, Scope: testSharedScope})
 		require.NoError(t, err)
 		require.True(t, report.HasConflicts(), "invalid metadata report=%#v", report)
-		assert.True(t, hasConflictCode(report.Conflicts, "skill.metadata_description"))
+		assert.True(t, hasConflictCode(report.Conflicts, testCodeMetadataDescription))
 		assert.Equal(t, before, f.tree(), "invalid metadata changed tree")
 		assertScratchClean(t)
 	})
 	t.Run("hidden markdown over budget", func(t *testing.T) {
 		f, g := newGitHubManifestFixture(t)
-		over := []byte(strings.Repeat("line\n", 301))
+		over := []byte(strings.Repeat(testOverLimitLine, 301))
 		files := map[string][]byte{fixtureSkillMapKey: []byte(remoteSkillBody), "over": over}
 		entries := []map[string]any{
 			blobTreeEntry(fixtureSkillSourcePath, files[fixtureSkillMapKey], false),
@@ -152,7 +152,7 @@ func TestInstallRejectsCaseCollisionUnsafePathAndBadMetadataOrMarkdown(t *testin
 		report, err := f.installRemote(skillapp.InstallRequest{Source: fixtureRepoURL, Scope: testSharedScope})
 		require.NoError(t, err)
 		require.True(t, report.HasConflicts(), "over-budget markdown report=%#v", report)
-		assert.True(t, hasConflictCode(report.Conflicts, "markdown.over_line_limit"))
+		assert.True(t, hasConflictCode(report.Conflicts, testCodeMarkdownOverLimit))
 		assert.Equal(t, before, f.tree(), "over-budget markdown changed tree")
 		assertScratchClean(t)
 	})

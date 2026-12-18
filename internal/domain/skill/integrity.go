@@ -70,7 +70,7 @@ func IntegrityFindings(manifest harness.Manifest, state LockState, scans []Entry
 			))
 			continue
 		}
-		if !declarationMatches(entry, lockEntry) {
+		if !DeclarationMatches(entry, lockEntry) {
 			findings = append(findings, diagnostic.NewError(
 				codeLockDeclarationMismatch, harness.LockFileName, diagnostic.Position{},
 				fmt.Sprintf(messageLockDeclarationMismatch, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
@@ -102,7 +102,8 @@ func IntegrityFindings(manifest harness.Manifest, state LockState, scans []Entry
 	return findings
 }
 
-func declarationMatches(entry harness.SkillEntry, lockEntry LockEntry) bool {
+// DeclarationMatches reports whether a lock entry records the current declaration identity.
+func DeclarationMatches(entry harness.SkillEntry, lockEntry LockEntry) bool {
 	if lockEntry.Destination != Destination(entry) || lockEntry.Source.Type != entry.Source.Kind {
 		return false
 	}

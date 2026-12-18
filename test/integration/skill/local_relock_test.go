@@ -41,7 +41,7 @@ func TestDeclarePlansManifestThenLockAndLocalRelockBlessesEdits(t *testing.T) {
 	assert.Equal(t, testManifestFile, report.Committed[0].Path)
 	assert.Equal(t, testLockFile, report.Committed[1].Path)
 	manifest := f.read(testManifestFile)
-	for _, want := range []string{"id: review", "scope: shared", "destination: installed/review", "type: local", "path: review"} {
+	for _, want := range []string{"id: review", testScopeSharedYAML, "destination: installed/review", "type: local", "path: review"} {
 		assert.Contains(t, manifest, want)
 	}
 	lock := f.read(testLockFile)

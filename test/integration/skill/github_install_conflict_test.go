@@ -74,7 +74,7 @@ func TestInstallPreservesPriorLocalAndRemoteLockEntries(t *testing.T) {
 	f.write(remoteContainer+"/shared-root/local-review/data.txt", fixtureLocalData)
 	report, err := f.declare(testLocalReviewID, testSharedScope, testLocalReviewID, "", false)
 	require.NoError(t, err)
-	require.False(t, report.HasConflicts(), "local declare report=%#v", report)
+	require.False(t, report.HasConflicts(), testReportLocalDeclare, report)
 	lockBefore := f.read(testLockFile)
 	assert.Contains(t, lockBefore, remoteLockEntry)
 	assert.Contains(t, lockBefore, fixtureLocalLockFragment)

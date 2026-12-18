@@ -3,6 +3,7 @@ package skill
 import (
 	"context"
 	"io"
+	"io/fs"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/source"
@@ -10,6 +11,9 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
+
+// CandidateChooser resolves ambiguous interactive selection from exact discovered paths.
+type CandidateChooser func(candidates []string) ([]string, error)
 
 // InstallRequest is one explicit GitHub skill installation invocation.
 type InstallRequest struct {
@@ -23,6 +27,7 @@ type InstallRequest struct {
 	Destination string
 	TokenEnv    string
 	DryRun      bool
+	Choose      CandidateChooser
 }
 
 // RestoreRequest is one immutable locked restore invocation.
@@ -79,6 +84,7 @@ type ExistingEntry struct {
 	Path       string
 	Kind       ExistingEntryKind
 	Executable bool
+	Mode       fs.FileMode
 	Data       []byte
 }
 
@@ -119,5 +125,6 @@ type InstallInspectResult struct {
 type InstallStore interface {
 	CreateScratch(ctx context.Context, root string) (Scratch, error)
 	InspectInstall(ctx context.Context, request InstallInspectRequest) (InstallInspectResult, error)
+	InspectImport(ctx context.Context, request ImportInspectRequest) (ImportInspection, error)
 	EncodeOwnership(receipt skilldomain.Ownership) ([]byte, error)
 }

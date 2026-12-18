@@ -131,6 +131,44 @@ func (e *SkillEditor) DeleteProfile(data []byte, id harness.PortableID) (skillap
 	return e.finalize(document, original, expected)
 }
 
+// DeleteEntry removes one selected skill declaration mapping by scope and id.
+func (e *SkillEditor) DeleteEntry(data []byte, scope harness.PortableID, id harness.PortableID) (skillapp.ManifestEdit, error) {
+	document, original, findings, err := e.parseManifest(data)
+	if err != nil || len(findings) > 0 {
+		return skillapp.ManifestEdit{Findings: findings}, err
+	}
+	root := rawRoot(document)
+	navigator := skillNavigator{referenced: aliasTargets(document)}
+	entries, refusal, err := navigator.entriesSequence(root, false)
+	if err != nil || refusal != nil {
+		return skillEditRefusal(refusal), err
+	}
+	for index, item := range entries.Content {
+		itemScope, itemID, ok := skillEntryIdentity(item)
+		if !ok || itemScope != scope || itemID != id {
+			continue
+		}
+		if refusal := subtreeAliasRefusal(item, navigator.referenced, navigator.policy()); refusal != nil {
+			return skillEditRefusal(refusal), nil
+		}
+		entries.Content = append(entries.Content[:index], entries.Content[index+1:]...)
+		expected := cloneSkills(original.Locations.Skills)
+		filtered := make([]harness.SkillEntry, 0, len(expected.Entries)-1)
+		for _, existing := range expected.Entries {
+			if existing.Scope == scope && existing.ID == id {
+				continue
+			}
+			filtered = append(filtered, existing)
+		}
+		if len(filtered) == 0 {
+			filtered = nil
+		}
+		expected.Entries = filtered
+		return e.finalize(document, original, expected)
+	}
+	return skillapp.ManifestEdit{}, errSkillMissing
+}
+
 // AddEntry appends one local skill declaration entry mapping.
 func (e *SkillEditor) AddEntry(data []byte, entry harness.SkillEntry) (skillapp.ManifestEdit, error) {
 	document, original, findings, err := e.parseManifest(data)

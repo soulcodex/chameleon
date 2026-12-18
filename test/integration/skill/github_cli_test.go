@@ -3,6 +3,7 @@ package skill_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,11 +19,16 @@ import (
 
 func runSkillCLI(t *testing.T, f *fixture, args ...string) (int, string, string) {
 	t.Helper()
+	return runSkillCLIWithStdin(t, f, bytes.NewBuffer(nil), args...)
+}
+
+func runSkillCLIWithStdin(t *testing.T, f *fixture, stdin io.Reader, args ...string) (int, string, string) {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	identity := application.Identity{Product: application.ProductName, Version: "dev", Source: "dev"}
 	cli := cobracli.New(
 		identity, check.UseCase{}, nil, nil, nil, nil, nil, nil, nil, f.service,
-		output.New(&stdout), &stdout, &stderr,
+		output.New(&stdout), stdin, &stdout, &stderr,
 	)
 	exit := cli.Run(context.Background(), args)
 	return exit, stdout.String(), stderr.String()
@@ -33,11 +39,11 @@ func TestSkillCLIInstallAliasAndLockedRestoreWithControlledHTTPS(t *testing.T) {
 	files := installedPayloadFiles()
 	g.addCommitRef(fixtureCommitA, fixtureTreeA, files)
 	exit, stdout, stderr := runSkillCLI(t, f,
-		fixtureCLISkillCommand, "add", "acme/skills", "--scope", testSharedScope, fixtureCLIRootFlag, f.root,
+		fixtureCLISkillCommand, "add", "acme/skills", testCLIScopeFlag, testSharedScope, fixtureCLIRootFlag, f.root,
 	)
 	require.Equal(t, 0, exit, "skill add exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
 	assert.Empty(t, stderr)
-	assert.Contains(t, stdout, "Committed (")
+	assert.Contains(t, stdout, testCLICommittedPrefix)
 	installedDir := fixtureInstalledDir
 	assert.Equal(t, remoteSkillBody, f.read(installedDir+"/SKILL.md"))
 	assert.Equal(t, remoteScriptBody, f.read(installedDir+"/bin/tool.sh"))
@@ -55,7 +61,7 @@ func TestSkillCLIInstallAliasAndLockedRestoreWithControlledHTTPS(t *testing.T) {
 	)
 	require.Equal(t, 0, exit, "locked install exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
 	assert.Empty(t, stderr)
-	assert.Contains(t, stdout, "Committed (")
+	assert.Contains(t, stdout, testCLICommittedPrefix)
 	assert.Equal(t, remoteSkillBody, f.read(installedDir+"/SKILL.md"))
 	assert.Equal(t, remoteScriptBody, f.read(installedDir+"/bin/tool.sh"))
 	assert.Equal(t, manifestBefore, f.read(testManifestFile))
@@ -82,12 +88,12 @@ func TestSkillCLIAmbiguousSelectionReturnsConflictWithoutPrompting(t *testing.T)
 	g.addCommitRef(fixtureCommitA, fixtureTreeA, files)
 	before := f.tree()
 	exit, stdout, stderr := runSkillCLI(t, f,
-		fixtureCLISkillCommand, fixtureCLIInstallCommand, fixtureRepoURL, "--scope", testSharedScope,
-		"--format", "json", fixtureCLIRootFlag, f.root,
+		fixtureCLISkillCommand, fixtureCLIInstallCommand, fixtureRepoURL, testCLIScopeFlag, testSharedScope,
+		testCLIFormatFlag, fixtureCLIJSONFormat, fixtureCLIRootFlag, f.root,
 	)
 	require.Equal(t, 1, exit, "ambiguous selection exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
 	assert.Empty(t, stderr)
-	assert.Contains(t, stdout, "skill.install_selection_ambiguous")
+	assert.Contains(t, stdout, testCodeSelectionAmbiguous)
 	assert.Contains(t, stdout, fixtureAlphaName)
 	assert.Contains(t, stdout, fixtureBetaName)
 	assert.Equal(t, before, f.tree(), "ambiguous CLI install changed tree")

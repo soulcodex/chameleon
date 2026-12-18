@@ -111,6 +111,27 @@ func (n skillNavigator) entriesSequence(root *yamlv4.Node, create bool) (*yamlv4
 	return entries, nil, nil
 }
 
+func skillEntryIdentity(node *yamlv4.Node) (harness.PortableID, harness.PortableID, bool) {
+	identity := node
+	if identity != nil && identity.Kind == yamlv4.AliasNode {
+		identity = yaml.Resolve(identity)
+	}
+	if identity == nil || identity.Kind != yamlv4.MappingNode {
+		return "", "", false
+	}
+	idNode, idFound := rawMappingValue(identity, keyID)
+	scopeNode, scopeFound := rawMappingValue(identity, keyScope)
+	if !idFound || !scopeFound {
+		return "", "", false
+	}
+	idScalar, idErr := yaml.DecodeScalar(idNode)
+	scopeScalar, scopeErr := yaml.DecodeScalar(scopeNode)
+	if idErr != nil || scopeErr != nil || idScalar.Kind != yaml.ScalarString || scopeScalar.Kind != yaml.ScalarString {
+		return "", "", false
+	}
+	return harness.PortableID(scopeScalar.String), harness.PortableID(idScalar.String), true
+}
+
 func findSkillMappingEntry(mapping *yamlv4.Node, id string) (*yamlv4.Node, *yamlv4.Node, int, bool) {
 	if mapping == nil || mapping.Kind != yamlv4.MappingNode {
 		return nil, nil, 0, false

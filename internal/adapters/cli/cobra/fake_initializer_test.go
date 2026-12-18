@@ -109,6 +109,26 @@ func (noopSkills) Lock(context.Context, skill.LockRequest) (change.Report, error
 	return change.Report{}, nil
 }
 
+func (noopSkills) CheckUpdates(context.Context, skill.CheckUpdatesRequest) (skill.UpdateReport, error) {
+	return skill.UpdateReport{}, nil
+}
+
+func (noopSkills) Update(context.Context, skill.UpdateRequest) (skill.UpdateReport, error) {
+	return skill.UpdateReport{}, nil
+}
+
+func (noopSkills) Import(context.Context, skill.ImportRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkills) Remove(context.Context, skill.RemoveRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkills) RecoverMetadata(context.Context, skill.RecoverRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
 type noEnvPresence struct{}
 
 func (noEnvPresence) Has(string) bool {

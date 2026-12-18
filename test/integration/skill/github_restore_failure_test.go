@@ -103,6 +103,6 @@ func TestLockedRestoreRejectsUnsupportedHostAndDeclarationMismatch(t *testing.T)
 	report, err = fEmptyLock.restoreLocked(skillapp.RestoreRequest{})
 	require.NoError(t, err)
 	require.True(t, report.HasConflicts(), "missing lock entry restore report=%#v", report)
-	assert.True(t, hasConflictCode(report.Conflicts, "lock.entry_missing"))
+	assert.True(t, hasConflictCode(report.Conflicts, testCodeEntryMissing))
 	assert.Equal(t, beforeEmpty, fEmptyLock.tree(), "missing lock entry restore changed tree")
 }

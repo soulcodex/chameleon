@@ -51,11 +51,20 @@ type Skills interface {
 	Restore(ctx context.Context, request skill.RestoreRequest) (change.Report, error)
 	Declare(ctx context.Context, request skill.DeclareRequest) (change.Report, error)
 	Lock(ctx context.Context, request skill.LockRequest) (change.Report, error)
+	CheckUpdates(ctx context.Context, request skill.CheckUpdatesRequest) (skill.UpdateReport, error)
+	Update(ctx context.Context, request skill.UpdateRequest) (skill.UpdateReport, error)
+	Import(ctx context.Context, request skill.ImportRequest) (change.Report, error)
+	Remove(ctx context.Context, request skill.RemoveRequest) (change.Report, error)
+	RecoverMetadata(ctx context.Context, request skill.RecoverRequest) (change.Report, error)
 }
 
 func (c *CLI) skillCommand() *spf13cobra.Command {
 	command := &spf13cobra.Command{Use: skillCommand, Short: skillShort}
-	command.AddCommand(c.skillDeclareCommand(), c.skillInstallCommand(), c.skillLockCommand())
+	command.AddCommand(
+		c.skillDeclareCommand(), c.skillInstallCommand(), c.skillLockCommand(),
+		c.skillCheckUpdatesCommand(), c.skillUpdateCommand(), c.skillImportCommand(),
+		c.skillRemoveCommand(), c.skillRecoverMetadataCommand(),
+	)
 	return command
 }
 
@@ -104,6 +113,14 @@ func (c *CLI) skillInstallCommand() *spf13cobra.Command {
 			if scopeValue == "" {
 				return errors.New(skillInstallScopeRequired)
 			}
+			parsedFormat, err := output.ParseFormat(format)
+			if err != nil {
+				return err
+			}
+			var choose skill.CandidateChooser
+			if parsedFormat == output.FormatText && !all && len(skills) == 0 && c.terminalInput() {
+				choose = c.selectCandidates
+			}
 			return c.runSkillMutation(command, format, func(selection source.RootSelection) (change.Report, error) {
 				return c.skills.Install(command.Context(), skill.InstallRequest{
 					Selection:   selection,
@@ -116,6 +133,7 @@ func (c *CLI) skillInstallCommand() *spf13cobra.Command {
 					Destination: destination,
 					TokenEnv:    tokenEnv,
 					DryRun:      dryRun,
+					Choose:      choose,
 				})
 			})
 		},
