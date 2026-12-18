@@ -13,16 +13,15 @@ import (
 )
 
 type updateEntryState struct {
-	entry       harness.SkillEntry
-	lockEntry   skilldomain.LockEntry
-	repository  skilldomain.Repository
-	resolved    ResolvedSnapshot
-	validated   validatedPayload
-	target      harness.ResourcePath
-	targetIndex int
-	files       map[string]ExistingEntry
-	hasUpdate   bool
-	pending     bool
+	entry          harness.SkillEntry
+	lockEntry      skilldomain.LockEntry
+	resolvedCommit string
+	validated      validatedPayload
+	target         harness.ResourcePath
+	targetIndex    int
+	files          map[string]ExistingEntry
+	hasUpdate      bool
+	pending        bool
 }
 
 func (s *Service) buildUpdatePlan(
@@ -53,7 +52,7 @@ func (s *Service) buildUpdatePlan(
 			continue
 		}
 		next, lockConflicts := skilldomain.UpdateRemoteLock(
-			lock, state.entry, state.resolved.Commit, state.validated.Digest,
+			lock, state.entry, state.resolvedCommit, state.validated.Digest,
 		)
 		if len(lockConflicts) > 0 {
 			conflicts = append(conflicts, lockConflicts...)

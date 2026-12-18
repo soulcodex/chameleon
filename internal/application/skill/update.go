@@ -141,6 +141,13 @@ func (s *Service) runUpdate(
 		return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
 	}
 	acquisition := s.acquisition.NewSession()
+	var scratch Scratch
+	defer func() {
+		if scratch != nil {
+			_ = scratch.Cleanup()
+		}
+	}()
+	budget := &selectedPayloadBudget{}
 	for index := range states {
 		if !states[index].pending {
 			continue
@@ -166,8 +173,6 @@ func (s *Service) runUpdate(
 		if err := validateResolvedSnapshot(resolved); err != nil {
 			return UpdateReport{}, err
 		}
-		states[index].repository = repository
-		states[index].resolved = resolved
 		items[index].Candidate = resolved.Commit
 		if strings.HasPrefix(resolved.ResolvedRef, "refs/tags/") {
 			items[index].Status = UpdateStatusPinned
@@ -179,31 +184,21 @@ func (s *Service) runUpdate(
 		}
 		items[index].Status = UpdateStatusAvailable
 		states[index].hasUpdate = true
-	}
-	if checkOnly {
-		return UpdateReport{DryRun: false, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
-	}
-	if len(conflicts) > 0 || blockedItems(items) {
-		return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
-	}
-	if !hasUpdateItems(states) {
-		return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
-	}
-	scratch, err := s.installStore.CreateScratch(ctx, snapshot.Root)
-	if err != nil {
-		return UpdateReport{}, err
-	}
-	defer func() { _ = scratch.Cleanup() }()
-	budget := &selectedPayloadBudget{}
-	for index := range states {
-		if !states[index].hasUpdate {
+		states[index].resolvedCommit = resolved.Commit
+		if checkOnly {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
-			return UpdateReport{DryRun: dryRun, Items: items}, err
+			return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, err
+		}
+		if scratch == nil {
+			scratch, err = s.installStore.CreateScratch(ctx, snapshot.Root)
+			if err != nil {
+				return UpdateReport{}, err
+			}
 		}
 		payloads, payloadConflicts := buildSelectedPayloads(
-			states[index].resolved.Entries,
+			resolved.Entries,
 			[]harness.RepositoryPath{states[index].entry.Source.SkillPath},
 			budget,
 		)
@@ -214,8 +209,7 @@ func (s *Service) runUpdate(
 		}
 		payloads[0].Base = string(states[index].target)
 		validated, validationConflicts, fetchErr := fetchAndInspectPayloads(
-			ctx, acquisition, scratch, states[index].repository, states[index].resolved,
-			payloads, snapshot.Manifest.Markdown,
+			ctx, acquisition, scratch, repository, resolved, payloads, snapshot.Manifest.Markdown,
 		)
 		if fetchErr != nil {
 			return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, fetchErr
@@ -234,7 +228,13 @@ func (s *Service) runUpdate(
 		}
 		states[index].validated = validated[0]
 	}
-	if len(conflicts) > 0 {
+	if checkOnly {
+		return UpdateReport{DryRun: false, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
+	}
+	if len(conflicts) > 0 || blockedItems(items) {
+		return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
+	}
+	if !hasUpdateItems(states) {
 		return UpdateReport{DryRun: dryRun, Items: items, Conflicts: change.SortConflicts(conflicts)}, nil
 	}
 	plan, planConflicts, err := s.buildUpdatePlan(snapshot, inspection, states)
