@@ -30,11 +30,10 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (change.Report,
 	if err != nil {
 		return change.Report{}, err
 	}
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
 	conflicts := skillConflicts(snapshot)
 	if !snapshot.Lock.Present {
-		conflicts = append(conflicts, skilldomain.IntegrityFindings(
-			snapshot.Manifest, snapshot.Lock, snapshot.Scans,
-		)...)
+		conflicts = append(conflicts, evidence.IntegrityFindings()...)
 	}
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
@@ -46,7 +45,7 @@ func (s *Service) Sync(ctx context.Context, request SyncRequest) (change.Report,
 		return conflictReport(request.DryRun, selectionFindings), nil
 	}
 	paths := skilldomain.StageProfilePaths(snapshot.Manifest.Locations.State, selection.Profile)
-	selected, entryConflicts, err := syncSelectedEntries(snapshot, selection)
+	selected, entryConflicts, err := syncSelectedEntries(evidence, selection)
 	if err != nil {
 		return change.Report{}, err
 	}
@@ -82,13 +81,13 @@ func parseSyncProfile(raw string) (*harness.PortableID, error) {
 }
 
 func syncSelectedEntries(
-	snapshot Snapshot,
+	evidence skilldomain.EvidenceIndex,
 	selection skilldomain.ProfileSelection,
 ) ([]syncEntry, []diagnostic.Diagnostic, error) {
 	entries := make([]syncEntry, 0, len(selection.Entries))
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	for _, entry := range selection.Entries {
-		inspection := skilldomain.InspectEntry(entry, snapshot.Lock, snapshot.Scans)
+		inspection := evidence.InspectEntry(entry)
 		findings := diagnostic.Errors(inspection.Findings)
 		conflicts = append(conflicts, findings...)
 		if inspection.Condition == skilldomain.EntryMissing || inspection.Scan.Missing {
@@ -112,7 +111,7 @@ func syncSelectedEntries(
 			}
 			continue
 		}
-		lockEntry, _, ok := findLockEntry(snapshot.Lock.Lock, entry.Scope, entry.ID)
+		lockEntry, ok := evidence.LockEntry(skilldomain.EntryKey(entry))
 		if !ok {
 			conflicts = append(conflicts, conflict(
 				codeSyncIncomplete, manifestName, messageSyncIncomplete, fixSyncIncomplete,

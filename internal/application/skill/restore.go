@@ -42,6 +42,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	if len(selectionConflicts) > 0 {
 		return conflictReport(request.DryRun, selectionConflicts), nil
 	}
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
 	selectedKeys := make(map[skilldomain.Key]bool, len(selected))
 	selectedBases := make(map[string]bool, len(selected))
 	skills := snapshot.Manifest.Locations.Skills
@@ -56,7 +57,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 			selectedBases[scan.HarnessBase] = true
 		}
 	}
-	integrity := skilldomain.IntegrityFindings(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	integrity := evidence.IntegrityFindings()
 	for _, finding := range integrity {
 		if finding.Code == "lock.content_drift" && selectedBases[finding.Path] {
 			continue
@@ -72,11 +73,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
-	lockByKey := make(map[skilldomain.Key]skilldomain.LockEntry, len(snapshot.Lock.Lock.Entries))
-	for _, entry := range snapshot.Lock.Lock.Entries {
-		lockByKey[skilldomain.LockKey(entry)] = entry
-	}
-	items, conflicts, err := s.resolveRestoreItems(ctx, acquisition, snapshot, selected, lockByKey)
+	items, conflicts, err := s.resolveRestoreItems(ctx, acquisition, snapshot, selected, evidence)
 	if err != nil {
 		return change.Report{}, err
 	}
@@ -137,7 +134,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	return change.Execute(ctx, s.store, snapshot.Root, request.DryRun, change.Plan{Actions: actions})
 }
 
-func (s *Service) resolveRestoreItems(ctx context.Context, acquisition Acquisition, snapshot Snapshot, selected []harness.SkillEntry, lockByKey map[skilldomain.Key]skilldomain.LockEntry) ([]restoreItem, []diagnostic.Diagnostic, error) {
+func (s *Service) resolveRestoreItems(ctx context.Context, acquisition Acquisition, snapshot Snapshot, selected []harness.SkillEntry, evidence skilldomain.EvidenceIndex) ([]restoreItem, []diagnostic.Diagnostic, error) {
 	scratch, err := s.installStore.CreateScratch(ctx, snapshot.Root)
 	if err != nil {
 		return nil, nil, err
@@ -150,7 +147,7 @@ func (s *Service) resolveRestoreItems(ctx context.Context, acquisition Acquisiti
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		lockEntry, ok := lockByKey[skilldomain.EntryKey(entry)]
+		lockEntry, ok := evidence.LockEntry(skilldomain.EntryKey(entry))
 		if !ok {
 			return nil, []diagnostic.Diagnostic{conflict(
 				codeRestoreCommit, lockName, messageRestoreCommit, fixRestoreCommit,

@@ -75,7 +75,7 @@ func (s *Service) removeRemote(ctx context.Context, request RemoveRequest, snaps
 			conflict(codeRemoveBlocked, lockName, messageRemoveBlocked, fixRemoveBlocked),
 		}), nil
 	}
-	lockEntry, _, ok := findLockEntry(snapshot.Lock.Lock, entry.Scope, entry.ID)
+	lockEntry, ok := findLockEntry(snapshot.Lock.Lock, entry.Scope, entry.ID)
 	if !ok || lockEntry.Source.Type != harness.SkillSourceGit ||
 		!skilldomain.CommitID(lockEntry.Source.ResolvedCommit) || !skilldomain.DeclarationMatches(entry, lockEntry) {
 		return conflictReport(request.DryRun, []diagnostic.Diagnostic{

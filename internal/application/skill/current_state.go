@@ -70,13 +70,13 @@ func findManifestEntry(manifest harness.Manifest, scope, id harness.PortableID) 
 	return harness.SkillEntry{}, false
 }
 
-func findLockEntry(lock skilldomain.Lock, scope, id harness.PortableID) (skilldomain.LockEntry, int, bool) {
-	for index, entry := range lock.Entries {
+func findLockEntry(lock skilldomain.Lock, scope, id harness.PortableID) (skilldomain.LockEntry, bool) {
+	for _, entry := range lock.Entries {
 		if entry.Scope == scope && entry.ID == id {
-			return entry, index, true
+			return entry, true
 		}
 	}
-	return skilldomain.LockEntry{}, -1, false
+	return skilldomain.LockEntry{}, false
 }
 
 func selectUpdateEntries(manifest harness.Manifest, selection parsedUpdateSelection) ([]harness.SkillEntry, []diagnostic.Diagnostic) {
@@ -106,8 +106,9 @@ func selectUpdateEntries(manifest harness.Manifest, selection parsedUpdateSelect
 	return selected, nil
 }
 
-func entryLockBlocked(snapshot Snapshot, entry harness.SkillEntry) bool {
-	lockEntry, _, ok := findLockEntry(snapshot.Lock.Lock, entry.Scope, entry.ID)
+func entryLockBlocked(snapshot Snapshot, evidence skilldomain.EvidenceIndex, entry harness.SkillEntry) bool {
+	key := skilldomain.EntryKey(entry)
+	lockEntry, ok := evidence.LockEntry(key)
 	if !snapshot.Lock.Present || !snapshot.Lock.Valid || !ok {
 		return true
 	}
@@ -122,20 +123,11 @@ func entryLockBlocked(snapshot Snapshot, entry harness.SkillEntry) bool {
 			return true
 		}
 	}
-	scan, hasScan := entryScanByKey(snapshot.Scans, entry)
+	scan, hasScan := evidence.Scan(key)
 	if !hasScan || !scan.Valid() {
 		return true
 	}
 	return scan.PayloadSHA256 != lockEntry.ContentSHA256
-}
-
-func entryScanByKey(scans []skilldomain.EntryScan, entry harness.SkillEntry) (skilldomain.EntryScan, bool) {
-	for _, scan := range scans {
-		if scan.Entry.Scope == entry.Scope && scan.Entry.ID == entry.ID {
-			return scan, true
-		}
-	}
-	return skilldomain.EntryScan{}, false
 }
 
 func validateCurrentOwnedTarget(

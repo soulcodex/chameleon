@@ -24,8 +24,9 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 	if err != nil {
 		return change.Report{}, err
 	}
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
 	conflicts := skillConflicts(snapshot)
-	conflicts = append(conflicts, skilldomain.DeclarationFindings(snapshot.Manifest, snapshot.Lock, snapshot.Scans)...)
+	conflicts = append(conflicts, evidence.DeclarationFindings()...)
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}

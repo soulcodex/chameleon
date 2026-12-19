@@ -37,9 +37,8 @@ func (s *Service) Move(ctx context.Context, request MoveRequest) (change.Report,
 		return change.Report{}, err
 	}
 	conflicts := skillConflicts(snapshot)
-	conflicts = append(conflicts, skilldomain.DeclarationFindings(
-		snapshot.Manifest, snapshot.Lock, snapshot.Scans,
-	)...)
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	conflicts = append(conflicts, evidence.DeclarationFindings()...)
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
@@ -72,9 +71,9 @@ func (s *Service) Move(ctx context.Context, request MoveRequest) (change.Report,
 	if collision := movePathCollision(snapshot.Manifest.Locations.Skills, previous, oldTarget, newTarget); collision != nil {
 		return conflictReport(request.DryRun, []diagnostic.Diagnostic{*collision}), nil
 	}
-	lockEntry, _, found := findLockEntry(snapshot.Lock.Lock, previous.Scope, previous.ID)
+	lockEntry, found := evidence.LockEntry(skilldomain.EntryKey(previous))
 	if !found {
-		return s.moveMissingLockConflict(request.DryRun, snapshot, previous)
+		return s.moveMissingLockConflict(request.DryRun, evidence, previous)
 	}
 	moveTree := oldTarget != newTarget
 	if !moveTree {
@@ -102,8 +101,8 @@ func (s *Service) Move(ctx context.Context, request MoveRequest) (change.Report,
 	return s.planMove(ctx, request, snapshot, previous, next, lockEntry, oldTarget, newTarget, inspection)
 }
 
-func (s *Service) moveMissingLockConflict(dryRun bool, snapshot Snapshot, entry harness.SkillEntry) (change.Report, error) {
-	findings := skilldomain.InspectEntry(entry, snapshot.Lock, snapshot.Scans).Findings
+func (s *Service) moveMissingLockConflict(dryRun bool, evidence skilldomain.EvidenceIndex, entry harness.SkillEntry) (change.Report, error) {
+	findings := evidence.InspectEntry(entry).Findings
 	if len(diagnostic.Errors(findings)) == 0 {
 		findings = []diagnostic.Diagnostic{conflict(
 			codeMoveSource, manifestName, messageMoveSource, fixMoveSource,

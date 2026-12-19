@@ -137,7 +137,7 @@ func (s *Service) RecoverMetadata(ctx context.Context, request RecoverRequest) (
 	if conflicts := compareRecoveryTarget(target, targetState, validated[0].Files); len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
-	lockEntry, _, hasLockEntry := findLockEntry(snapshot.Lock.Lock, scope, id)
+	lockEntry, hasLockEntry := findLockEntry(snapshot.Lock.Lock, scope, id)
 	if snapshot.Lock.Present && hasLockEntry {
 		if !skilldomain.DeclarationMatches(entry, lockEntry) ||
 			lockEntry.Source.Type != harness.SkillSourceGit ||

@@ -159,6 +159,7 @@ func TestSkillQueryClassifiesOutcomesInspectsSafelyAndNeverWrites(t *testing.T) 
 	for _, entry := range filtered.Entries {
 		assert.Equal(t, harness.PortableID(testSharedScope), entry.Scope)
 	}
+	assert.Equal(t, list.Findings, filtered.Findings, "filtered list changed global findings")
 	unknown, err := f.listEntries("absent-scope")
 	require.NoError(t, err)
 	assert.Empty(t, unknown.Entries)
@@ -223,11 +224,17 @@ func TestSkillQueryClassifiesOutcomesInspectsSafelyAndNeverWrites(t *testing.T) 
 	assert.True(t, hasFindingCode(noLock.Findings, testCodeMissingLock))
 	for _, item := range noLock.Entries {
 		assert.Equal(t, skilldomain.EntryUnlocked, item.Condition)
+		assert.False(t, item.LockPresent)
+		assert.False(t, item.LockValid)
+		assert.False(t, item.HasLockEntry)
 	}
 	noLockInspect, err := f.inspectEntry(testSharedScope + "/" + queryCurrentID)
 	require.NoError(t, err)
 	assert.True(t, noLockInspect.Found)
 	assert.Equal(t, skilldomain.EntryUnlocked, noLockInspect.Entry.Condition)
+	assert.False(t, noLockInspect.Entry.LockPresent)
+	assert.False(t, noLockInspect.Entry.LockValid)
+	assert.False(t, noLockInspect.Entry.HasLockEntry)
 	assert.True(t, hasFindingCode(noLockInspect.Findings, testCodeMissingLock))
 	assert.Equal(t, afterRemove, f.tree(), "unlocked skill query changed tree")
 
@@ -236,13 +243,21 @@ func TestSkillQueryClassifiesOutcomesInspectsSafelyAndNeverWrites(t *testing.T) 
 	invalidList, err := f.listEntries("")
 	require.NoError(t, err)
 	assert.True(t, hasFindingCode(invalidList.Findings, queryCodeInvalidLock))
+	assert.False(t, hasFindingCode(invalidList.Findings, testCodeMissingLock), "invalid lock invented missing lock finding")
 	for _, item := range invalidList.Entries {
 		assert.Equal(t, skilldomain.EntryInvalid, item.Condition)
+		assert.True(t, item.LockPresent)
+		assert.False(t, item.LockValid)
+		assert.False(t, item.HasLockEntry)
 	}
 	invalidInspect, err := f.inspectEntry(testSharedScope + "/" + queryCurrentID)
 	require.NoError(t, err)
 	assert.True(t, hasFindingCode(invalidInspect.Findings, queryCodeInvalidLock))
+	assert.False(t, hasFindingCode(invalidInspect.Findings, testCodeMissingLock), "invalid lock invented missing lock finding")
 	assert.Equal(t, skilldomain.EntryInvalid, invalidInspect.Entry.Condition)
+	assert.True(t, invalidInspect.Entry.LockPresent)
+	assert.False(t, invalidInspect.Entry.LockValid)
+	assert.False(t, invalidInspect.Entry.HasLockEntry)
 	assert.Equal(t, beforeInvalid, f.tree(), "invalid-lock skill query changed tree")
 }
 

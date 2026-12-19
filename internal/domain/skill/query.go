@@ -30,28 +30,20 @@ type EntryInspection struct {
 	Findings     []diagnostic.Diagnostic
 }
 
-// InspectEntry classifies and reports one declaration from existing lock and scan state.
-func InspectEntry(entry harness.SkillEntry, state LockState, scans []EntryScan) EntryInspection {
-	scanByKey := make(map[Key]EntryScan, len(scans))
-	for _, scan := range scans {
-		scanByKey[EntryKey(scan.Entry)] = scan
-	}
-	lockByKey := make(map[Key]LockEntry, len(state.Lock.Entries))
-	if state.Valid {
-		for _, lockEntry := range state.Lock.Entries {
-			lockByKey[LockKey(lockEntry)] = lockEntry
-		}
-	}
-	scan, hasScan := scanByKey[EntryKey(entry)]
+// InspectEntry classifies and reports one declaration from indexed lock and scan evidence.
+func (index EvidenceIndex) InspectEntry(entry harness.SkillEntry) EntryInspection {
+	key := EntryKey(entry)
+	scan, hasScan := index.scanByKey[key]
 	result := EntryInspection{Entry: entry, Scan: scan, HasScan: hasScan}
 	switch {
-	case !state.Present:
+	case !index.state.Present:
 		result.Condition = EntryUnlocked
 		result.Findings = []diagnostic.Diagnostic{lockMissingFinding()}
-	case !state.Valid:
+	case !index.state.Valid:
 		result.Condition = EntryInvalid
 	default:
-		evaluation := evaluateEntry(entry, lockByKey, scanByKey)
+		lockEntry, hasLockEntry := index.lockByKey[key]
+		evaluation := evaluateEntry(entry, lockEntry, hasLockEntry, scan, hasScan)
 		result.Findings = entryEvaluationFindings(entry, evaluation, scan)
 		result.Condition, result.LockEntry, result.HasLockEntry, result.Drift =
 			classifyEntry(evaluation, scan, hasScan)

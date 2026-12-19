@@ -39,7 +39,7 @@ previews without directories, locks, staging or files.
 
 Generated YAML has a version-pinned schema modeline. Release builds derive a strict
 `vX.Y.Z` tag from their injected release version. Dev builds inject a full commit via
-`CHAMELEON_SCHEMA_SOURCE_REF`; `just build` verifies canonical `schemas/` suite bytes.
+`CHAMELEON_SCHEMA_SOURCE_REF`. `just build` verifies canonical `schemas/` suite bytes.
 The dev channel never derives a tag from the product version. A dev build without
 immutable schema identity refuses `init` and `init --dry-run` before locks or writes.
 Help, version, `check` and `doctor` remain available. No runtime Git or network schema fetch.

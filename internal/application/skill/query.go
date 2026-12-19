@@ -41,13 +41,14 @@ func (s *Service) ListEntries(ctx context.Context, request ListRequest) (ListRep
 			}, nil
 		}
 	}
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
 	findings = append(findings, snapshot.ScanFindings...)
 	findings = append(findings, snapshot.LockFindings...)
-	findings = append(findings, skilldomain.IntegrityFindings(snapshot.Manifest, snapshot.Lock, snapshot.Scans)...)
+	findings = append(findings, evidence.IntegrityFindings()...)
 	entries := sortedEntries(snapshot.Manifest.Locations.Skills.Entries)
 	summaries := make([]EntrySummary, 0, len(entries))
 	for _, entry := range entries {
-		inspection := skilldomain.InspectEntry(entry, snapshot.Lock, snapshot.Scans)
+		inspection := evidence.InspectEntry(entry)
 		findings = append(findings, inspection.Scan.Findings...)
 		if filter != "" && entry.Scope != filter {
 			continue
@@ -79,7 +80,8 @@ func (s *Service) InspectEntry(ctx context.Context, request InspectRequest) (Ins
 		findings = append(findings, conflict(codeEntryMissing, manifestName, messageEntryMissing, fixEntryMissing))
 		return InspectReport{Findings: change.SortConflicts(findings)}, nil
 	}
-	inspection := skilldomain.InspectEntry(entry, snapshot.Lock, snapshot.Scans)
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	inspection := evidence.InspectEntry(entry)
 	findings = append(findings, snapshot.ScanFindings...)
 	findings = append(findings, snapshot.LockFindings...)
 	findings = append(findings, inspection.Findings...)

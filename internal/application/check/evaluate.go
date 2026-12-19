@@ -15,9 +15,8 @@ func domainFindings(snapshot Snapshot, presence mcpdomain.EnvPresence) []diagnos
 	findings := make([]diagnostic.Diagnostic, 0)
 	findings = append(findings, lineBudgetFindings(snapshot)...)
 	findings = append(findings, conceptProfileFindings(snapshot)...)
-	findings = append(findings, skilldomain.IntegrityFindings(
-		snapshot.Manifest, snapshot.Lock, snapshot.Skills,
-	)...)
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Skills)
+	findings = append(findings, evidence.IntegrityFindings()...)
 	findings = append(findings, skilldomain.DefaultProfileFindings(snapshot.Manifest.Locations.Skills)...)
 	if len(snapshot.Manifest.MCP.Servers) > 0 {
 		findings = append(findings, mcpdomain.Findings(

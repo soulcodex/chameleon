@@ -51,13 +51,12 @@ func (s *Service) runUpdate(
 	if len(selectionConflicts) > 0 {
 		return UpdateReport{DryRun: dryRun, Conflicts: change.SortConflicts(selectionConflicts)}, nil
 	}
-	conflicts := append([]diagnostic.Diagnostic(nil), skilldomain.DeclarationFindings(
-		snapshot.Manifest, snapshot.Lock, snapshot.Scans,
-	)...)
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	conflicts := append([]diagnostic.Diagnostic(nil), evidence.DeclarationFindings()...)
 	items := make([]UpdateItem, len(selected))
 	states := make([]updateEntryState, len(selected))
 	for index, entry := range selected {
-		lockEntry, _, hasLock := findLockEntry(snapshot.Lock.Lock, entry.Scope, entry.ID)
+		lockEntry, hasLock := evidence.LockEntry(skilldomain.EntryKey(entry))
 		state := updateEntryState{entry: entry, lockEntry: lockEntry, targetIndex: -1}
 		item := UpdateItem{Scope: string(entry.Scope), ID: string(entry.ID)}
 		item.Source = entry.Source.Repository
@@ -71,7 +70,7 @@ func (s *Service) runUpdate(
 			}
 		}
 		switch {
-		case entryLockBlocked(snapshot, entry):
+		case entryLockBlocked(snapshot, evidence, entry):
 			item.Status = UpdateStatusBlocked
 		case entry.Source.Kind == harness.SkillSourceLocal:
 			item.Status = UpdateStatusLocal

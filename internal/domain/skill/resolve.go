@@ -45,33 +45,23 @@ func (s EntryScan) Valid() bool {
 	return s.DigestAvailable && s.PayloadSHA256 != "" && !diagnostic.HasErrors(s.Findings)
 }
 
-// ResolveLock computes one deterministic lock from declarations and resolved payload scans.
-func ResolveLock(manifest harness.Manifest, existing LockState, scans []EntryScan) (Lock, []diagnostic.Diagnostic) {
-	if existing.Present && !existing.Valid {
+// ResolveLock computes one deterministic lock from indexed declarations and resolved payload scans.
+func (index EvidenceIndex) ResolveLock() (Lock, []diagnostic.Diagnostic) {
+	if index.state.Present && !index.state.Valid {
 		return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
 			codeLockInvalid, harness.LockFileName, diagnostic.Position{}, messageLockInvalid, fixLockInspect,
 		)}
 	}
 	conflicts := make([]diagnostic.Diagnostic, 0)
-	scanByKey := make(map[Key]EntryScan, len(scans))
-	for _, scan := range scans {
-		scanByKey[EntryKey(scan.Entry)] = scan
-	}
-	existingEntries := make(map[Key]LockEntry, len(existing.Lock.Entries))
-	if existing.Present {
-		for _, entry := range existing.Lock.Entries {
-			existingEntries[LockKey(entry)] = entry
-		}
-	}
-	declared := make(map[Key]bool, len(manifest.Locations.Skills.Entries))
-	resolved := make([]LockEntry, 0, len(manifest.Locations.Skills.Entries))
+	declared := make(map[Key]bool, len(index.manifest.Locations.Skills.Entries))
+	resolved := make([]LockEntry, 0, len(index.manifest.Locations.Skills.Entries))
 	addConflict := func(finding diagnostic.Diagnostic) {
 		conflicts = appendUniqueDiagnostic(conflicts, finding)
 	}
-	for _, entry := range manifest.Locations.Skills.Entries {
+	for _, entry := range index.manifest.Locations.Skills.Entries {
 		key := EntryKey(entry)
 		declared[key] = true
-		scan, hasScan := scanByKey[key]
+		scan, hasScan := index.scanByKey[key]
 		if !hasScan || !scan.Valid() {
 			if hasScan && len(diagnostic.Errors(scan.Findings)) > 0 {
 				for _, finding := range diagnostic.Errors(scan.Findings) {
@@ -82,7 +72,11 @@ func ResolveLock(manifest harness.Manifest, existing LockState, scans []EntrySca
 			}
 			continue
 		}
-		old, hasOld := existingEntries[key]
+		var old LockEntry
+		var hasOld bool
+		if index.state.Present {
+			old, hasOld = index.lockByKey[key]
+		}
 		if entry.Source.Kind == harness.SkillSourceLocal {
 			if hasOld && old.Source.Type == harness.SkillSourceGit {
 				addConflict(remoteConflict(entry))
@@ -106,8 +100,8 @@ func ResolveLock(manifest harness.Manifest, existing LockState, scans []EntrySca
 		}
 		resolved = append(resolved, old)
 	}
-	if existing.Present {
-		for _, old := range existing.Lock.Entries {
+	if index.state.Present {
+		for _, old := range index.state.Lock.Entries {
 			if declared[LockKey(old)] || old.Source.Type != harness.SkillSourceGit {
 				continue
 			}

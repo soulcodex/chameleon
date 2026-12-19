@@ -33,16 +33,14 @@ type entryEvaluation struct {
 	contentDrift        bool
 }
 
-func evaluateEntry(entry harness.SkillEntry, lockByKey map[Key]LockEntry, scanByKey map[Key]EntryScan) entryEvaluation {
-	lockEntry, ok := lockByKey[EntryKey(entry)]
-	result := entryEvaluation{lockEntry: lockEntry, hasLockEntry: ok}
-	if !ok {
+func evaluateEntry(entry harness.SkillEntry, lockEntry LockEntry, hasLockEntry bool, scan EntryScan, hasScan bool) entryEvaluation {
+	result := entryEvaluation{lockEntry: lockEntry, hasLockEntry: hasLockEntry}
+	if !hasLockEntry {
 		return result
 	}
 	result.declarationMismatch = !DeclarationMatches(entry, lockEntry)
 	result.pinConflict = entry.Source.Kind == harness.SkillSourceGit &&
 		ExactCommitRef(entry.Source.Ref) && lockEntry.Source.ResolvedCommit != entry.Source.Ref
-	scan, hasScan := scanByKey[EntryKey(entry)]
 	result.contentDrift = hasScan && scan.DigestAvailable && scan.PayloadSHA256 != lockEntry.ContentSHA256
 	return result
 }
@@ -82,12 +80,12 @@ func lockMissingFinding() diagnostic.Diagnostic {
 }
 
 // DeclarationFindings reports prior resolution issues that a new declaration must preserve rather than refresh.
-func DeclarationFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
-	if !state.Present && len(manifest.Locations.Skills.Entries) == 0 {
+func (index EvidenceIndex) DeclarationFindings() []diagnostic.Diagnostic {
+	if !index.state.Present && len(index.manifest.Locations.Skills.Entries) == 0 {
 		return nil
 	}
-	findings := IntegrityFindings(manifest, state, scans)
-	for _, scan := range scans {
+	findings := index.IntegrityFindings()
+	for _, scan := range index.scans {
 		for _, finding := range diagnostic.Errors(scan.Findings) {
 			findings = appendUniqueDiagnostic(findings, finding)
 		}
@@ -96,31 +94,24 @@ func DeclarationFindings(manifest harness.Manifest, state LockState, scans []Ent
 }
 
 // IntegrityFindings reports missing, stale, orphan and drifted lock entries for offline check.
-func IntegrityFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
-	if !state.Present {
+func (index EvidenceIndex) IntegrityFindings() []diagnostic.Diagnostic {
+	if !index.state.Present {
 		return []diagnostic.Diagnostic{lockMissingFinding()}
 	}
-	if !state.Valid {
+	if !index.state.Valid {
 		return nil
 	}
 	findings := make([]diagnostic.Diagnostic, 0)
-	scanByKey := make(map[Key]EntryScan, len(scans))
-	for _, scan := range scans {
-		scanByKey[EntryKey(scan.Entry)] = scan
-	}
-	lockByKey := make(map[Key]LockEntry, len(state.Lock.Entries))
-	for _, entry := range state.Lock.Entries {
-		lockByKey[LockKey(entry)] = entry
-	}
-	declared := make(map[Key]bool, len(manifest.Locations.Skills.Entries))
-	for _, entry := range manifest.Locations.Skills.Entries {
+	declared := make(map[Key]bool, len(index.manifest.Locations.Skills.Entries))
+	for _, entry := range index.manifest.Locations.Skills.Entries {
 		key := EntryKey(entry)
 		declared[key] = true
-		evaluation := evaluateEntry(entry, lockByKey, scanByKey)
-		scan := scanByKey[key]
+		scan, hasScan := index.scanByKey[key]
+		lockEntry, hasLockEntry := index.lockByKey[key]
+		evaluation := evaluateEntry(entry, lockEntry, hasLockEntry, scan, hasScan)
 		findings = append(findings, entryEvaluationFindings(entry, evaluation, scan)...)
 	}
-	for _, lockEntry := range state.Lock.Entries {
+	for _, lockEntry := range index.state.Lock.Entries {
 		if declared[LockKey(lockEntry)] {
 			continue
 		}

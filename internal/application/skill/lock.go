@@ -20,7 +20,8 @@ func (s *Service) Lock(ctx context.Context, request LockRequest) (change.Report,
 	if len(conflicts) > 0 {
 		return conflictReport(request.DryRun, conflicts), nil
 	}
-	resolved, lockConflicts := skilldomain.ResolveLock(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	evidence := skilldomain.NewEvidenceIndex(snapshot.Manifest, snapshot.Lock, snapshot.Scans)
+	resolved, lockConflicts := evidence.ResolveLock()
 	if len(lockConflicts) > 0 {
 		return conflictReport(request.DryRun, lockConflicts), nil
 	}
