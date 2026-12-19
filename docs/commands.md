@@ -8,7 +8,7 @@ Chameleon manages a portable personal agent-harness repository from one
 ### Help and version
 
 Help forms write usage to stdout and exit `0`. `version` and `--version` print
-`chameleon <version> (<source>)` with local `VERSION` and source `dev`.
+`chameleon <version> (<source>)`, reporting `dev` for both in an ordinary local build.
 
 ### Initialize a harness
 
@@ -37,12 +37,12 @@ entry preserving existing content. Only needed directories are created. Init ado
 rules, skills or adapter settings and activates no native tools. `--dry-run` validates and
 previews without directories, locks, staging or files.
 
-Generated YAML starts with a version-pinned schema modeline. Release builds derive a strict
-`vX.Y.Z` tag from `VERSION`. Explicit development builds inject a full commit through
-`CHAMELEON_SCHEMA_SOURCE_REF` and `just build` verifies canonical `schemas/` suite bytes. Channel
-metadata is explicit, so `VERSION` alone never emits a release tag. A dev build without immutable
-schema identity refuses `init` and `init --dry-run` before locks or writes. Help, version, `check`
-and `doctor` remain available. No runtime Git or network schema fetch.
+Generated YAML has a version-pinned schema modeline. Release builds derive a strict
+`vX.Y.Z` tag from their injected release version. Dev builds inject a full commit via
+`CHAMELEON_SCHEMA_SOURCE_REF`; `just build` verifies canonical `schemas/` suite bytes.
+The dev channel never derives a tag from the product version. A dev build without
+immutable schema identity refuses `init` and `init --dry-run` before locks or writes.
+Help, version, `check` and `doctor` remain available. No runtime Git or network schema fetch.
 
 Init reports `conflicts`, `proposed`, `committed`, `failed` and `remaining` with kind and path and
 never bodies. JSON uses snake_case keys including `dry_run`. Exit `0` is completed init or

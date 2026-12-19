@@ -25,9 +25,8 @@ build:
     #!/usr/bin/env bash
     set -euo pipefail
     root="{{LIBRARY_ROOT}}"
-    version="$(<"${root}/VERSION")"
     schema_source_ref="${CHAMELEON_SCHEMA_SOURCE_REF:-}"
-    ldflags="-X {{BUILDVERSION_PATH}}.version=${version} -X {{BUILDVERSION_PATH}}.source=dev -X {{BUILDVERSION_PATH}}.channel=dev"
+    ldflags="-X {{BUILDVERSION_PATH}}.source=dev -X {{BUILDVERSION_PATH}}.channel=dev"
     if [[ -n "$schema_source_ref" ]]; then
         if [[ ! "$schema_source_ref" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
             printf 'CHAMELEON_SCHEMA_SOURCE_REF must be a full lowercase commit ID.\n' >&2

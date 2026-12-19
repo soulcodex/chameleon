@@ -47,7 +47,7 @@ It preserves existing `AGENTS.md` bytes outside its one owned routing section,
 creates minimal routing for missing files, and creates only the needed
 directories. Generated YAML uses a version-pinned schema modeline. Local `dev`
 builds require an explicitly verified immutable local schema source for
-`init`, and release builds derive a `vX.Y.Z` schema tag from `VERSION`.
+`init`, and release builds derive a `vX.Y.Z` schema tag from their injected release version.
 
 `check` and `doctor` are one offline read-only validation engine. They validate
 the canonical `chameleon.yaml` manifest, location defaults, declared rule and
@@ -90,8 +90,8 @@ server, reads credential values, or fetches schemas. Rule, agent and MCP
 mutations share preflight, confinement, schema validation, locking, fail-fast
 partial reports, and dry-run without writes.
 
-Version output prints the product version and source identity. Local builds use
-the `VERSION` file value and source `dev`. Exit codes are `0` for success with
+Version output prints the product version and source identity. Ordinary local
+builds report `dev` for both version and source. Exit codes are `0` for success with
 no errors (warnings may exist), `1` for validation findings or domain conflicts,
 and `2` for invocation, schema identity, root-selection, read, or incomplete I/O
 errors including a partial mutation commit. Warnings are reported separately
