@@ -25,6 +25,62 @@ const (
 	fixLockDrift   = "Restore the locked payload bytes or explicitly re-lock validated local edits."
 )
 
+type entryEvaluation struct {
+	lockEntry           LockEntry
+	hasLockEntry        bool
+	declarationMismatch bool
+	pinConflict         bool
+	contentDrift        bool
+}
+
+func evaluateEntry(entry harness.SkillEntry, lockByKey map[Key]LockEntry, scanByKey map[Key]EntryScan) entryEvaluation {
+	lockEntry, ok := lockByKey[EntryKey(entry)]
+	result := entryEvaluation{lockEntry: lockEntry, hasLockEntry: ok}
+	if !ok {
+		return result
+	}
+	result.declarationMismatch = !DeclarationMatches(entry, lockEntry)
+	result.pinConflict = entry.Source.Kind == harness.SkillSourceGit &&
+		ExactCommitRef(entry.Source.Ref) && lockEntry.Source.ResolvedCommit != entry.Source.Ref
+	scan, hasScan := scanByKey[EntryKey(entry)]
+	result.contentDrift = hasScan && scan.DigestAvailable && scan.PayloadSHA256 != lockEntry.ContentSHA256
+	return result
+}
+
+func entryEvaluationFindings(entry harness.SkillEntry, evaluation entryEvaluation, scan EntryScan) []diagnostic.Diagnostic {
+	if !evaluation.hasLockEntry {
+		return []diagnostic.Diagnostic{diagnostic.NewError(
+			codeLockEntryMissing, harness.LockFileName, diagnostic.Position{},
+			fmt.Sprintf(messageLockEntryMissing, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
+		)}
+	}
+	findings := make([]diagnostic.Diagnostic, 0)
+	if evaluation.declarationMismatch {
+		findings = append(findings, diagnostic.NewError(
+			codeLockDeclarationMismatch, harness.LockFileName, diagnostic.Position{},
+			fmt.Sprintf(messageLockDeclarationMismatch, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
+		))
+	}
+	if evaluation.pinConflict {
+		findings = append(findings, diagnostic.NewError(
+			codeLockPinConflict, harness.LockFileName, diagnostic.Position{},
+			messageLockPinConflict, fixLockPinConflict,
+		))
+	}
+	if evaluation.contentDrift {
+		findings = append(findings, diagnostic.NewError(
+			codeLockContentDrift, scan.HarnessBase, diagnostic.Position{}, messageLockContentDrift, fixLockDrift,
+		))
+	}
+	return findings
+}
+
+func lockMissingFinding() diagnostic.Diagnostic {
+	return diagnostic.NewError(
+		codeLockMissing, harness.LockFileName, diagnostic.Position{}, messageLockMissing, fixLockMissing,
+	)
+}
+
 // DeclarationFindings reports prior resolution issues that a new declaration must preserve rather than refresh.
 func DeclarationFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
 	if !state.Present && len(manifest.Locations.Skills.Entries) == 0 {
@@ -42,9 +98,7 @@ func DeclarationFindings(manifest harness.Manifest, state LockState, scans []Ent
 // IntegrityFindings reports missing, stale, orphan and drifted lock entries for offline check.
 func IntegrityFindings(manifest harness.Manifest, state LockState, scans []EntryScan) []diagnostic.Diagnostic {
 	if !state.Present {
-		return []diagnostic.Diagnostic{diagnostic.NewError(
-			codeLockMissing, harness.LockFileName, diagnostic.Position{}, messageLockMissing, fixLockMissing,
-		)}
+		return []diagnostic.Diagnostic{lockMissingFinding()}
 	}
 	if !state.Valid {
 		return nil
@@ -62,33 +116,9 @@ func IntegrityFindings(manifest harness.Manifest, state LockState, scans []Entry
 	for _, entry := range manifest.Locations.Skills.Entries {
 		key := EntryKey(entry)
 		declared[key] = true
-		lockEntry, ok := lockByKey[key]
-		if !ok {
-			findings = append(findings, diagnostic.NewError(
-				codeLockEntryMissing, harness.LockFileName, diagnostic.Position{},
-				fmt.Sprintf(messageLockEntryMissing, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
-			))
-			continue
-		}
-		if !DeclarationMatches(entry, lockEntry) {
-			findings = append(findings, diagnostic.NewError(
-				codeLockDeclarationMismatch, harness.LockFileName, diagnostic.Position{},
-				fmt.Sprintf(messageLockDeclarationMismatch, formatScopeID(entry.Scope, entry.ID)), fixLockEntry,
-			))
-		}
-		if entry.Source.Kind == harness.SkillSourceGit && ExactCommitRef(entry.Source.Ref) &&
-			lockEntry.Source.ResolvedCommit != entry.Source.Ref {
-			findings = append(findings, diagnostic.NewError(
-				codeLockPinConflict, harness.LockFileName, diagnostic.Position{},
-				messageLockPinConflict, fixLockPinConflict,
-			))
-		}
-		scan, hasScan := scanByKey[key]
-		if hasScan && scan.DigestAvailable && scan.PayloadSHA256 != lockEntry.ContentSHA256 {
-			findings = append(findings, diagnostic.NewError(
-				codeLockContentDrift, scan.HarnessBase, diagnostic.Position{}, messageLockContentDrift, fixLockDrift,
-			))
-		}
+		evaluation := evaluateEntry(entry, lockByKey, scanByKey)
+		scan := scanByKey[key]
+		findings = append(findings, entryEvaluationFindings(entry, evaluation, scan)...)
 	}
 	for _, lockEntry := range state.Lock.Entries {
 		if declared[LockKey(lockEntry)] {

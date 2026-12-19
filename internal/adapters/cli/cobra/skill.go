@@ -56,11 +56,17 @@ type Skills interface {
 	Import(ctx context.Context, request skill.ImportRequest) (change.Report, error)
 	Remove(ctx context.Context, request skill.RemoveRequest) (change.Report, error)
 	RecoverMetadata(ctx context.Context, request skill.RecoverRequest) (change.Report, error)
+	ListEntries(ctx context.Context, request skill.ListRequest) (skill.ListReport, error)
+	InspectEntry(ctx context.Context, request skill.InspectRequest) (skill.InspectReport, error)
+	SetEnabled(ctx context.Context, request skill.SetEnabledRequest) (change.Report, error)
 }
 
 func (c *CLI) skillCommand() *spf13cobra.Command {
 	command := &spf13cobra.Command{Use: skillCommand, Short: skillShort}
 	command.AddCommand(
+		c.skillListCommand(), c.skillInspectCommand(),
+		c.skillToggleCommand(skillEnableCommand, skillEnableShort, true),
+		c.skillToggleCommand(skillDisableCommand, skillDisableShort, false),
 		c.skillDeclareCommand(), c.skillInstallCommand(), c.skillLockCommand(),
 		c.skillCheckUpdatesCommand(), c.skillUpdateCommand(), c.skillImportCommand(),
 		c.skillRemoveCommand(), c.skillRecoverMetadataCommand(),

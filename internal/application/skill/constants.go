@@ -21,6 +21,7 @@ const (
 	codeProfileScopeDup    = "skill.profile_scope_duplicate"
 	codeDefaultProfile     = "skill.default_profile_delete"
 	codeDuplicateEntry     = "skill.duplicate_entry"
+	codeEntryMissing       = "skill.entry_missing"
 
 	messageManifestInvalid = "Existing manifest is not valid for skill intent management."
 	messageManifestRegular = "Existing manifest must be a regular file for skill intent updates."
@@ -33,6 +34,7 @@ const (
 	messageProfileScopeDup = "Skill profile scopes must be distinct."
 	messageDefaultProfile  = "Default skill profile cannot be deleted while it remains selected."
 	messageDuplicateEntry  = "Skill declaration already exists for this scope and id."
+	messageEntryMissing    = "Selected skill scope and id declaration was not found."
 
 	fixManifestInvalid = "Repair the existing manifest before managing skill intent."
 	fixManifestRegular = "Move the manifest to a regular file before managing skill intent."
@@ -45,6 +47,7 @@ const (
 	fixProfileScopeDup = "Pass each declared scope once in --scopes."
 	fixDefaultProfile  = "Change locations.skills.default_profile explicitly before deleting this profile."
 	fixDuplicateEntry  = "Choose another skill id or edit the existing declaration explicitly."
+	fixEntryMissing    = "Use skill list to inspect declared skill identities."
 	fixLockNotRegular  = "Replace the lock path with a regular file or remove it explicitly."
 )
 

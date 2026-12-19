@@ -22,12 +22,20 @@ const (
 	fixLockLocal  = "Repair the local skill payload and declaration before refreshing the lock."
 )
 
+// PayloadResource is the safe path and executable intent of one scanned payload file.
+type PayloadResource struct {
+	Path       string
+	Executable bool
+}
+
 // EntryScan is the confined payload scan result for one manifest declaration.
 type EntryScan struct {
 	Entry           harness.SkillEntry
 	HarnessBase     string
 	PayloadSHA256   string
 	DigestAvailable bool
+	Missing         bool
+	Resources       []PayloadResource
 	Findings        []diagnostic.Diagnostic
 }
 

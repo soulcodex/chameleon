@@ -3,6 +3,7 @@ package manifest
 import (
 	"errors"
 	"reflect"
+	"strconv"
 
 	yamlv4 "go.yaml.in/yaml/v4"
 
@@ -164,6 +165,61 @@ func (e *SkillEditor) DeleteEntry(data []byte, scope harness.PortableID, id harn
 			filtered = nil
 		}
 		expected.Entries = filtered
+		return e.finalize(document, original, expected)
+	}
+	return skillapp.ManifestEdit{}, errSkillMissing
+}
+
+// SetEntryEnabled updates only the selected declaration enabled scalar.
+func (e *SkillEditor) SetEntryEnabled(
+	data []byte,
+	scope harness.PortableID,
+	id harness.PortableID,
+	enabled bool,
+) (skillapp.ManifestEdit, error) {
+	document, original, findings, err := e.parseManifest(data)
+	if err != nil || len(findings) > 0 {
+		return skillapp.ManifestEdit{Findings: findings}, err
+	}
+	root := rawRoot(document)
+	navigator := skillNavigator{referenced: aliasTargets(document)}
+	entries, refusal, err := navigator.entriesSequence(root, false)
+	if err != nil || refusal != nil {
+		return skillEditRefusal(refusal), err
+	}
+	for _, item := range entries.Content {
+		itemScope, itemID, ok := skillEntryIdentity(item)
+		if !ok || itemScope != scope || itemID != id {
+			continue
+		}
+		if refusal := navigator.refusal(item); refusal != nil {
+			return skillEditRefusal(refusal), nil
+		}
+		entry := yaml.Resolve(item)
+		if entry == nil || entry.Kind != yamlv4.MappingNode {
+			return skillapp.ManifestEdit{}, errSkillManifest
+		}
+		if enabledNode, found := rawMappingValue(entry, keyEnabled); found {
+			if refusal := navigator.refusal(enabledNode); refusal != nil {
+				return skillEditRefusal(refusal), nil
+			}
+			updated := *enabledNode
+			updated.Kind = yamlv4.ScalarNode
+			updated.Tag = yamlBoolTag
+			updated.Value = strconv.FormatBool(enabled)
+			updated.Content = nil
+			updated.Alias = nil
+			setMappingValue(entry, keyEnabled, &updated)
+		} else {
+			appendMappingEntry(entry, keyEnabled, freshBoolScalar(enabled))
+		}
+		expected := cloneSkills(original.Locations.Skills)
+		for index := range expected.Entries {
+			if expected.Entries[index].Scope == scope && expected.Entries[index].ID == id {
+				expected.Entries[index].Enabled = enabled
+				break
+			}
+		}
 		return e.finalize(document, original, expected)
 	}
 	return skillapp.ManifestEdit{}, errSkillMissing

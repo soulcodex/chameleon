@@ -129,6 +129,7 @@ func (m *Mutator) ScanEntry(ctx context.Context, request skillapp.EntryScanReque
 		return result, nil
 	}
 	if state == categoryAbsent {
+		scan.Missing = true
 		appendOutcomeFinding(&scan.Findings, outcomeMissing, baseHarness)
 		result.Scan = scan
 		return result, nil
@@ -153,6 +154,7 @@ func (m *Mutator) ScanEntry(ctx context.Context, request skillapp.EntryScanReque
 		return result, nil
 	}
 	if scopeState == categoryAbsent {
+		scan.Missing = true
 		appendOutcomeFinding(&scan.Findings, outcomeMissing, baseHarness)
 		result.Scan = scan
 		return result, nil
@@ -163,6 +165,8 @@ func (m *Mutator) ScanEntry(ctx context.Context, request skillapp.EntryScanReque
 	}
 	scan.PayloadSHA256 = tree.Digest
 	scan.DigestAvailable = tree.DigestAvailable
+	scan.Missing = tree.Missing
+	scan.Resources = tree.Resources
 	scan.Findings = tree.Findings
 	result.Scan = scan
 	return result, nil

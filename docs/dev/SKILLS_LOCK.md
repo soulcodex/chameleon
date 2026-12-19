@@ -114,6 +114,39 @@ local bytes or source intent. It preserves matching remote pins unchanged and re
 remote evidence, changed remote declarations, selectors or installed digests, orphan remote
 entries and invalid or duplicate lock bytes without overwriting them.
 
+## Offline query and enabled state
+
+```bash
+chameleon skill list [--scope <scope>] [--format text|json]
+chameleon skill inspect <scope/id> [--format text|json]
+chameleon skill enable <scope/id> [--dry-run] [--format text|json]
+chameleon skill disable <scope/id> [--dry-run] [--format text|json]
+```
+
+`skill list` and `skill inspect` are offline read-only queries over the confined manifest,
+lock and payload scans. They never write, lock, fetch, resolve credentials, inspect environment
+values or require a skill profile. `skill list` returns deterministic `scope`/`id` ordered entries
+with enabled state, declared source, destination, resolved payload path, lock presence/validity,
+lock evidence provenance, drift and the existing snapshot findings. `--scope` filters entries and
+an undeclared scope is a conflict. `skill inspect` adds the selected entry's resolved
+source/installed path, complete lock evidence, sorted resource paths with executable intent and
+current per-entry findings. Outputs contain no payload bodies, source metadata values or
+credential references; list returns JSON `entries` and inspect returns one `entry` with
+`resources` and `errors`/`warnings` findings, retaining the existing exit policy.
+
+Entry conditions reuse lock and scan diagnostics: `current` has matching lock evidence and
+validated payload digest, `missing` has an absent resolved payload path, `unlocked` lacks usable
+lock or selected lock entry evidence, `drifted` has locked content differing from the scanned
+payload digest, `stale` has declaration or pin mismatch, and `invalid` has unusable lock or
+payload evidence. Query never repairs these conditions.
+
+`skill enable` and `disable` edit only the selected declaration's `enabled` YAML scalar while
+preserving installed payload bytes and modes, lock bytes and ownership receipt bytes and modes.
+The same effective state is a byte-exact no-op, including omitting `enabled` where the default
+matches. `--dry-run` proposes the manifest replacement without writes. Toggle never silently
+relocks drift, never claims readiness and refuses missing declarations or affected YAML aliases;
+explicit later execution may observe the changed enabled intent without changing payload or lock.
+
 ## Local refresh and remote preservation
 
 `skill lock` refreshes validated local payload resolutions and changed local

@@ -157,6 +157,20 @@ func (f *fixture) listProfiles() (skillapp.ProfileListReport, error) {
 	return f.service.ListProfiles(context.Background(), skillapp.ProfileListRequest{Selection: f.selection()})
 }
 
+func (f *fixture) listEntries(scope string) (skillapp.ListReport, error) {
+	return f.service.ListEntries(context.Background(), skillapp.ListRequest{Selection: f.selection(), Scope: scope})
+}
+
+func (f *fixture) inspectEntry(key string) (skillapp.InspectReport, error) {
+	return f.service.InspectEntry(context.Background(), skillapp.InspectRequest{Selection: f.selection(), Key: key})
+}
+
+func (f *fixture) setEnabled(key string, enabled, dryRun bool) (change.Report, error) {
+	return f.service.SetEnabled(context.Background(), skillapp.SetEnabledRequest{
+		Selection: f.selection(), Key: key, Enabled: enabled, DryRun: dryRun,
+	})
+}
+
 func (f *fixture) declare(id, scope, path, destination string, dryRun bool) (change.Report, error) {
 	return f.service.Declare(context.Background(), skillapp.DeclareRequest{
 		Selection: f.selection(), ID: id, Scope: scope, Path: path, Destination: destination, DryRun: dryRun,

@@ -129,6 +129,18 @@ func (noopSkills) RecoverMetadata(context.Context, skill.RecoverRequest) (change
 	return change.Report{}, nil
 }
 
+func (noopSkills) ListEntries(context.Context, skill.ListRequest) (skill.ListReport, error) {
+	return skill.ListReport{}, nil
+}
+
+func (noopSkills) InspectEntry(context.Context, skill.InspectRequest) (skill.InspectReport, error) {
+	return skill.InspectReport{}, nil
+}
+
+func (noopSkills) SetEnabled(context.Context, skill.SetEnabledRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
 type noEnvPresence struct{}
 
 func (noEnvPresence) Has(string) bool {

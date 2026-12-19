@@ -36,6 +36,8 @@ type rawMarkdown struct {
 type scannedSkillTree struct {
 	Digest          string
 	DigestAvailable bool
+	Missing         bool
+	Resources       []skilldomain.PayloadResource
 	Findings        []diagnostic.Diagnostic
 	GenericMarkdown []rawMarkdown
 }
@@ -54,15 +56,17 @@ type skillTreeWalker struct {
 func scanSkillTree(ctx context.Context, scopeRoot *os.Root, relRoot harness.RelativePath, harnessBase string, policy harness.MarkdownPolicy) (scannedSkillTree, error) {
 	result := scannedSkillTree{
 		Findings:        make([]diagnostic.Diagnostic, 0),
+		Resources:       make([]skilldomain.PayloadResource, 0),
 		GenericMarkdown: make([]rawMarkdown, 0),
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	rootOK, findings, err := verifySkillRoot(scopeRoot, relRoot, harnessBase)
+	rootOK, missing, findings, err := verifySkillRoot(scopeRoot, relRoot, harnessBase)
 	if err != nil {
 		return result, err
 	}
+	result.Missing = missing
 	result.Findings = append(result.Findings, findings...)
 	if !rootOK {
 		return result, nil
@@ -86,12 +90,22 @@ func scanSkillTree(ctx context.Context, scopeRoot *os.Root, relRoot harness.Rela
 	}
 	result.Findings = append(walker.findings, content.Findings...)
 	result.GenericMarkdown = content.Generic
+	result.Resources = payloadResources(walker.files)
 	result.Digest = content.Digest
 	result.DigestAvailable = content.DigestAvailable
 	return result, nil
 }
 
-func verifySkillRoot(scopeRoot *os.Root, relRoot harness.RelativePath, harnessBase string) (bool, []diagnostic.Diagnostic, error) {
+func payloadResources(files []skilldomain.PayloadFile) []skilldomain.PayloadResource {
+	resources := make([]skilldomain.PayloadResource, 0, len(files))
+	for _, file := range files {
+		resources = append(resources, skilldomain.PayloadResource{Path: file.Path, Executable: file.Executable})
+	}
+	sort.Slice(resources, func(i, j int) bool { return resources[i].Path < resources[j].Path })
+	return resources
+}
+
+func verifySkillRoot(scopeRoot *os.Root, relRoot harness.RelativePath, harnessBase string) (bool, bool, []diagnostic.Diagnostic, error) {
 	raw := string(relRoot)
 	current := ""
 	for _, segment := range strings.Split(raw, "/") {
@@ -101,36 +115,36 @@ func verifySkillRoot(scopeRoot *os.Root, relRoot harness.RelativePath, harnessBa
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 				findings := make([]diagnostic.Diagnostic, 0)
 				appendOutcomeFinding(&findings, outcomeMissing, harnessBase)
-				return false, findings, nil
+				return false, true, findings, nil
 			}
-			return false, nil, safeError("inspect skill source root", err)
+			return false, false, nil, safeError("inspect skill source root", err)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			target, outcome, err := statContained(scopeRoot, current)
 			if err != nil {
-				return false, nil, err
+				return false, false, nil, err
 			}
 			if outcome != outcomeOK {
 				findings := make([]diagnostic.Diagnostic, 0)
 				appendOutcomeFinding(&findings, outcome, harnessBase)
-				return false, findings, nil
+				return false, outcome == outcomeMissing, findings, nil
 			}
 			if target.IsDir() {
-				return false, []diagnostic.Diagnostic{diagnostic.NewError(
+				return false, false, []diagnostic.Diagnostic{diagnostic.NewError(
 					codeSkillDirectoryLink, harnessBase, diagnostic.Position{}, messageSkillDirectoryLink, fixSkillPayload,
 				)}, nil
 			}
 			findings := make([]diagnostic.Diagnostic, 0)
 			appendOutcomeFinding(&findings, outcomeNotRegular, harnessBase)
-			return false, findings, nil
+			return false, false, findings, nil
 		}
 		if !info.IsDir() {
 			findings := make([]diagnostic.Diagnostic, 0)
 			appendOutcomeFinding(&findings, outcomeNotRegular, harnessBase)
-			return false, findings, nil
+			return false, false, findings, nil
 		}
 	}
-	return true, nil, nil
+	return true, false, nil, nil
 }
 
 func (w *skillTreeWalker) walkDir(treeRel, harnessDir string) error {

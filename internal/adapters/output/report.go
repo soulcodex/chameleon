@@ -25,6 +25,8 @@ const (
 	errEncodeReport     = "encode report: %w"
 	reportSectionFormat = "%s (%d):\n"
 	reportEmptyLine     = "  none\n"
+	reportErrorsTitle   = "Errors"
+	reportWarningsTitle = "Warnings"
 )
 
 // ParseFormat maps an invocation format string to a supported report format.
@@ -57,8 +59,8 @@ func (r Renderer) WriteReport(report check.Report, format Format) error {
 
 func renderText(report check.Report) string {
 	var builder strings.Builder
-	writeTextSection(&builder, "Errors", report.Errors)
-	writeTextSection(&builder, "Warnings", report.Warnings)
+	writeTextSection(&builder, reportErrorsTitle, report.Errors)
+	writeTextSection(&builder, reportWarningsTitle, report.Warnings)
 	return builder.String()
 }
 

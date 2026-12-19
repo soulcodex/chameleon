@@ -179,7 +179,7 @@ MCP edits reuse raw YAML nodes and locked manifest replacement, preserving
 unrelated values, comments, schema-hint presence, styles and modes while
 rejecting affected aliases, shared ancestors, selected values and anchors.
 
-### Skill scopes, profiles, declarations, install and lock
+### Skill queries, scopes, profiles, declarations, install and lock
 
 ```bash
 chameleon scope add <id> --path <relative-scope-root> [--dry-run] [--format text|json]
@@ -188,6 +188,10 @@ chameleon scope list [--format text|json]
 chameleon skill-profile add <id> --scopes <scope,...> [--dry-run] [--format text|json]
 chameleon skill-profile delete <id> [--dry-run] [--format text|json]
 chameleon skill-profile list [--format text|json]
+chameleon skill list [--scope <scope>] [--format text|json]
+chameleon skill inspect <scope/id> [--format text|json]
+chameleon skill enable <scope/id> [--dry-run] [--format text|json]
+chameleon skill disable <scope/id> [--dry-run] [--format text|json]
 chameleon skill declare <id> --scope <id> --path <relative-source-tree> [--destination <relative-destination>] [--dry-run] [--format text|json]
 chameleon skill install <source> --scope <scope> [--skill <path>...] [--all] [--ref <selector>] [--id <id>] [--destination <folder>] [--token-env <name>] [--dry-run] [--format text|json]
 chameleon skill install --locked [<scope/id>] [--scope <scope>] [--dry-run] [--format text|json]
@@ -199,30 +203,28 @@ chameleon skill remove <scope/id> [--dry-run] [--format text|json]
 chameleon skill recover-metadata <scope/id> --source <repo> [--ref <candidate-ref>] [--dry-run] [--format text|json]
 ```
 
-`skill install` also accepts `add` as an alias. Scopes, profiles and `skill declare` manage generic
-contained intent and existing local trees. `skill install` acquires selected GitHub repository skill
-trees with bounded HTTPS validation, complete payload/mode preservation, immutable lock evidence and
-a derived ownership receipt. `skill install --locked` restores exact locked revisions without latest
-fallback. `skill check-updates` inspects declared selectors without writes, and
-`skill update` applies tracked branch tips for selected entries. `skill import`
-copies one explicit external directory into a local scope. `skill remove` and
-`delete` unregister one skill and unchanged owned remote payload.
-`skill recover-metadata` verifies an explicit candidate before repairing selected
-derived lock evidence. Detailed scope, profile, declaration, lock and integrity
-contracts are in [skills lock](dev/SKILLS_LOCK.md). GitHub source, selection,
-transfer, ownership, restore, update, import, remove, recovery and failure
-contracts are in [skill acquisition](dev/SKILLS_ACQUISITION.md).
+`skill install` accepts alias `add`. Scopes, profiles and `skill declare` manage contained intent
+and existing local trees. `skill install` acquires GitHub skill trees with bounded HTTPS validation,
+complete payload/mode preservation, immutable lock evidence and a derived ownership receipt.
+`skill install --locked` restores locked revisions without latest fallback; `skill check-updates`
+inspects selectors without writes; `skill update` applies tracked branch tips. `skill import`
+copies one explicit external directory into a local scope; `skill remove`/`delete` unregister one
+skill and unchanged owned remote payload; `skill recover-metadata` verifies an explicit candidate
+before repairing derived lock evidence. `skill list`/`inspect` are offline read-only queries
+for source, paths, lock evidence, provenance, status, resources and findings without payload bodies,
+secrets or profile requirements. `skill enable`/`disable` edit only enabled intent and preserve
+payload/lock/ownership bytes, treat matching state as a byte-exact no-op and never relock drift.
+Query and enabled-state contracts are in [skills lock](dev/SKILLS_LOCK.md); acquisition, restore,
+update, import, remove and recovery contracts are in [skill acquisition](dev/SKILLS_ACQUISITION.md).
 
 ### Shared mutation and root selection
 
-Rule, agent, MCP, skill scope, profile, declaration and lock mutations share
-preflight, confinement, final-symlink refusal, Markdown budgets, directory
-locking and fail-fast body-free reporting.
-`--dry-run` creates no directories, locks, staging or files. `--root <dir>`
-selects an explicit harness containing `chameleon.yaml` and never falls back.
-Without it Chameleon finds the nearest manifest upward without scanning home or
-repositories. Mutation exits are `0` completion or preview, `1` conflict, and
-`2` invocation, root selection or incomplete I/O including partial commit.
+Rule, agent, MCP, skill scope, profile, declaration and lock mutations share preflight,
+confinement, final-symlink refusal, Markdown budgets, directory locking and fail-fast body-free
+reporting. `--dry-run` creates no directories, locks, staging or files. `--root <dir>` selects an
+explicit harness containing `chameleon.yaml` and never falls back. Without it Chameleon finds the
+nearest manifest upward without scanning home or repositories. Mutation exits are `0` completion or
+preview, `1` conflict, and `2` invocation, root selection or incomplete I/O with partial commit.
 
 ### Manifest and location defaults
 

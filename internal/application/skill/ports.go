@@ -137,6 +137,7 @@ type ManifestEditor interface {
 	DeleteProfile(data []byte, id harness.PortableID) (ManifestEdit, error)
 	AddEntry(data []byte, entry harness.SkillEntry) (ManifestEdit, error)
 	DeleteEntry(data []byte, scope harness.PortableID, id harness.PortableID) (ManifestEdit, error)
+	SetEntryEnabled(data []byte, scope harness.PortableID, id harness.PortableID, enabled bool) (ManifestEdit, error)
 }
 
 // LockCodec renders validated canonical version1 lock bytes.
@@ -154,4 +155,63 @@ type ScopeListReport struct {
 type ProfileListReport struct {
 	Profiles  []skilldomain.ProfileSummary
 	Conflicts []diagnostic.Diagnostic
+}
+
+// ListRequest is one read-only skill list invocation mapped from CLI input.
+type ListRequest struct {
+	Selection source.RootSelection
+	Scope     string
+}
+
+// InspectRequest is one read-only skill inspection invocation mapped from CLI input.
+type InspectRequest struct {
+	Selection source.RootSelection
+	Key       string
+}
+
+// SetEnabledRequest is one skill enabled-state mutation invocation mapped from CLI input.
+type SetEnabledRequest struct {
+	Selection source.RootSelection
+	Key       string
+	Enabled   bool
+	DryRun    bool
+}
+
+// EntrySourceSummary is the safe declared source view without credential references.
+type EntrySourceSummary struct {
+	Kind       harness.SkillSourceKind
+	Path       harness.RelativePath
+	Repository string
+	SkillPath  harness.RepositoryPath
+	Ref        string
+}
+
+// EntrySummary is one declared skill's safe current offline summary.
+type EntrySummary struct {
+	Scope        harness.PortableID
+	ID           harness.PortableID
+	Enabled      bool
+	Source       EntrySourceSummary
+	Destination  harness.RelativePath
+	Path         harness.ResourcePath
+	Condition    skilldomain.EntryCondition
+	Drift        bool
+	LockPresent  bool
+	LockValid    bool
+	HasLockEntry bool
+	LockEntry    skilldomain.LockEntry
+	Resources    []skilldomain.PayloadResource
+}
+
+// ListReport carries safe ordered skill summaries and current findings.
+type ListReport struct {
+	Entries  []EntrySummary
+	Findings []diagnostic.Diagnostic
+}
+
+// InspectReport carries one selected skill's detail and current findings.
+type InspectReport struct {
+	Found    bool
+	Entry    EntrySummary
+	Findings []diagnostic.Diagnostic
 }

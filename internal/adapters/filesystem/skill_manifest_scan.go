@@ -73,6 +73,7 @@ func scanManifestSkillEntries(ctx context.Context, root *os.Root, manifest harne
 		}
 		scopeState, scopeKnown := scopeStates[entry.Scope]
 		if state == categoryAbsent || !scopeKnown || scopeState == categoryAbsent {
+			scan.Missing = true
 			appendOutcomeFinding(&scan.Findings, outcomeMissing, baseHarness)
 			result.Scans = append(result.Scans, scan)
 			continue
@@ -92,6 +93,8 @@ func scanManifestSkillEntries(ctx context.Context, root *os.Root, manifest harne
 		}
 		scan.PayloadSHA256 = tree.Digest
 		scan.DigestAvailable = tree.DigestAvailable
+		scan.Missing = tree.Missing
+		scan.Resources = tree.Resources
 		scan.Findings = tree.Findings
 		if entry.Source.Kind == harness.SkillSourceLocal {
 			result.Generic = append(result.Generic, tree.GenericMarkdown...)
