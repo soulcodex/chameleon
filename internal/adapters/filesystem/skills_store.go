@@ -2,14 +2,10 @@ package filesystem
 
 import (
 	"context"
-	"os"
 
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
-	"github.com/soulcodex/chameleon/internal/adapters/schema"
-	"github.com/soulcodex/chameleon/internal/application/change"
 	skillapp "github.com/soulcodex/chameleon/internal/application/skill"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/domain/harness"
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
@@ -29,16 +25,19 @@ func (m *Mutator) LoadSkillManifest(ctx context.Context, request skillapp.Manife
 		return skillapp.IntentSnapshot{}, err
 	}
 	defer func() { _ = root.Close() }()
-	manifestSnapshot, manifest, valid, findings, err := loadSkillManifestRoot(ctx, root, m.validator)
+	if err := ctx.Err(); err != nil {
+		return skillapp.IntentSnapshot{}, err
+	}
+	loaded, err := readManifestSnapshot(root, m.validator)
 	if err != nil {
 		return skillapp.IntentSnapshot{}, err
 	}
 	return skillapp.IntentSnapshot{
 		Root:             rootPath,
-		Manifest:         manifest,
-		ManifestValid:    valid,
-		ManifestSnapshot: manifestSnapshot,
-		Findings:         findings,
+		Manifest:         loaded.Manifest,
+		ManifestValid:    loaded.Valid,
+		ManifestSnapshot: loaded.Snapshot,
+		Findings:         loaded.Findings,
 	}, nil
 }
 
@@ -52,16 +51,19 @@ func (m *Mutator) LoadSkills(ctx context.Context, request skillapp.LoadRequest) 
 		return skillapp.Snapshot{}, err
 	}
 	defer func() { _ = root.Close() }()
-	manifestSnapshot, manifest, valid, manifestFindings, err := loadSkillManifestRoot(ctx, root, m.validator)
+	if err := ctx.Err(); err != nil {
+		return skillapp.Snapshot{}, err
+	}
+	loaded, err := readManifestSnapshot(root, m.validator)
 	if err != nil {
 		return skillapp.Snapshot{}, err
 	}
 	snapshot := skillapp.Snapshot{
 		Root:             rootPath,
-		Manifest:         manifest,
-		ManifestValid:    valid,
-		ManifestSnapshot: manifestSnapshot,
-		ManifestFindings: manifestFindings,
+		Manifest:         loaded.Manifest,
+		ManifestValid:    loaded.Valid,
+		ManifestSnapshot: loaded.Snapshot,
+		ManifestFindings: loaded.Findings,
 		LockFindings:     make([]diagnostic.Diagnostic, 0),
 		Scans:            make([]skilldomain.EntryScan, 0),
 		ScanFindings:     make([]diagnostic.Diagnostic, 0),
@@ -86,10 +88,10 @@ func (m *Mutator) LoadSkills(ctx context.Context, request skillapp.LoadRequest) 
 			snapshot.LockFindings = append(snapshot.LockFindings, lockFindings...)
 		}
 	}
-	if !valid {
+	if !loaded.Valid {
 		return snapshot, nil
 	}
-	scanResult, err := scanManifestSkillEntries(ctx, root, manifest)
+	scanResult, err := scanManifestSkillEntries(ctx, root, loaded.Manifest)
 	if err != nil {
 		return skillapp.Snapshot{}, err
 	}
@@ -171,35 +173,4 @@ func (m *Mutator) ScanEntry(ctx context.Context, request skillapp.EntryScanReque
 	scan.Findings = tree.Findings
 	result.Scan = scan
 	return result, nil
-}
-
-func loadSkillManifestRoot(ctx context.Context, root *os.Root, validator *schema.Validator) (change.Snapshot, harness.Manifest, bool, []diagnostic.Diagnostic, error) {
-	if err := ctx.Err(); err != nil {
-		return change.Snapshot{}, harness.Manifest{}, false, nil, err
-	}
-	manifestSnapshot, err := readMutationSnapshot(root, manifestName)
-	if err != nil {
-		return change.Snapshot{}, harness.Manifest{}, false, nil, err
-	}
-	if !manifestSnapshot.Exists {
-		return change.Snapshot{}, harness.Manifest{}, false, nil, errRootManifest
-	}
-	data := manifestSnapshot.Data
-	if !manifestSnapshot.Regular {
-		var outcome pathOutcome
-		data, outcome, err = readContained(root, manifestName)
-		if err != nil {
-			return change.Snapshot{}, harness.Manifest{}, false, nil, err
-		}
-		if outcome != outcomeOK {
-			findings := make([]diagnostic.Diagnostic, 0)
-			appendOutcomeFinding(&findings, outcome, manifestName)
-			return manifestSnapshot, harness.Manifest{}, false, findings, nil
-		}
-	}
-	domainManifest, findings, err := manifestadapter.ParseManifest(data, manifestName, validator)
-	if err != nil {
-		return change.Snapshot{}, harness.Manifest{}, false, nil, safeError(messageValidateManifest, err)
-	}
-	return manifestSnapshot, domainManifest, !diagnostic.HasErrors(findings), findings, nil
 }

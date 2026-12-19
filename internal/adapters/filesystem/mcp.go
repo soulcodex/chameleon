@@ -4,8 +4,6 @@ import (
 	"context"
 	"os"
 
-	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
-	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	mcpapp "github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -35,54 +33,28 @@ func (m *Mutator) LoadMCP(ctx context.Context, request mcpapp.LoadRequest) (mcpa
 		return mcpapp.Snapshot{}, err
 	}
 	defer func() { _ = root.Close() }()
-	manifestSnapshot, err := readMutationSnapshot(root, manifestName)
+	loaded, err := readManifestSnapshot(root, m.validator)
 	if err != nil {
 		return mcpapp.Snapshot{}, err
-	}
-	if !manifestSnapshot.Exists {
-		return mcpapp.Snapshot{}, errRootManifest
 	}
 	snapshot := mcpapp.Snapshot{
 		Root:             rootPath,
-		ManifestSnapshot: manifestSnapshot,
+		Manifest:         loaded.Manifest,
+		ManifestValid:    loaded.Valid,
+		ManifestSnapshot: loaded.Snapshot,
 		Findings:         make([]diagnostic.Diagnostic, 0),
 		CwdStates:        make(map[harness.PortableID]mcpdomain.DirectoryState),
 	}
-	data := manifestSnapshot.Data
-	if !manifestSnapshot.Regular {
-		var outcome pathOutcome
-		data, outcome, err = readContained(root, manifestName)
-		if err != nil {
-			return mcpapp.Snapshot{}, err
-		}
-		if outcome != outcomeOK {
-			appendOutcomeFinding(&snapshot.Findings, outcome, manifestName)
-			return snapshot, nil
-		}
+	snapshot.Findings = append(snapshot.Findings, loaded.Findings...)
+	if !loaded.Valid {
+		return snapshot, nil
 	}
-	if err := parseMCPManifest(ctx, root, m.validator, data, &snapshot); err != nil {
+	states, err := mcpDirectoryStates(ctx, root, loaded.Manifest)
+	if err != nil {
 		return mcpapp.Snapshot{}, err
 	}
-	return snapshot, nil
-}
-
-func parseMCPManifest(ctx context.Context, root *os.Root, validator *schema.Validator, data []byte, snapshot *mcpapp.Snapshot) error {
-	domainManifest, findings, err := manifestadapter.ParseManifest(data, manifestName, validator)
-	if err != nil {
-		return safeError(messageValidateManifest, err)
-	}
-	snapshot.Findings = append(snapshot.Findings, findings...)
-	if diagnostic.HasErrors(findings) {
-		return nil
-	}
-	states, err := mcpDirectoryStates(ctx, root, domainManifest)
-	if err != nil {
-		return err
-	}
-	snapshot.Manifest = domainManifest
-	snapshot.ManifestValid = true
 	snapshot.CwdStates = states
-	return nil
+	return snapshot, nil
 }
 
 // ReadImport reads one harness-relative YAML import file through the confined root.

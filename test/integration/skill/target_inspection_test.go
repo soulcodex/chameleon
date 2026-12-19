@@ -74,10 +74,23 @@ func TestSkillSyncRejectsUnsafeTargetComponentsWithoutWrites(t *testing.T) {
 }
 
 func TestSkillSyncRejectsInvalidStageReceiptWithoutWrites(t *testing.T) {
-	for _, testCase := range invalidOwnershipCases() {
-		if testCase.name != "malformed JSON" && testCase.name != "semantic case-colliding files" {
-			continue
-		}
+	stageReceiptCases := []struct {
+		name     string
+		content  string
+		wantCode string
+	}{
+		{
+			name:     "malformed JSON",
+			content:  "{",
+			wantCode: ownershipInvalidJSONCode,
+		},
+		{
+			name:     "schema-valid semantic case-colliding files",
+			content:  `{"schema_version":1,"root":"` + invalidOwnershipRoot + `","entries":[{"scope":"shared","id":"a","target":"skills/shared/a","declaration_sha256":"` + testHashA + `","content_sha256":"` + testHashB + `","files":["docs/` + ownershipSecretMarker + `.md","docs/ownership_secret_marker.md"]}]}` + "\n",
+			wantCode: ownershipInvalidFileCode,
+		},
+	}
+	for _, testCase := range stageReceiptCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			f := newSyncConflictFixture(t)
 			f.writeMode(targetComponentStageFile, testCase.content, testFileMode)

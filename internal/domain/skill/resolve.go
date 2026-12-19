@@ -201,12 +201,7 @@ func ExtendLocalLock(existing Lock, entry harness.SkillEntry, scan EntryScan) (L
 }
 
 func remoteMatches(entry harness.SkillEntry, old LockEntry, payloadSHA256 string) bool {
-	if old.Source.Type != harness.SkillSourceGit || old.Destination != Destination(entry) {
-		return false
-	}
-	if old.Source.Repository != entry.Source.Repository ||
-		old.Source.SkillPath != entry.Source.SkillPath ||
-		old.Source.RequestedRef != entry.Source.Ref {
+	if old.Source.Type != harness.SkillSourceGit {
 		return false
 	}
 	if !CommitID(old.Source.ResolvedCommit) || old.ContentSHA256 != payloadSHA256 {
@@ -216,7 +211,7 @@ func remoteMatches(entry harness.SkillEntry, old LockEntry, payloadSHA256 string
 		return false
 	}
 	declaration, err := DeclarationSHA256(entry)
-	return err == nil && old.DeclarationSHA256 == declaration
+	return err == nil && declarationIdentityMatches(entry, old, declaration)
 }
 
 func remoteMissing(entry harness.SkillEntry) diagnostic.Diagnostic {

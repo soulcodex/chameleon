@@ -45,9 +45,7 @@ func UpdateRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, p
 		return Lock{}, []diagnostic.Diagnostic{remoteConflict(entry)}
 	}
 	old := existing.Entries[index]
-	if old.Source.Type != harness.SkillSourceGit || old.DeclarationSHA256 != declaration ||
-		old.Destination != Destination(entry) || old.Source.Repository != entry.Source.Repository ||
-		old.Source.SkillPath != entry.Source.SkillPath || old.Source.RequestedRef != entry.Source.Ref {
+	if old.Source.Type != harness.SkillSourceGit || !declarationIdentityMatches(entry, old, declaration) {
 		return Lock{}, []diagnostic.Diagnostic{remoteConflict(entry)}
 	}
 	updated := old

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 
-	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application/change"
@@ -49,35 +48,16 @@ func (l *categorySnapshotLoader) loadManifest() error {
 	if err := l.ctx.Err(); err != nil {
 		return err
 	}
-	snapshot, err := readMutationSnapshot(l.root, manifestName)
+	loaded, err := readManifestSnapshot(l.root, l.validator)
 	if err != nil {
 		return err
 	}
-	l.result.ManifestSnapshot = snapshot
-	if !snapshot.Exists {
-		return errRootManifest
-	}
-	data := snapshot.Data
-	if !snapshot.Regular {
-		var outcome pathOutcome
-		data, outcome, err = readContained(l.root, manifestName)
-		if err != nil {
-			return err
-		}
-		if outcome != outcomeOK {
-			appendOutcomeFinding(&l.findings, outcome, manifestName)
-			return nil
-		}
-	}
-	domainManifest, findings, err := manifestadapter.ParseManifest(data, manifestName, l.validator)
-	if err != nil {
-		return safeError(messageValidateManifest, err)
-	}
-	l.findings = append(l.findings, findings...)
-	if diagnostic.HasErrors(findings) {
+	l.result.ManifestSnapshot = loaded.Snapshot
+	l.findings = append(l.findings, loaded.Findings...)
+	if !loaded.Valid {
 		return nil
 	}
-	l.result.Manifest = domainManifest
+	l.result.Manifest = loaded.Manifest
 	l.result.ManifestValid = true
 	return nil
 }

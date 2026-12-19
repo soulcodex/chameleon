@@ -158,6 +158,21 @@ func TestRemoteLockRefusesDriftSelectorOrMissingEvidenceWithoutWrites(t *testing
 		assert.True(t, hasConflictCode(report.Conflicts, testCodePinConflict))
 		assert.Equal(t, before, f.tree(), "conflicting pin relock changed tree")
 	})
+	t.Run("stale source field with matching declaration digest", func(t *testing.T) {
+		f := setupRemoteFixture(t)
+		stale := strings.Replace(remoteLockJSON,
+			`"skill_path":"`+remoteSkillPath+`"`, `"skill_path":"skills/other-review"`, 1)
+		require.NotEqual(t, remoteLockJSON, stale)
+		f.write(testLockFile, stale)
+		before := f.tree()
+		checkReport := f.check()
+		assert.True(t, hasFindingCode(checkReport.Errors, testCodeDeclMismatch))
+		report, err := f.lock(false)
+		require.NoError(t, err)
+		require.True(t, report.HasConflicts(), "stale source field report=%#v", report)
+		assert.True(t, hasConflictCode(report.Conflicts, testCodeRemoteConflict))
+		assert.Equal(t, before, f.tree(), "stale source field relock changed tree")
+	})
 	t.Run("missing lock evidence", func(t *testing.T) {
 		f := setupRemoteFixture(t)
 		f.remove(testLockFile)

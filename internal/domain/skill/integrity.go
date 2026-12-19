@@ -125,7 +125,12 @@ func (index EvidenceIndex) IntegrityFindings() []diagnostic.Diagnostic {
 
 // DeclarationMatches reports whether a lock entry records the current declaration identity.
 func DeclarationMatches(entry harness.SkillEntry, lockEntry LockEntry) bool {
-	if lockEntry.Destination != Destination(entry) || lockEntry.Source.Type != entry.Source.Kind {
+	declaration, err := DeclarationSHA256(entry)
+	return err == nil && declarationIdentityMatches(entry, lockEntry, declaration)
+}
+
+func declarationIdentityMatches(entry harness.SkillEntry, lockEntry LockEntry, declaration string) bool {
+	if lockEntry.Source.Type != entry.Source.Kind || lockEntry.Destination != Destination(entry) {
 		return false
 	}
 	switch entry.Source.Kind {
@@ -139,7 +144,8 @@ func DeclarationMatches(entry harness.SkillEntry, lockEntry LockEntry) bool {
 			lockEntry.Source.RequestedRef != entry.Source.Ref {
 			return false
 		}
+	default:
+		return false
 	}
-	declaration, err := DeclarationSHA256(entry)
-	return err == nil && declaration == lockEntry.DeclarationSHA256
+	return lockEntry.DeclarationSHA256 == declaration
 }
