@@ -48,7 +48,7 @@ func inspectStageTree(stage StageInspection, paths skilldomain.ProfileStagePaths
 		conflicts = append(conflicts, verifyStageReceipt(stage.Receipt, actual, paths)...)
 		return actual, conflicts
 	}
-	if hasStageFiles(actual) {
+	if len(actual.kinds) > 0 {
 		conflicts = append(conflicts, conflict(
 			codeSyncReceipt, stage.Receipt.Path, messageSyncReceipt, fixSyncReceipt,
 		))
@@ -188,13 +188,4 @@ func verifyStageReceipt(
 		}
 	}
 	return conflicts
-}
-
-func hasStageFiles(actual stageActual) bool {
-	for _, files := range actual.files {
-		if len(files) > 0 {
-			return true
-		}
-	}
-	return false
 }

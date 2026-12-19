@@ -186,6 +186,46 @@ func TestSkillSyncRejectsMissingForeignAndUnknownStagedDataWithoutWrites(t *test
 	assert.Equal(t, before, unknown.tree(), "unknown stage refusal changed tree")
 }
 
+func TestSkillSyncRefusesMissingReceiptWithEmptyManagedStageOutput(t *testing.T) {
+	const managedView = syncWorkStage + "/skills"
+	cases := []struct {
+		name string
+		path string
+	}{
+		{name: "managed skills view", path: managedView},
+		{name: "selected skill leaf", path: managedView + "/" + syncSharedToolID},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newSyncConflictFixture(t)
+			require.NoError(t, os.MkdirAll(filepath.Join(f.root, filepath.FromSlash(testCase.path)), 0o700))
+			before := f.tree()
+			manifestBefore := f.read(testManifestFile)
+			lockBefore := f.read(testLockFile)
+			for _, dry := range []bool{true, false} {
+				report, err := f.syncSkill(syncWorkProfile, dry)
+				require.NoError(t, err)
+				require.True(t, report.HasConflicts(), "empty managed stage sync report=%#v", report)
+				assert.Equal(t, dry, report.DryRun)
+				assert.True(t, hasConflictCode(report.Conflicts, syncReceiptCode), testConflictFormat, report.Conflicts)
+				assert.Equal(t, before, f.tree(), "empty managed stage refusal changed tree")
+				assert.Equal(t, manifestBefore, f.read(testManifestFile))
+				assert.Equal(t, lockBefore, f.read(testLockFile))
+			}
+		})
+	}
+
+	container := newSyncConflictFixture(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(container.root, filepath.FromSlash(syncWorkStage)), 0o700))
+	beforeContainer := container.tree()
+	report, err := container.syncSkill(syncWorkProfile, false)
+	require.NoError(t, err)
+	require.False(t, report.HasConflicts(), "empty profile container sync report=%#v", report)
+	assert.NotEqual(t, beforeContainer, container.tree(), "empty profile container did not stage new output")
+	assert.Equal(t, syncToolMD, container.read(managedView+"/"+syncSharedToolID+"/"+fixtureSkillFileName))
+	assert.NotEmpty(t, container.read(syncWorkStage+"/"+skilldomain.OwnershipFileName))
+}
+
 func newSyncConflictFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)

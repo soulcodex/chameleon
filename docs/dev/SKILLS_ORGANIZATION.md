@@ -80,7 +80,10 @@ receipt data, missing targets, extra files, edited payloads, non-regular or
 special entries, unsafe links, malformed or case-colliding stage paths and
 drifted receipts refuse before writes while proving the existing tree remains
 unchanged. A present receipt without matching ownership cannot be overwritten
-speculatively.
+speculatively. A missing receipt with an existing managed `skills` view or
+selected leaf refuses even when it contains only empty real directories; an
+empty profile container alone with wholly absent skills output remains allowed
+to establish ownership only after actual planned writes.
 
 Newly created staging directories under the state folder use private `0700`
 modes; a newly created configured state container uses the default `0755` mode.
