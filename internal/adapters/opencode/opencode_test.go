@@ -68,10 +68,10 @@ func testMCPRegistry() harness.MCPRegistry {
 			Command:   []string{"/bin/sh", "-c", "echo fixture"},
 			WorkingDirectory: harness.MCPWorkingDirectory{
 				Kind: harness.MCPWorkingDirectoryRelative,
-				Path: "tools",
+				Path: testToolsFolder,
 			},
 			Environment: map[string]harness.MCPValue{
-				"PROBE_TOKEN": {Kind: harness.MCPValueEnvironment, Env: "PROBE_TOKEN", Prefix: "Bearer "},
+				"PROBE_TOKEN": {Kind: harness.MCPValueEnvironment, Env: "PROBE_TOKEN", Prefix: testBearerPrefix},
 				"LOG_LEVEL":   {Kind: harness.MCPValueLiteral, Literal: "info"},
 			},
 		},
@@ -86,7 +86,7 @@ func testMCPRegistry() harness.MCPRegistry {
 			Auth: harness.MCPAuth{
 				Mode: harness.MCPAuthHeaders,
 				Headers: map[string]harness.MCPEnvRef{
-					"Authorization": {Env: "AUTH_TOKEN", Prefix: "Bearer "},
+					testAuthorizationKey: {Env: "AUTH_TOKEN", Prefix: testBearerPrefix},
 				},
 			},
 		},
@@ -112,7 +112,7 @@ func testMCPRegistry() harness.MCPRegistry {
 func validRenderInput(t *testing.T) synchronize.RenderInput {
 	t.Helper()
 	stageRoot := filepath.Join(t.TempDir(), "stage", "opencode")
-	harnessRoot := filepath.Join(t.TempDir(), "harness")
+	harnessRoot := filepath.Join(t.TempDir(), testHarnessFolder)
 	settings := testSettingsJSONC()
 	return synchronize.RenderInput{
 		StageRoot:      stageRoot,
@@ -153,7 +153,7 @@ func validRenderInput(t *testing.T) synchronize.RenderInput {
 		SettingsPath:   testSettingsPath,
 		Settings:       settings,
 		HasSettings:    true,
-		AgentsDocument: []byte(testAgentsPrefix + "<!-- chameleon:router:start -->\nmanaged\n<!-- chameleon:router:end -->\n" + testAgentsSuffix),
+		AgentsDocument: testCanonicalAgentsDocument(),
 		RouterDocument: []byte(testRouterDocument),
 		RouterMode:     harness.RouterFile,
 		MCP:            testMCPRegistry(),
@@ -211,7 +211,7 @@ func TestRendererSerializesPolicyConfigAndMCPWithLiteralEnvRefs(t *testing.T) {
 	assert.NotContains(t, files, "chameleon/harness/guidance/guidance/ddd/go.md")
 	assert.Equal(t, []byte(testRouterDocument), files["chameleon/harness/ROUTER.md"].Data)
 	require.Contains(t, files, "chameleon/harness/AGENTS.md")
-	assert.Equal(t, input.AgentsDocument, files["chameleon/harness/AGENTS.md"].Data)
+	assert.NotEqual(t, input.AgentsDocument, files["chameleon/harness/AGENTS.md"].Data)
 	assert.Equal(t, []byte(testSkillMD), files["skills/"+testSkillID+"/SKILL.md"].Data)
 	assert.True(t, files["skills/"+testSkillID+"/"+testScriptPath].Executable)
 	assert.False(t, files["skills/"+testSkillID+"/"+testResourcePath].Executable)
@@ -225,7 +225,7 @@ func TestRendererSerializesPolicyConfigAndMCPWithLiteralEnvRefs(t *testing.T) {
 	instructions, ok := document["instructions"].([]any)
 	require.True(t, ok)
 	require.Len(t, instructions, 1)
-	expectedInstruction := filepath.ToSlash(filepath.Join(input.StageRoot, "chameleon", "harness", "AGENTS.md"))
+	expectedInstruction := filepath.ToSlash(filepath.Join(input.StageRoot, testChameleonFolder, testHarnessFolder, "AGENTS.md"))
 	assert.Equal(t, expectedInstruction, instructions[0])
 
 	mcp, ok := document["mcp"].(map[string]any)
@@ -237,7 +237,7 @@ func TestRendererSerializesPolicyConfigAndMCPWithLiteralEnvRefs(t *testing.T) {
 	local := serverMap(t, servers, testLocalMCPID)
 	assert.Equal(t, "local", local["type"])
 	assert.Equal(t, []any{"/bin/sh", "-c", "echo fixture"}, local["command"])
-	assert.Equal(t, filepath.ToSlash(filepath.Join(input.HarnessRoot, "tools")), local["cwd"])
+	assert.Equal(t, filepath.ToSlash(filepath.Join(input.HarnessRoot, testToolsFolder)), local["cwd"])
 	environment, ok := local["environment"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "Bearer {env:PROBE_TOKEN}", environment["PROBE_TOKEN"])
@@ -252,7 +252,7 @@ func TestRendererSerializesPolicyConfigAndMCPWithLiteralEnvRefs(t *testing.T) {
 	headers, ok := remote["headers"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "{env:TRACE_ENV}", headers["X-Trace"])
-	assert.Equal(t, "Bearer {env:AUTH_TOKEN}", headers["Authorization"])
+	assert.Equal(t, "Bearer {env:AUTH_TOKEN}", headers[testAuthorizationKey])
 	assert.Equal(t, false, remote["oauth"])
 	assert.Equal(t, false, remote["disabled"])
 

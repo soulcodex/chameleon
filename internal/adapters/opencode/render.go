@@ -2,10 +2,12 @@ package opencode
 
 import (
 	"bytes"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/adapters/markdown"
+	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/application/synchronize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -47,14 +49,18 @@ func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResu
 		findings = append(findings, outputFinding(harness.ManifestFileName))
 	}
 	built := make([]builtFile, 0)
-	built = append(built,
-		builtFile{
+	nativeRoot := filepath.ToSlash(filepath.Join(input.StageRoot, chameleonFolderName, harnessFolderName))
+	nativeAgents, bound := routeradapter.Renderer{}.BindNativeHarnessRoot(input.AgentsDocument, nativeRoot)
+	if bound {
+		built = append(built, builtFile{
 			path:     harnessPrefix + harness.AgentsFileName,
 			origin:   harness.AgentsFileName,
-			data:     append([]byte(nil), input.AgentsDocument...),
+			data:     nativeAgents,
 			markdown: true,
-		},
-	)
+		})
+	} else {
+		findings = append(findings, outputFinding(harness.AgentsFileName))
+	}
 	if input.RouterMode == harness.RouterFile {
 		if input.RouterDocument == nil {
 			findings = append(findings, outputFinding(harness.RouterFileName))

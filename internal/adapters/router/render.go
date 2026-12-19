@@ -12,12 +12,13 @@ import (
 )
 
 const (
-	routerHeading        = "# Chameleon Router"
-	routerIntro          = "Load only the guidance that applies to the current task. Paths are relative to the harness root."
-	tableHeader          = "| Path | Description | When | Unless |"
-	tableRule            = "| --- | --- | --- | --- |"
-	noneCell             = "none"
-	missingAgentsHeading = "# AGENTS"
+	routerHeading          = "# Chameleon Router"
+	routerIntro            = "Load only the guidance that applies to the current task. Paths are relative to the harness root."
+	nativeHarnessRootIntro = "Native copied harness root: "
+	tableHeader            = "| Path | Description | When | Unless |"
+	tableRule              = "| --- | --- | --- | --- |"
+	noneCell               = "none"
+	missingAgentsHeading   = "# AGENTS"
 )
 
 // Renderer implements lazy-router rendering and AGENTS section ownership formatting.
@@ -72,6 +73,34 @@ func (Renderer) RenderAgents(existing []byte, missing bool, mode harness.RouterM
 	result = append(result, block...)
 	result = append(result, eol...)
 	return result
+}
+
+// BindNativeHarnessRoot defines the copied harness root inside one managed routing section.
+func (Renderer) BindNativeHarnessRoot(existing []byte, harnessRoot string) ([]byte, bool) {
+	if harnessRoot == "" {
+		return nil, false
+	}
+	section, ok := parseSection(existing)
+	if !ok || !section.Present {
+		return nil, false
+	}
+	lines := scanLines(existing)
+	startIndex, _, present := locateSection(lines)
+	if !present || startIndex+1 >= len(lines) {
+		return nil, false
+	}
+	lineStart := lines[startIndex+1].start
+	newline := existing[lines[startIndex].contentEnd:lineStart]
+	if len(newline) == 0 {
+		return nil, false
+	}
+	definition := []byte(nativeHarnessRootIntro + "`" + harnessRoot + "`.")
+	result := make([]byte, 0, len(existing)+len(newline)+len(definition))
+	result = append(result, existing[:lineStart]...)
+	result = append(result, definition...)
+	result = append(result, newline...)
+	result = append(result, existing[lineStart:]...)
+	return result, true
 }
 
 func renderSectionLines(mode harness.RouterMode, plan domainrouting.Plan, eol string) []string {

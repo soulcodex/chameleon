@@ -21,6 +21,9 @@ const (
 	serverLevel         = 3
 	serverFieldLevel    = 4
 	arrayElementLevel   = 5
+	nativeFilePrefix    = "{file:"
+	nativeEnvEscape     = `\u007benv:`
+	nativeFileEscape    = `\u007bfile:`
 )
 
 type configJSON struct {
@@ -36,7 +39,18 @@ func (w *configJSON) line(level int, text string) {
 }
 
 func jsonString(value string) string {
-	return string(hujson.String(value))
+	quoted := string(hujson.String(value))
+	quoted = strings.ReplaceAll(quoted, jsoncEscapePlaceholder, nativeEnvEscape)
+	return strings.ReplaceAll(quoted, nativeFilePrefix, nativeFileEscape)
+}
+
+func nativeScalarJSON(value nativeScalar) string {
+	if !value.isRef {
+		return jsonString(value.text)
+	}
+	prefix := jsonString(value.text)
+	marker := string(hujson.String(jsoncEscapePlaceholder + value.env + jsoncEscapeSuffix))
+	return prefix[:len(prefix)-1] + marker[1:]
 }
 
 func renderConfigDocument(stageRoot string, settings parsedSettings, servers []nativeServer) []byte {
@@ -112,7 +126,7 @@ func writeRemoteServer(writer *configJSON, server nativeServer) {
 	writer.line(serverFieldLevel, jsonString(fieldDisabled)+": "+strconv.FormatBool(server.Disabled))
 }
 
-func writeStringMap(writer *configJSON, level int, field string, values map[string]string) {
+func writeStringMap(writer *configJSON, level int, field string, values map[string]nativeScalar) {
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
@@ -124,7 +138,7 @@ func writeStringMap(writer *configJSON, level int, field string, values map[stri
 		if index == len(keys)-1 {
 			suffix = ""
 		}
-		writer.line(level+1, jsonString(key)+": "+jsonString(values[key])+suffix)
+		writer.line(level+1, jsonString(key)+": "+nativeScalarJSON(values[key])+suffix)
 	}
 	writer.line(level, "},")
 }

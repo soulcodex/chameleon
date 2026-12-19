@@ -77,7 +77,7 @@ func (f *syncFixture) writeSources() {
 	f.write(syncAgentOriginRel, syncAgentSource)
 	f.write("team-agents/draft.md", syncDraftAgentSource)
 	f.write(syncSettingsRel, syncSettingsJSONC)
-	require.NoError(f.t, os.MkdirAll(filepath.Join(f.root, "tools"), 0o755))
+	require.NoError(f.t, os.MkdirAll(filepath.Join(f.root, syncToolsFolder), 0o755))
 	f.write("tools/README", "tool dir\n")
 	writeSyncSkill(f, "skill-trees/shared-root/shared-tool", syncToolMD, nil)
 	writeSyncSkill(f, "skill-trees/shared-root/shared-common", syncSkillMD, map[string]syncExtraFile{
@@ -139,6 +139,21 @@ func (f *syncFixture) stagePath(rel string) string {
 func (f *syncFixture) readStage(rel string) string {
 	f.t.Helper()
 	return readFile(f.t, f.stagePath(rel))
+}
+
+func (f *syncFixture) nativeHarnessRoot() string {
+	return filepath.ToSlash(filepath.Join(
+		f.root, filepath.FromSlash(syncStageRel), syncChameleonName, syncHarnessFolder,
+	))
+}
+
+func managedOutside(t *testing.T, document string) (string, string) {
+	t.Helper()
+	start := strings.Index(document, initStartMarker)
+	end := strings.Index(document, initEndMarker)
+	require.GreaterOrEqual(t, start, 0)
+	require.Greater(t, end, start)
+	return document[:start], document[end+len(initEndMarker):]
 }
 
 func (f *syncFixture) run(args ...string) (int, string, string) {

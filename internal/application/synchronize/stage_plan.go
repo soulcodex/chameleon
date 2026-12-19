@@ -1,7 +1,6 @@
 package synchronize
 
 import (
-	"bytes"
 	"io/fs"
 	"sort"
 	"strings"
@@ -10,8 +9,6 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
-
-const executableFileMask fs.FileMode = 0o111
 
 type priorStagePaths struct {
 	byLower map[string]lowerStagePath
@@ -40,9 +37,15 @@ func planStage(
 		}
 	}
 	receiptDirs := mergeReceiptDirectories(prior, hasPrior, desired.dirs)
+	rootMode := change.DirectoryModePrivate
+	if hasPrior {
+		rootMode = prior.RootMode
+	}
 	newReceipt := stageReceipt{
 		SchemaVersion: stageReceiptSchemaVersion,
 		Profile:       selectedProfile,
+		RootMode:      rootMode,
+		ReceiptMode:   change.FileModeRegular,
 		Files:         make([]receiptFile, 0, len(desired.files)),
 		Directories:   receiptDirs,
 	}
@@ -50,6 +53,7 @@ func planStage(
 		newReceipt.Files = append(newReceipt.Files, receiptFile{
 			Path:   file.Path,
 			SHA256: desired.digests[file.Path],
+			Mode:   desiredFileMode(file.Executable),
 		})
 	}
 	receiptBytes, err := encodeStageReceipt(newReceipt)
@@ -61,36 +65,36 @@ func planStage(
 	writes, removes := stageFileActions(snapshot, desired, prior, hasPrior, actual)
 	actions = append(actions, writes...)
 	actions = append(actions, removes...)
-	if action, ok := receiptAction(snapshot, hasPrior, receiptBytes); ok {
+	if action, ok := receiptAction(snapshot, hasPrior, prior, newReceipt, receiptBytes); ok {
 		actions = append(actions, action)
 	}
 	return actions, nil, nil
 }
 
-func mergeReceiptDirectories(prior stageReceipt, hasPrior bool, desired []string) []string {
+func mergeReceiptDirectories(prior stageReceipt, hasPrior bool, desired []string) []receiptDirectory {
 	seen := make(map[string]bool, len(desired))
-	merged := make([]string, 0, len(desired))
+	merged := make([]receiptDirectory, 0, len(desired))
 	if hasPrior {
 		for _, directory := range prior.Directories {
-			if !seen[directory] {
-				seen[directory] = true
+			if !seen[directory.Path] {
+				seen[directory.Path] = true
 				merged = append(merged, directory)
 			}
 		}
 	}
-	for _, directory := range desired {
-		if !seen[directory] {
-			seen[directory] = true
-			merged = append(merged, directory)
+	for _, path := range desired {
+		if !seen[path] {
+			seen[path] = true
+			merged = append(merged, receiptDirectory{Path: path, Mode: change.DirectoryModePrivate})
 		}
 	}
-	sort.Strings(merged)
+	sort.Slice(merged, func(i, j int) bool { return merged[i].Path < merged[j].Path })
 	return merged
 }
 
 func missingDirectoryActions(
 	snapshot Snapshot,
-	receiptDirs []string,
+	receiptDirs []receiptDirectory,
 	actual map[string]change.TreeEntry,
 ) []change.Action {
 	existingDirs := make(map[string]bool, len(actual))
@@ -104,8 +108,8 @@ func missingDirectoryActions(
 		missing[directory] = true
 	}
 	for _, directory := range receiptDirs {
-		if !existingDirs[directory] {
-			missing[string(snapshot.Stage.Path)+"/"+directory] = true
+		if !existingDirs[directory.Path] {
+			missing[string(snapshot.Stage.Path)+"/"+directory.Path] = true
 		}
 	}
 	paths := make([]string, 0, len(missing))
@@ -132,28 +136,29 @@ func stageFileActions(
 	hasPrior bool,
 	actual map[string]change.TreeEntry,
 ) ([]change.Action, []change.Action) {
-	priorFiles := make(map[string]string, len(prior.Files))
+	priorFiles := make(map[string]receiptFile, len(prior.Files))
 	if hasPrior {
 		for _, file := range prior.Files {
-			priorFiles[file.Path] = file.SHA256
+			priorFiles[file.Path] = file
 		}
 	}
 	writes := make([]change.Action, 0, len(desired.files))
 	for _, file := range desired.files {
 		fullPath := string(snapshot.Stage.Path) + "/" + file.Path
-		priorDigest, owned := priorFiles[file.Path]
+		expectedMode := desiredFileMode(file.Executable)
+		priorFile, owned := priorFiles[file.Path]
 		if hasPrior && owned {
 			existing := actual[file.Path]
-			if desired.digests[file.Path] == priorDigest && stageModeMatches(existing, file.Executable) {
+			if desired.digests[file.Path] == priorFile.SHA256 && expectedMode == priorFile.Mode {
 				continue
 			}
 			action := change.ReplaceAction(fullPath, file.Data, treeEntrySnapshot(existing))
-			action.Mode = desiredFileMode(file.Executable)
+			action.Mode = expectedMode
 			writes = append(writes, action)
 			continue
 		}
 		action := change.CreateAction(fullPath, file.Data)
-		action.Mode = desiredFileMode(file.Executable)
+		action.Mode = expectedMode
 		writes = append(writes, action)
 	}
 	stale := make([]string, 0)
@@ -173,10 +178,15 @@ func stageFileActions(
 	return writes, removes
 }
 
-func receiptAction(snapshot Snapshot, hasPrior bool, receiptBytes []byte) (change.Action, bool) {
+func receiptAction(
+	snapshot Snapshot,
+	hasPrior bool,
+	prior, next stageReceipt,
+	receiptBytes []byte,
+) (change.Action, bool) {
 	fullPath := string(snapshot.Stage.ReceiptPath)
 	if hasPrior {
-		if bytes.Equal(snapshot.Stage.Receipt.Data, receiptBytes) {
+		if receiptSemanticsEqual(prior, next) {
 			return change.Action{}, false
 		}
 		return change.ReplaceAction(fullPath, receiptBytes, snapshot.Stage.Receipt), true
@@ -196,7 +206,7 @@ func priorDesiredConflicts(
 		paths.byLower[strings.ToLower(file.Path)] = lowerStagePath{path: file.Path, isFile: true}
 	}
 	for _, directory := range prior.Directories {
-		paths.byLower[strings.ToLower(directory)] = lowerStagePath{path: directory, isFile: false}
+		paths.byLower[strings.ToLower(directory.Path)] = lowerStagePath{path: directory.Path, isFile: false}
 	}
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	for _, file := range desired.files {
@@ -236,14 +246,6 @@ func priorPathConflict(path string, file bool, paths priorStagePaths) bool {
 		}
 	}
 	return false
-}
-
-func stageModeMatches(entry change.TreeEntry, executable bool) bool {
-	if entry.Kind != change.TreeRegular {
-		return false
-	}
-	actualExecutable := entry.Mode.Perm()&executableFileMask != 0
-	return actualExecutable == executable
 }
 
 func treeEntrySnapshot(entry change.TreeEntry) change.Snapshot {

@@ -141,7 +141,7 @@ func TestRendererRefusesUnsupportedMCPShapes(t *testing.T) {
 				ID: "bad-remote", Transport: harness.MCPTransportHTTP, Enabled: false,
 				URL: testMCPURL,
 				Headers: map[string]harness.MCPValue{
-					"Authorization": {Kind: harness.MCPValueLiteral, Literal: "none"},
+					testAuthorizationKey: {Kind: harness.MCPValueLiteral, Literal: "none"},
 				},
 				Auth: harness.MCPAuth{
 					Mode: harness.MCPAuthHeaders,
@@ -251,10 +251,9 @@ func TestRendererAppliesCanonicalMarkdownPolicyToNativeAgentOutput(t *testing.T)
 	input.Skills = nil
 	input.RouterMode = harness.RouterInline
 	input.RouterDocument = nil
-	input.AgentsDocument = []byte("AGENTS\n")
 	input.Manifest.Markdown = harness.MarkdownPolicy{
 		Limit:     harness.LineLimit{Present: true, Value: 2},
-		Overrides: map[harness.RelativePath]int{},
+		Overrides: map[harness.RelativePath]int{testAgentsFileName: 100},
 	}
 	result, err := opencode.NewRenderer().Render(input)
 	require.NoError(t, err)

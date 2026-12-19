@@ -8,15 +8,29 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
+type nativeScalar struct {
+	text  string
+	env   string
+	isRef bool
+}
+
+func literalScalar(text string) nativeScalar {
+	return nativeScalar{text: text}
+}
+
+func envRefScalar(prefix, env string) nativeScalar {
+	return nativeScalar{text: prefix, env: env, isRef: true}
+}
+
 type nativeServer struct {
 	ID          harness.PortableID
 	Type        string
 	Command     []string
 	Cwd         string
 	HasCwd      bool
-	Environment map[string]string
+	Environment map[string]nativeScalar
 	URL         string
-	Headers     map[string]string
+	Headers     map[string]nativeScalar
 	OAuthFalse  bool
 	Disabled    bool
 }
@@ -129,11 +143,11 @@ func resolveMCPCwd(directory harness.MCPWorkingDirectory, harnessRoot string) (s
 	}
 }
 
-func renderMCPValues(values map[string]harness.MCPValue) (map[string]string, bool) {
+func renderMCPValues(values map[string]harness.MCPValue) (map[string]nativeScalar, bool) {
 	if len(values) == 0 {
 		return nil, true
 	}
-	rendered := make(map[string]string, len(values))
+	rendered := make(map[string]nativeScalar, len(values))
 	for name, value := range values {
 		text, ok := renderMCPValue(value)
 		if !ok {
@@ -144,7 +158,7 @@ func renderMCPValues(values map[string]harness.MCPValue) (map[string]string, boo
 	return rendered, true
 }
 
-func renderHeaderValues(values map[string]harness.MCPValue) (map[string]string, bool) {
+func renderHeaderValues(values map[string]harness.MCPValue) (map[string]nativeScalar, bool) {
 	rendered, ok := renderMCPValues(values)
 	if !ok {
 		return nil, false
@@ -161,10 +175,10 @@ func renderHeaderValues(values map[string]harness.MCPValue) (map[string]string, 
 }
 
 func mergeAuthHeaders(
-	headers map[string]string,
+	headers map[string]nativeScalar,
 	authHeaders map[string]harness.MCPEnvRef,
-) (map[string]string, bool) {
-	merged := make(map[string]string, len(headers)+len(authHeaders))
+) (map[string]nativeScalar, bool) {
+	merged := make(map[string]nativeScalar, len(headers)+len(authHeaders))
 	seen := make(map[string]bool, len(headers))
 	for name, value := range headers {
 		key := strings.ToLower(name)
@@ -180,22 +194,22 @@ func mergeAuthHeaders(
 			return nil, false
 		}
 		seen[key] = true
-		merged[name] = ref.Prefix + jsoncEscapePlaceholder + ref.Env + jsoncEscapeSuffix
+		merged[name] = envRefScalar(ref.Prefix, ref.Env)
 	}
 	return merged, true
 }
 
-func renderMCPValue(value harness.MCPValue) (string, bool) {
+func renderMCPValue(value harness.MCPValue) (nativeScalar, bool) {
 	switch value.Kind {
 	case harness.MCPValueEnvironment:
 		if value.Env == "" {
-			return "", false
+			return nativeScalar{}, false
 		}
-		return value.Prefix + jsoncEscapePlaceholder + value.Env + jsoncEscapeSuffix, true
+		return envRefScalar(value.Prefix, value.Env), true
 	case harness.MCPValueLiteral:
-		return value.Literal, true
+		return literalScalar(value.Literal), true
 	default:
-		return "", false
+		return nativeScalar{}, false
 	}
 }
 

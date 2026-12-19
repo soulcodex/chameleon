@@ -91,7 +91,7 @@ func TestSyncProtectsUnknownDriftedStageAndChangedStateFolder(t *testing.T) {
 	f := newSyncFixture(t)
 	installedBefore := installedSnapshot(f)
 	code, stdout, stderr := f.run(testSyncCommand, testRootFlag, syncHarnessDir)
-	require.Equal(t, 0, code, "initial sync exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	require.Equal(t, 0, code, syncInitialExitFmt, code, stdout, stderr)
 	resetStage := func() {
 		t.Helper()
 		require.NoError(t, os.RemoveAll(filepath.Join(f.root, syncStateFolder)))

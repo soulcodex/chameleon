@@ -152,13 +152,23 @@ func verifyExistingStageEntries(
 	entries map[string]change.TreeEntry,
 ) []diagnostic.Diagnostic {
 	conflicts := make([]diagnostic.Diagnostic, 0)
-	files := make(map[string]string, len(receipt.Files))
-	for _, file := range receipt.Files {
-		files[file.Path] = file.SHA256
+	if stage.Tree.Mode.Perm() != receipt.RootMode {
+		conflicts = append(conflicts, syncConflict(
+			codeStageChanged, string(stage.Path), messageStageChanged, fixStageChanged,
+		))
 	}
-	directories := make(map[string]bool, len(receipt.Directories))
+	if stage.Receipt.Mode.Perm() != receipt.ReceiptMode {
+		conflicts = append(conflicts, syncConflict(
+			codeStageChanged, string(stage.ReceiptPath), messageStageChanged, fixStageChanged,
+		))
+	}
+	files := make(map[string]receiptFile, len(receipt.Files))
+	for _, file := range receipt.Files {
+		files[file.Path] = file
+	}
+	directories := make(map[string]receiptDirectory, len(receipt.Directories))
 	for _, directory := range receipt.Directories {
-		directories[directory] = true
+		directories[directory.Path] = directory
 	}
 	receiptSeen := false
 	for _, entry := range stage.Tree.Entries {
@@ -174,20 +184,27 @@ func verifyExistingStageEntries(
 		}
 		switch entry.Kind {
 		case change.TreeDirectory:
-			if !directories[entry.Path] {
-				conflicts = append(conflicts, syncConflict(
-					codeStageUnknownData, fullPath, messageStageUnknownData, fixStageUnknownData,
-				))
-			}
-		case change.TreeRegular:
-			digest, owned := files[entry.Path]
+			directory, owned := directories[entry.Path]
 			if !owned {
 				conflicts = append(conflicts, syncConflict(
 					codeStageUnknownData, fullPath, messageStageUnknownData, fixStageUnknownData,
 				))
 				continue
 			}
-			if sha256Hex(entry.Data) != digest {
+			if entry.Mode.Perm() != directory.Mode {
+				conflicts = append(conflicts, syncConflict(
+					codeStageChanged, fullPath, messageStageChanged, fixStageChanged,
+				))
+			}
+		case change.TreeRegular:
+			file, owned := files[entry.Path]
+			if !owned {
+				conflicts = append(conflicts, syncConflict(
+					codeStageUnknownData, fullPath, messageStageUnknownData, fixStageUnknownData,
+				))
+				continue
+			}
+			if sha256Hex(entry.Data) != file.SHA256 || entry.Mode.Perm() != file.Mode {
 				conflicts = append(conflicts, syncConflict(
 					codeStageChanged, fullPath, messageStageChanged, fixStageChanged,
 				))

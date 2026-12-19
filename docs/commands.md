@@ -217,9 +217,9 @@ sources before one fail-fast plan, reconciles routing and stages `<state>/stagin
 file-mode `ROUTER.md` and active guidance. `--profile` selects declared locked payloads without
 relock/latest/write; manifest or persisted `--omit-router-file` mode applies; `--dry-run` writes
 nothing and installed config/OpenCode stay untouched. Manifest `opencode` adapter settings allow
-`$schema` and `agents.<canonical-id>` `mode`/`model`/`permissions`; ordered `mcp.servers` emit
-literal `{env:NAME}`, resolved cwd, explicit `disabled`, `oauth:false` only for headers/none.
-Budgets/ownership: [OpenCode staging](dev/OPENCODE.md).
+`$schema` and `agents.<canonical-id>` `mode`/`model`/`permissions`; ordered `mcp.servers` keep
+literals exact, expand only EnvRef `{env:NAME}`, resolve cwd and emit `disabled` and
+`oauth:false` only for headers/none. Budgets/ownership: [OpenCode staging](dev/OPENCODE.md).
 
 ### Shared mutation and root selection
 

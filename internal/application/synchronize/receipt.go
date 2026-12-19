@@ -3,31 +3,41 @@ package synchronize
 import (
 	"encoding/json/v2"
 	"errors"
+	"io/fs"
 	"sort"
 	"strings"
 
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
 const (
-	stageReceiptSchemaVersion = 1
+	stageReceiptSchemaVersion = 2
 	sha256DigestHexLength     = 64
 )
 
 var errStageReceiptEncode = errors.New("encode stage ownership receipt")
 
 type stageReceipt struct {
-	SchemaVersion int           `json:"schema_version"`
-	Profile       string        `json:"profile"`
-	Files         []receiptFile `json:"files"`
-	Directories   []string      `json:"directories"`
+	SchemaVersion int                `json:"schema_version"`
+	Profile       string             `json:"profile"`
+	RootMode      fs.FileMode        `json:"root_mode"`
+	ReceiptMode   fs.FileMode        `json:"receipt_mode"`
+	Files         []receiptFile      `json:"files"`
+	Directories   []receiptDirectory `json:"directories"`
 }
 
 type receiptFile struct {
-	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
+	Path   string      `json:"path"`
+	SHA256 string      `json:"sha256"`
+	Mode   fs.FileMode `json:"mode"`
+}
+
+type receiptDirectory struct {
+	Path string      `json:"path"`
+	Mode fs.FileMode `json:"mode"`
 }
 
 func encodeStageReceipt(receipt stageReceipt) ([]byte, error) {
@@ -45,17 +55,38 @@ func encodeStageReceipt(receipt stageReceipt) ([]byte, error) {
 func normalizeReceipt(receipt stageReceipt) stageReceipt {
 	files := append([]receiptFile(nil), receipt.Files...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	directories := append([]string(nil), receipt.Directories...)
-	sort.Strings(directories)
+	directories := append([]receiptDirectory(nil), receipt.Directories...)
+	sort.Slice(directories, func(i, j int) bool { return directories[i].Path < directories[j].Path })
 	if files == nil {
 		files = make([]receiptFile, 0)
 	}
 	if directories == nil {
-		directories = make([]string, 0)
+		directories = make([]receiptDirectory, 0)
 	}
 	receipt.Files = files
 	receipt.Directories = directories
 	return receipt
+}
+
+func receiptSemanticsEqual(left, right stageReceipt) bool {
+	left = normalizeReceipt(left)
+	right = normalizeReceipt(right)
+	if left.SchemaVersion != right.SchemaVersion || left.Profile != right.Profile ||
+		left.RootMode != right.RootMode || left.ReceiptMode != right.ReceiptMode ||
+		len(left.Files) != len(right.Files) || len(left.Directories) != len(right.Directories) {
+		return false
+	}
+	for index := range left.Files {
+		if left.Files[index] != right.Files[index] {
+			return false
+		}
+	}
+	for index := range left.Directories {
+		if left.Directories[index] != right.Directories[index] {
+			return false
+		}
+	}
+	return true
 }
 
 func decodeStageReceipt(data []byte, path string) (stageReceipt, []diagnostic.Diagnostic, error) {
@@ -86,12 +117,15 @@ func validateReceipt(receipt stageReceipt, path string) []diagnostic.Diagnostic 
 			return invalidReceiptFinding(path)
 		}
 	}
+	if receipt.RootMode != change.DirectoryModePrivate || receipt.ReceiptMode != change.FileModeRegular {
+		return invalidReceiptFinding(path)
+	}
 	files := make(map[string]string, len(receipt.Files))
 	directories := make(map[string]string, len(receipt.Directories))
 	lowerFiles := make(map[string]string, len(receipt.Files))
 	lowerDirectories := make(map[string]string, len(receipt.Directories))
 	for _, file := range receipt.Files {
-		if !validStagePath(file.Path) || !validLowerHexDigest(file.SHA256) {
+		if !validStagePath(file.Path) || !validLowerHexDigest(file.SHA256) || !validReceiptFileMode(file.Mode) {
 			return invalidReceiptFinding(path)
 		}
 		key := strings.ToLower(file.Path)
@@ -102,15 +136,15 @@ func validateReceipt(receipt stageReceipt, path string) []diagnostic.Diagnostic 
 		lowerFiles[key] = file.Path
 	}
 	for _, directory := range receipt.Directories {
-		if !validStagePath(directory) {
+		if !validStagePath(directory.Path) || directory.Mode != change.DirectoryModePrivate {
 			return invalidReceiptFinding(path)
 		}
-		key := strings.ToLower(directory)
+		key := strings.ToLower(directory.Path)
 		if _, exists := lowerDirectories[key]; exists {
 			return invalidReceiptFinding(path)
 		}
-		directories[directory] = directory
-		lowerDirectories[key] = directory
+		directories[directory.Path] = directory.Path
+		lowerDirectories[key] = directory.Path
 	}
 	for lower, file := range lowerFiles {
 		if _, exists := lowerDirectories[lower]; exists {
@@ -131,6 +165,10 @@ func validateReceipt(receipt stageReceipt, path string) []diagnostic.Diagnostic 
 		}
 	}
 	return nil
+}
+
+func validReceiptFileMode(mode fs.FileMode) bool {
+	return mode == change.FileModeRegular || mode == change.FileModeExecutable
 }
 
 func receiptPathAncestorCollision(
