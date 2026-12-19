@@ -28,7 +28,7 @@ func (s *recordingSource) Load(_ context.Context, request check.Request) (check.
 }
 
 func newCheckCLI(source check.Source, stdout, stderr *bytes.Buffer) *cobracli.CLI {
-	return cobracli.New(testIdentity(), check.New(source, noEnvPresence{}), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, output.New(stdout), nil, stdout, stderr)
+	return cobracli.New(testIdentity(), check.New(source, noEnvPresence{}), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, noopSync{}, output.New(stdout), nil, stdout, stderr)
 }
 
 func runArgs(t *testing.T, source check.Source, args ...string) (int, string, string) {
@@ -133,7 +133,7 @@ func TestCheckInvocationAndOutputFailures(t *testing.T) {
 	assert.Contains(t, stderr, "Error: root unavailable")
 
 	var stdoutBuffer, stderrBuffer bytes.Buffer
-	cli := cobracli.New(testIdentity(), check.New(&recordingSource{snapshot: mixedFindingSnapshot()}, noEnvPresence{}), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{},
+	cli := cobracli.New(testIdentity(), check.New(&recordingSource{snapshot: mixedFindingSnapshot()}, noEnvPresence{}), noopInitializer{}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, noopSync{},
 		output.New(failingWriter{}), nil, &stdoutBuffer, &stderrBuffer)
 	code = cli.Run(context.Background(), []string{testCheckCommand, testFormatFlag, testJSONFormat})
 	require.Equal(t, 2, code)

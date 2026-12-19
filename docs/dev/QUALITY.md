@@ -45,6 +45,27 @@ assertion modules must stay outside the release binary dependency closure.
 
 Authored Go tests and maintained examples are in native lint scope.
 
+## Docker-only test execution
+
+`just test` runs the complete Go suite uncached and with `-race` inside disposable
+Docker using this pinned image:
+
+```text
+docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+```
+
+It prepares public modules into the ignored `.tools/go-test/` cache with pinned
+host Go, explicit public proxy/sumdb, telemetry and local toolchain settings,
+then mounts only the source and module cache read-only with container-owned
+HOME/XDG/build/test tmpfs, no network, privileges or host mounts. Docker is a
+test prerequisite; unavailable Docker refuses without host fallback.
+
+All Go tests, OpenCode-specific tests, compiled-CLI journeys and native
+validation execute only in disposable Docker, including inside `just test`.
+Never run those tests on the host with temporary HOME/XDG. Native OpenCode
+compatibility uses the exact verified 2.6.4 image with container-owned HOME/XDG
+and all MCPs disabled; Go compiler and native runtime images have separate roles.
+
 ## Project Markdown
 
 Pinned rumdl 0.4.2 uses `.rumdl.toml`. Run:

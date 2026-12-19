@@ -79,6 +79,24 @@ scripts/setup.sh --install
 after bootstrap while fallback `PATH` tools still work for prepared callers.
 `just setup` exposes the same script for callers that already have `just`.
 
+## Docker test prerequisite
+
+`just test` requires a Docker CLI and running daemon; Docker is not installed by
+`scripts/setup.sh`. The recipe prepares public modules in the ignored
+`.tools/go-test/` cache and runs the complete uncached/race Go suite in pinned
+disposable Docker using:
+
+```text
+docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
+```
+
+Read-only source/module mounts, container-owned HOME/XDG/build/test tmpfs,
+no network, privileges or host mounts. Failure propagates and Docker
+unavailability refuses without host fallback. OpenCode-specific tests,
+compiled-CLI journeys and native validation stay Docker-only too; the exact
+verified OpenCode 2.6.4 runtime image is separate from the Go compiler image
+and never executes on the host.
+
 ## Owned state, reuse, updates, and removal
 
 `--install` owns only `.tools/` and a private `.tools/.scratch.*` download

@@ -7,6 +7,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
+	github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/sys v0.51.0
 )

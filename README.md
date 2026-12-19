@@ -108,6 +108,9 @@ validation authority.
 .tools/bin/just lint
 ```
 
+`just test` requires Docker and runs the full Go suite in the pinned disposable
+compiler image without host fallback; see [local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md).
+
 ## Documentation and contribution
 
 - [Local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md)

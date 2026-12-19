@@ -11,6 +11,7 @@ import (
 	githubadapter "github.com/soulcodex/chameleon/internal/adapters/github"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
+	"github.com/soulcodex/chameleon/internal/adapters/opencode"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	"github.com/soulcodex/chameleon/internal/adapters/presence"
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
@@ -22,6 +23,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/application/skill"
+	"github.com/soulcodex/chameleon/internal/application/synchronize"
 	"github.com/soulcodex/chameleon/internal/pkg/buildversion"
 )
 
@@ -51,6 +53,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
 	renderer := output.New(stdout)
 	routerRenderer := routeradapter.New()
+	routerPlanner := initialize.NewRoutingPlanner(routerRenderer)
 	initializer := initialize.NewService(mutator, generator, routerRenderer)
 	editor := manifestadapter.NewMembershipEditor(validator)
 	parser := markdownadapter.Parser{}
@@ -58,7 +61,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		mutator,
 		editor,
 		parser,
-		initialize.NewRoutingPlanner(routerRenderer),
+		routerPlanner,
 	)
 	agents := agent.NewService(mutator, editor, parser)
 	mcpEditor := manifestadapter.NewMCPEditor(validator)
@@ -69,7 +72,14 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	lockCodec := manifestadapter.NewLockCodec(validator)
 	acquisition := githubadapter.New(nil)
 	skills := skill.NewService(mutator, mutator, skillEditor, lockCodec, acquisition)
+	syncService := synchronize.NewService(
+		mutator,
+		routerPlanner,
+		editor,
+		opencode.NewRenderer(),
+		environment,
+	)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, renderer, stdin, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, syncService, renderer, stdin, stdout, stderr)
 	return cli.Run(ctx, args)
 }

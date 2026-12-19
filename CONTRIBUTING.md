@@ -23,13 +23,16 @@ Setup supports macOS 13+ and Linux on amd64/arm64 and prepares Go 1.27.5,
 golangci-lint 2.16.0, rumdl 0.4.2, ShellCheck 0.12.0, and just 1.59.0 under the
 ignored `.tools/` directory. It never installs globally or edits shell startup
 files. See [local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md) for details.
+`just test` requires Docker and runs the complete Go suite in the pinned
+disposable compiler image with no host fallback; OpenCode-specific validation is
+Docker-only too.
 
 Prepared callers can run `.tools/bin/just` or `just` with recipe-local tool
 resolution. Common commands:
 
 ```bash
 just build            # build bin/chameleon with injected version and source metadata
-just test             # run Go tests
+just test             # run full uncached/race Go suite in pinned disposable Docker
 just lint             # run lint-go and lint-markdown
 just lint-go          # gofmt, go vet, golangci-lint config verify and run
 just lint-markdown    # rumdl check, rumdl fmt --check, direct 300-line cap

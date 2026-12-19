@@ -27,7 +27,7 @@ func runSkillCLIWithStdin(t *testing.T, f *fixture, stdin io.Reader, args ...str
 	var stdout, stderr bytes.Buffer
 	identity := application.Identity{Product: application.ProductName, Version: "dev", Source: "dev"}
 	cli := cobracli.New(
-		identity, check.UseCase{}, nil, nil, nil, nil, nil, nil, nil, f.service,
+		identity, check.UseCase{}, nil, nil, nil, nil, nil, nil, nil, f.service, nil,
 		output.New(&stdout), stdin, &stdout, &stderr,
 	)
 	exit := cli.Run(context.Background(), args)

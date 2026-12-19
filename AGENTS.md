@@ -27,9 +27,12 @@ quality, or setup entrypoints.
   checks use `scripts/setup.sh --check`. Never install globally or use sudo,
   Homebrew, apt, startup edits, or fetched-script execution for local setup.
 - Run `just build`, `just test`, and `just lint-go` for Go-affecting work.
-  `just lint-go` owns gofmt check, `go vet ./...`, `golangci-lint config verify`,
-  and `golangci-lint run ./...`. Normal CI uses matching pinned versions and
-  configuration with no `continue-on-error`.
+  `just test` runs the complete uncached/race Go suite in pinned disposable
+  Docker; unavailable Docker blocks tests with no host fallback, and all
+  OpenCode-specific tests, compiled-CLI journeys and native validation are
+  Docker-only. `just lint-go` owns gofmt check, `go vet ./...`,
+  `golangci-lint config verify`, and `golangci-lint run ./...`. Normal CI uses
+  matching pinned versions and configuration with no `continue-on-error`.
 - Go target is 300 physical lines and the native hard cap is 330 in
   `.golangci.yml` (`revive` `file-length-limit`, comments and blank lines
   counted). Authored tests and maintained examples are in scope. Do not fake
@@ -82,7 +85,7 @@ Use Conventional Commits such as `feat(cli):`, `feat(setup):`, `fix(cli):`,
 ```text
 just setup          # offline check. Pass --install to prepare .tools/
 just build          # build bin/chameleon
-just test           # Chameleon Go tests
+just test           # full Go suite in pinned disposable Docker
 just lint           # Go and Markdown quality gates
 just lint-go        # gofmt, go vet, golangci-lint verify and run
 just lint-markdown  # rumdl plus direct 300-line cap and exclusions

@@ -31,7 +31,7 @@ func (s *scriptedInitializer) Init(_ context.Context, request initialize.Request
 }
 
 func newInitCLI(initializer cobracli.Initializer, stdout, stderr *bytes.Buffer) *cobracli.CLI {
-	return cobracli.New(testIdentity(), newChecker(), initializer, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, output.New(stdout), nil, stdout, stderr)
+	return cobracli.New(testIdentity(), newChecker(), initializer, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, noopSync{}, output.New(stdout), nil, stdout, stderr)
 }
 
 func runInitCLI(t *testing.T, initializer *scriptedInitializer, args ...string) (int, string, string) {
@@ -140,7 +140,7 @@ func TestInitPartialCommitRendersBeforeError(t *testing.T) {
 	}
 	assert.Contains(t, stderr, "Error: partial commit failed")
 	var outputBuffer, errorBuffer bytes.Buffer
-	cli := cobracli.New(testIdentity(), newChecker(), &scriptedInitializer{report: initializer.report}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{},
+	cli := cobracli.New(testIdentity(), newChecker(), &scriptedInitializer{report: initializer.report}, noopRules{}, noopAgents{}, noopMCP{}, noopMCP{}, noopScopes{}, noopSkillProfiles{}, noopSkills{}, noopSync{},
 		output.New(failingWriter{}), nil, &outputBuffer, &errorBuffer)
 	code = cli.Run(context.Background(), []string{testInitCommand})
 	require.Equal(t, 2, code)

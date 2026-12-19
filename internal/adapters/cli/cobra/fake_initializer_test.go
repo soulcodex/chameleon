@@ -9,6 +9,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/application/skill"
+	"github.com/soulcodex/chameleon/internal/application/synchronize"
 )
 
 type noopInitializer struct{}
@@ -89,6 +90,12 @@ func (noopSkillProfiles) DeleteProfile(context.Context, skill.ProfileDeleteReque
 
 func (noopSkillProfiles) ListProfiles(context.Context, skill.ProfileListRequest) (skill.ProfileListReport, error) {
 	return skill.ProfileListReport{}, nil
+}
+
+type noopSync struct{}
+
+func (noopSync) Sync(context.Context, synchronize.Request) (change.Report, error) {
+	return change.Report{}, nil
 }
 
 type noopSkills struct{}

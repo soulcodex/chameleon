@@ -2,8 +2,7 @@
 
 ## Chameleon CLI
 
-Chameleon manages a portable personal agent-harness repository from one
-`chameleon.yaml` manifest.
+Chameleon manages a portable personal agent-harness repository from one `chameleon.yaml` manifest.
 
 ### Help and version
 
@@ -17,39 +16,38 @@ chameleon init [path] [--root <dir>] [--omit-router-file] [--dry-run] [--format 
 ```
 
 `init` initializes one harness selected by positional `path`, explicit
-`--root <dir>`, or the current directory. Combining positional path and
-`--root` errors. It never searches ancestors or initializes another harness.
+`--root <dir>`, or the current directory; combining both root forms errors.
+It never searches ancestors or initializes another harness. Existing
+`chameleon.yaml`, lock, malformed markers, unmanaged or edited `ROUTER.md`,
+edited inline routing payloads, non-regular targets, final symlinks and
+over-budget proposed Markdown conflict before writes. Target root must be a real
+directory or absent beneath a real parent; missing parents are not created and
+unrelated files are preserved.
 
-An existing `chameleon.yaml` always conflicts, including with `--dry-run`, as
-do an existing lock, malformed managed AGENTS markers, unmanaged or edited
-`ROUTER.md`, an edited inline routing payload not matching its digest,
-non-regular targets, final symlinks and over-budget proposed Markdown. Target
-root must be a real directory or absent beneath a real parent. Missing parents
-are not created and unrelated files are preserved.
+A fresh harness receives `chameleon.yaml` with `api_version`,
+`markdown.max_lines: 300`, selected `router.mode`, nested `locations` defaults
+with empty entries, shared/default skill intent, empty `mcp.servers: []`, and an
+empty `chameleon.skills.lock.json`. Missing `AGENTS.md` gets a minimal heading
+and one owned section between `<!-- chameleon:router:start -->` and
+`<!-- chameleon:router:end -->` preserving outside bytes and line endings.
+File mode writes `ROUTER.md`; `--omit-router-file` embeds the table with a
+generated digest. The state `.gitignore` entry preserves existing content. Only
+needed directories are created; init adopts no existing rules, skills or adapter
+settings and activates no native tools. `--dry-run` validates and previews
+without directories, locks, staging or files.
 
-A fresh harness receives `chameleon.yaml` with `api_version`, `markdown.max_lines: 300`,
-selected `router.mode`, nested `locations` defaults with empty entries, shared/default skill
-intent, empty `mcp.servers: []`, and an empty `chameleon.skills.lock.json`, a minimal `AGENTS.md`
-when absent or one owned section between `<!-- chameleon:router:start -->` and
-`<!-- chameleon:router:end -->` preserving outside bytes and line endings, `ROUTER.md` in file
-mode or embedded for `--omit-router-file` with a generated digest, and the state `.gitignore`
-entry preserving existing content. Only needed directories are created. Init adopts no existing
-rules, skills or adapter settings and activates no native tools. `--dry-run` validates and
-previews without directories, locks, staging or files.
-
-Generated YAML has a version-pinned schema modeline. Release builds derive a strict
-`vX.Y.Z` tag from their injected release version. Dev builds inject a full commit via
-`CHAMELEON_SCHEMA_SOURCE_REF`. `just build` verifies canonical `schemas/` suite bytes.
-The dev channel never derives a tag from the product version. A dev build without
-immutable schema identity refuses `init` and `init --dry-run` before locks or writes.
-Help, version, `check` and `doctor` remain available. No runtime Git or network schema fetch.
-
-Init reports `conflicts`, `proposed`, `committed`, `failed` and `remaining` with kind and path and
-never bodies. JSON uses snake_case keys including `dry_run`. Exit `0` is completed init or
-preview, `1` a known preflight or ownership conflict, and `2` invocation, schema identity or
-incomplete-I/O failure including partial commit. Partial or failed commits render committed,
-failed and remaining state before a concise `Error:` line. Per-file replacement is not multi-file
-or crash atomicity. Failed operations stop without rollback and do not restore stale preimages.
+Generated YAML has a version-pinned schema modeline. Release builds derive a
+strict `vX.Y.Z` tag from injected release version; dev builds require a full
+commit via `CHAMELEON_SCHEMA_SOURCE_REF`. `just build` verifies canonical
+`schemas/` bytes; help, version, `check` and `doctor` stay available. No runtime
+Git or network schema fetch occurs. Init reports `conflicts`, `proposed`,
+`committed`, `failed` and `remaining` with kind/path and never bodies; JSON
+uses snake_case keys including `dry_run`. Exit `0` completes or previews, `1`
+reports a known preflight/ownership conflict, and `2` reports invocation, schema
+identity or incomplete-I/O failure including partial commit. Partial/failed
+commits render committed/failed/remaining before a concise `Error:` line;
+per-file replacement is not multi-file or crash atomicity, stops without
+rollback and does not restore stale preimages.
 
 ### Offline validation
 
@@ -58,14 +56,13 @@ chameleon check [--root <dir>] [--format text|json]
 chameleon doctor [--root <dir>] [--format text|json]
 ```
 
-`check` and `doctor` share one offline read-only validation engine. They read
-the manifest, declared rule and agent sources, full local and installed remote
-skill payloads, present `AGENTS.md` and `ROUTER.md`, readable adapter settings,
-MCP syntax and environment-name presence, and `chameleon.skills.lock.json`.
-They report missing, stale, duplicate, orphan and drifted lock entries plus
-skill metadata, resource and Markdown policy findings. They never write, stage,
-receipt, launch processes, open connections, read `.env` or OAuth stores, or
-resolve credential values. `--format` defaults to `text`.
+`check` and `doctor` share one offline read-only validation engine over the
+manifest, declared rule/agent sources, full local and installed remote skill
+payloads, present `AGENTS.md`/`ROUTER.md`, readable adapter settings, MCP
+syntax/environment-name presence and `chameleon.skills.lock.json`, reporting
+lock, metadata, resource and budget findings. They never write, stage, launch
+processes, connect, read `.env`/OAuth stores or resolve credential values.
+`--format` defaults to `text`.
 
 ### Rule sources
 
@@ -77,26 +74,25 @@ chameleon rules sync [--path <dotted>] [--dry-run]
 
 Rules resolve once through `locations.rules.folder`, default `rules`. `name` is
 the leaf stem and `--path` is directory-only lower-case dotted nesting: `add
-anti-slop` writes `rules/anti-slop.md` and registers `anti-slop.md`, and `add go
+anti-slop` writes `rules/anti-slop.md` and registers `anti-slop.md`; `add go
 --path=ddd` under `folder: guidance` writes `guidance/ddd/go.md` and registers
-`ddd/go.md`. Invalid names, reserved or case-colliding paths, existing targets
-or registrations, and non-Markdown `--format` values refuse before writes.
+`ddd/go.md`. Invalid names, reserved/case-colliding paths, existing targets or
+registrations and non-Markdown `--format` values refuse before writes;
 `--format markdown` is the add source format, not a report selector.
 
-`add` creates a minimal draft OKF Guidance source with description and
-applicability placeholders, registers relative membership, refreshes routing
-and reports drafts inactive. `delete` removes only one registered regular
-selected source, membership and stale routing, keeping parent directories and
-unrelated files. Missing targets refuse. `sync` scans the configured container
-or selected `--path` subtree, registers valid selected Guidance, prunes
-selected missing membership after a valid proposed view, and preserves
-unselected memberships and bytes. Invalid or plain selected Markdown blocks
-reconciliation without partial writes. Active complete metadata reaches the
-router without bodies. Draft, deprecated and unknown statuses stay inactive.
-Membership edits may normalize YAML presentation while preserving values,
-schema hints, comments, supported styles and read-only aliases. Affected
-aliases or referenced anchors refuse before writes. No-op sync does not
-reserialize.
+`add` creates a minimal draft OKF Guidance source with description/applicability
+placeholders, membership and refreshed routing, reporting drafts inactive.
+`delete` removes only one registered regular selected source, membership and
+stale routing, keeping parent directories and unrelated files; missing targets
+refuse. `sync` scans the configured container or selected `--path` subtree,
+registers valid Guidance, prunes selected missing membership after a valid
+proposed view, and preserves unselected membership/bytes. Invalid or plain
+selected Markdown blocks reconciliation without partial writes. Active complete
+metadata reaches the router without bodies; draft, deprecated and unknown
+statuses stay inactive. Membership edits may normalize presentation while
+preserving values, schema hints, comments, styles and read-only aliases;
+affected aliases or referenced anchors refuse before writes and no-op sync does
+not reserialize.
 
 ### Agent sources
 
@@ -107,30 +103,26 @@ chameleon agent sync [--dry-run]
 ```
 
 Agents resolve once through `locations.agents.folder`, default `agents`.
-Literal frontmatter `id` is canonical and must match
-`^[a-z][a-z0-9]*([-_][a-z0-9]+)*$` without normalization. `add` derives
-`<configured-container>/<id>.md`, rejects `index.md`, `log.md`, invalid or
-case-colliding targets, and registers the relative leaf path. `delete`
-resolves one registered regular source by frontmatter id rather than guessed
-filename. `sync` scans the configured category, registers valid canonical
-Agent paths even when filenames differ from ids, and prunes missing membership
-in the proposed view before profile validation.
+Literal frontmatter `id` is canonical portable lower-case identity without
+normalization. `add` derives `<configured-container>/<id>.md`, rejects
+`index.md`, `log.md`, invalid/case-colliding targets, and registers relative
+membership. `delete` resolves one registered regular source by frontmatter id,
+not guessed filename. `sync` scans the category, registers valid canonical
+Agent paths even when filenames differ and prunes missing membership in the
+proposed view before profile validation.
 
 `add` creates only a minimal editable `type: Agent` draft with `id`, draft
 status and placeholder description/body, without model, permission, system role
 or role-list fields. Existing sources keep unknown metadata, body bytes and
-modes. `add` refuses registered duplicate ids or a discovered alternate filename
+modes. `add` refuses registered duplicate ids or discovered alternate filenames
 with the same id and adopts no unrelated files. Sync refuses malformed, plain,
-missing-id, invalid-id, duplicate or incomplete active sources without partial
-writes. Stable/default-active sources require non-whitespace description and
-body. Draft, deprecated and unknown statuses stay inactive with warnings.
-
-Agent mutations edit only `locations.agents.entries` through the shared
-raw-node validator, preserving unrelated values, comments, schema hints and
-aliases. Affected aliases or referenced anchors refuse before writes. No-op
-sync does not reserialize. Agents are not router entries, so mutations leave
-`AGENTS.md` and `ROUTER.md` byte-unchanged. `check` and `doctor` remain
-declared-scope read-only.
+missing/invalid-id, duplicate or incomplete active sources without partial
+writes. Stable/default-active sources require non-whitespace description/body;
+draft, deprecated and unknown statuses stay inactive with warnings. Agent edits
+change only `locations.agents.entries` through the shared raw-node validator,
+preserving unrelated values/comments/schema hints and refusing aliases/anchors.
+No-op sync does not reserialize; agents are not router entries, so mutations
+leave `AGENTS.md` and `ROUTER.md` byte-unchanged.
 
 ### MCP declarations
 
@@ -143,41 +135,37 @@ chameleon mcp list [id] [--format text|json]
 ```
 
 `mcp.servers` is an ordered manifest array of server objects with one explicit
-unique portable `id` each and default `[]`. The former ID-keyed map, missing or
+unique portable `id` each and default `[]`; legacy ID-keyed maps, missing or
 duplicate IDs, mixed fields and unknown properties refuse without conversion.
 Commands target declarations by id after reordering and preserve authored order
 and untouched objects.
 
 `mcp add` reads one explicit harness-relative YAML server object through the
 confined root and refuses absolute paths, traversal, escaping links, external
-hints and URL fetching. The imported file is not rewritten. If it supplies
-`id`, it must match the explicit command id. New declarations persist effective
-`enabled: false` regardless of imported enablement. Canonical `mcp_server` keeps
-optional `id` for the standalone wrapper and requires it for manifest items,
-with disjoint `stdio` (`command`, optional contained `cwd`, `environment`) and
+hints and URL fetching. The imported file is not rewritten; a supplied `id`
+must match the explicit command id. New declarations persist `enabled: false`
+regardless of imported enablement. Canonical `mcp_server` keeps optional `id`
+for standalone wrappers and requires it in manifest items, with disjoint
+`stdio` (`command`, optional contained `cwd`, `environment`) and
 `streamable-http` (`url`, nonsecret `headers`, `auth`) shapes.
 
-Environment values and nonsecret headers are structured environment references
-with optional `prefix` or explicit nonsecret literals. Credential-bearing
-`auth.headers` require structured environment references only. Remote auth
-keeps absent, `oauth`, explicit `none` and `headers` intents distinct. Supplied
-stdio `cwd` must resolve to a contained directory or `.`, checked read-only
-without expansion or creation. No command expands shell variables, starts or
-connects servers, reads `.env` or stored OAuth state, or resolves values.
-
-`check` and `doctor` validate MCP syntax and environment-name presence only.
-Enabled missing names are errors, disabled missing names are warnings, and
-non-loopback plain HTTP warns without DNS lookup or probing. Values never appear
-in reports. `enable`/`disable` edit only intent and validate the complete
-proposed view, so disabling or deleting repairs an enabled missing-reference
-target while enabling an absent reference conflicts. Unknown toggles conflict.
-Repeated same-effective toggles and absent-id deletes are successful no-ops with
-exact bytes and no lock or write. `delete` removes only that declaration. `list`
-is read-only and prints only id, transport and enabled in authored order.
-
-MCP edits reuse raw YAML nodes and locked manifest replacement, preserving
-unrelated values, comments, schema-hint presence, styles and modes while
-rejecting affected aliases, shared ancestors, selected values and anchors.
+Environment values/nonsecret headers are structured environment references with
+optional `prefix` or explicit nonsecret literals; credential-bearing
+`auth.headers` require structured env refs only. Remote auth keeps absent,
+`oauth`, explicit `none` and `headers` intents distinct. Supplied stdio `cwd`
+must resolve to a contained directory or `.`, checked read-only without
+expansion or creation. No command expands shell variables, starts/connects
+servers, reads `.env`/OAuth state or resolves values. `check`/`doctor` validate
+MCP syntax and environment-name presence only: enabled missing names error,
+disabled missing names and non-loopback plain HTTP warn without DNS/probing,
+and values never appear in reports. `enable`/`disable` validate the complete
+proposed view; disabling or deleting repairs an enabled missing-reference
+target while enabling an absent reference conflicts. Unknown toggles conflict;
+same-effective toggles and absent-id deletes are byte-exact no-ops without lock
+or writes. `delete` removes only that declaration; `list` prints only id,
+transport and enabled in authored order. MCP edits reuse raw YAML nodes, preserve
+unrelated values/comments/schema-hint presence/styles/modes, and refuse affected
+aliases, shared ancestors, selected values and anchors.
 
 ### Skill queries, scopes, profiles, declarations, install and lock
 
@@ -206,26 +194,41 @@ chameleon skill sync [--profile <profile>] [--dry-run] [--format text|json]
 ```
 
 `skill install` accepts alias `add`. Scopes, profiles and `skill declare` manage contained intent
-and existing local trees. `skill install` acquires GitHub skill trees with bounded HTTPS validation,
-payload/mode preservation, immutable lock evidence and a derived receipt. `skill install --locked`
-restores locked revisions without latest fallback; `skill check-updates` inspects selectors without
-writes; `skill update` applies tracked branch tips. `skill import` copies one explicit external
-directory; `skill remove`/`delete` unregister one skill and unchanged owned remote payload;
-`skill recover-metadata` verifies a candidate before repairing lock evidence. `skill move` relocates
-one registered tree, declaration and lock identity; `skill sync` stages a selected profile offline.
-`skill list`/`inspect` query offline without payload bodies, secrets or profile needs. `skill
-enable`/`disable` edit only intent, preserve payload/lock/receipt bytes, no-op exactly and never
-relock drift. Contracts: [lock](dev/SKILLS_LOCK.md), [acquisition](dev/SKILLS_ACQUISITION.md) and
-[organization](dev/SKILLS_ORGANIZATION.md).
+and local trees. `skill install` acquires GitHub skill trees with bounded HTTPS validation,
+payload/mode preservation, immutable lock evidence and a derived receipt; `--locked` restores locked
+revisions without latest fallback; `check-updates` inspects selectors without writes; `update`
+applies tracked branch tips. `skill import` copies one external directory; `remove`/`delete`
+unregister one skill and unchanged owned remote payload; `recover-metadata` verifies a candidate
+before repairing lock evidence; `move` relocates one registered tree, declaration and lock identity;
+`skill sync` stages a selected profile offline. `list`/`inspect` query offline without payload
+bodies, secrets or profile needs; `enable`/`disable` edit only intent, preserve payload/lock/receipt
+bytes, no-op exactly and never relock drift. Contracts: [lock](dev/SKILLS_LOCK.md),
+[acquisition](dev/SKILLS_ACQUISITION.md) and [organization](dev/SKILLS_ORGANIZATION.md).
+
+### Offline OpenCode native staging
+
+```bash
+chameleon sync [--adapter opencode] [--profile <profile>] [--omit-router-file] [--dry-run] [--format text|json]
+```
+
+`sync` defaults to `opencode`; unknown adapters refuse without effects. It validates all
+sources before one fail-fast plan, reconciles routing and stages `<state>/staging/opencode`:
+`opencode.jsonc`, `agents/<id>.md`, selected `skills/<id>/`, `chameleon/harness/AGENTS.md`,
+file-mode `ROUTER.md` and active guidance. `--profile` selects declared locked payloads without
+relock/latest/write; manifest or persisted `--omit-router-file` mode applies; `--dry-run` writes
+nothing and installed config/OpenCode stay untouched. Manifest `opencode` adapter settings allow
+`$schema` and `agents.<canonical-id>` `mode`/`model`/`permissions`; ordered `mcp.servers` emit
+literal `{env:NAME}`, resolved cwd, explicit `disabled`, `oauth:false` only for headers/none.
+Budgets/ownership: [OpenCode staging](dev/OPENCODE.md).
 
 ### Shared mutation and root selection
 
-Rule, agent, MCP, skill scope, profile, declaration and lock mutations share preflight,
+Rule, agent, MCP, skill, scope, profile, declaration and lock mutations share preflight,
 confinement, final-symlink refusal, Markdown budgets, directory locking and fail-fast body-free
 reporting. `--dry-run` creates no directories, locks, staging or files. `--root <dir>` selects an
-explicit harness containing `chameleon.yaml` and never falls back. Without it Chameleon finds the
-nearest manifest upward without scanning home or repositories. Mutation exits are `0` completion or
-preview, `1` conflict, and `2` invocation, root selection or incomplete I/O with partial commit.
+explicit harness containing `chameleon.yaml` without fallback; otherwise Chameleon finds the nearest
+manifest upward without scanning home/repositories. Exits: `0` completion/preview, `1` conflict,
+`2` invocation, root selection or incomplete I/O with partial commit.
 
 ### Manifest and location defaults
 
@@ -242,59 +245,56 @@ Location folders and colocated options live under `locations`:
 
 Skill scope, local source, destination, adapter settings and entry paths are
 relative to their owning folder or scope. Category folders must be distinct and
-non-overlapping. Present roots must be real directories. Unresolved or escaping
-links report without outside reads.
-
-`markdown.max_lines` defaults to `300`. A positive integer sets the source and
-generated ceiling, while explicit `null` disables only those ceilings and keeps
-schema, path, metadata, identity, ownership and lock checks. Overrides map exact
-harness-relative paths to positive ceilings, validated even when global ceilings
-are disabled and imposed only when global ceilings are enabled. Physical lines
-count CRLF as one terminator and omit a phantom line for a final newline.
+non-overlapping; present roots must be real directories and unresolved or
+escaping links report without outside reads. `markdown.max_lines` defaults to
+`300`: positive integers set source/generated ceilings, explicit `null` disables
+only those ceilings while keeping schema, path, metadata, identity, ownership
+and lock checks. Overrides map exact harness-relative paths to positive ceilings,
+validated even when disabled and imposed only when global ceilings are enabled;
+physical lines count CRLF as one terminator with no phantom final-newline line.
 
 ### Report and exit contracts
 
 Diagnostics contain stable `code`, `severity`, harness-relative `path`, optional
 `line`/`column`, `message` and `fix`, sorted deterministically and never echoing
 raw YAML, unknown values, credential URLs, MCP literal/prefix or environment
-values. Text outputs `Errors (N):` and `Warnings (N):`. JSON has top-level
-`errors`/`warnings` arrays with snake_case `code`, `severity`, `path`,
-`location`, `message`, `fix`. Warnings are separate. Draft, deprecated or
-unknown concepts are non-active warnings, OKF advisories are not profile errors,
-and missing, stale, duplicate, orphan or drifted lock entries are errors.
+values. Text outputs `Errors (N):` and `Warnings (N):`; JSON has snake_case
+`errors`/`warnings` arrays with `code`, `severity`, `path`, `location`,
+`message`, `fix`. Warnings are separate; drafts/deprecated/unknown concepts are
+inactive warnings, OKF advisories are not profile errors, and missing, stale,
+duplicate, orphan or drifted lock entries are errors.
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | Validation completed with no errors. Warnings may be present. |
-| `1` | Known manifest, resource, path, or policy findings, including a missing declared source. |
-| `2` | Invalid invocation or root selection, cancellation, read failure, or incomplete output I/O. |
+| `0` | Validation completed with no errors; warnings may be present. |
+| `1` | Known manifest, resource, path or policy findings including missing sources. |
+| `2` | Invalid invocation/root selection, cancellation, read failure or incomplete output I/O. |
 
 Invocation, root-selection, read and output errors write a concise `Error:` line
 to stderr without partial report content.
 
 ### Schemas and editors
 
-`schemas/chameleon.schema.json` is the canonical draft 2020-12 manifest schema.
-`schemas/mcp-server.schema.json` references canonical `mcp_server`.
+`schemas/chameleon.schema.json` is the canonical draft 2020-12 manifest schema;
+`schemas/mcp-server.schema.json` references canonical `mcp_server`;
 `schemas/skills-lock.schema.json` describes the generated lock. Shared
 definitions are referenced relatively, embedded in the CLI and validated with
-external schema loading disabled. Editor modelines and `$schema` comments are
-hints only, never validation authority. Generated YAML uses a release-tag or
-immutable-commit raw schema URL, never main or latest. Editors associate
-`chameleon.yaml` with `schemas/chameleon.schema.json`, standalone MCP files with
+external schema loading disabled. Modelines and `$schema` comments are hints
+only. Generated YAML uses a release-tag or immutable-commit raw schema URL,
+never main/latest. Editors associate `chameleon.yaml` with
+`schemas/chameleon.schema.json`, standalone MCP files with
 `schemas/mcp-server.schema.json`, and `chameleon.skills.lock.json` with
-`schemas/skills-lock.schema.json`. Chameleon verifies identical local schema
-bytes at build time and never fetches schema URLs in generation or validation.
+`schemas/skills-lock.schema.json`; build verifies identical schema bytes and
+never fetches URLs in generation or validation.
 
 ## Development commands
 
 Pinned tool setup and quality gates live in
 [local quality setup](dev/LOCAL_QUALITY_SETUP.md) and
-[quality gates](dev/QUALITY.md). Contribution setup and recipes are in
+[quality gates](dev/QUALITY.md); contribution setup and recipes are in
 [CONTRIBUTING](../CONTRIBUTING.md). Build with `just build`, test with
 `just test` and run both lint gates with `just lint`. Process entrypoints live
 in `cmd/`, domain policy and use cases under `internal/`, schemas under
 `schemas/` and public-boundary suites under `test/`. The independent pnpm
 documentation workspace under `website/` owns its recipes, preview and
-deployment checks in
-[documentation website](../website/docs/DOCUMENTATION_WEBSITE.md).
+deployment checks in [documentation website](../website/docs/DOCUMENTATION_WEBSITE.md).
