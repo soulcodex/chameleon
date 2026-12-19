@@ -78,9 +78,65 @@ build:
         -o "${root}/bin/chameleon" \
         ./cmd/chameleon
 
-# Run the Chameleon Go tests
+# Run the complete Chameleon Go suite in pinned disposable Docker
 test:
-    @go test ./...
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{LIBRARY_ROOT}}"
+    image="docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e"
+    if ! command -v docker >/dev/null 2>&1; then
+        printf 'Docker CLI is required to run Go tests; host test fallback is disabled.\n' >&2
+        exit 1
+    fi
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        docker pull "$image"
+    fi
+    cache="$root/.tools/go-test"
+    mkdir -p "$cache/home" "$cache/config" "$cache/cache" "$cache/data" "$cache/state" \
+        "$cache/gomodcache" "$cache/gocache" "$cache/gopath"
+    env -i PATH="${PATH}" \
+        HOME="$cache/home" \
+        XDG_CONFIG_HOME="$cache/config" \
+        XDG_CACHE_HOME="$cache/cache" \
+        XDG_DATA_HOME="$cache/data" \
+        XDG_STATE_HOME="$cache/state" \
+        GOENV=off \
+        GOTELEMETRY=off \
+        GOTOOLCHAIN=local \
+        GOWORK=off \
+        GOPROXY=https://proxy.golang.org,direct \
+        GOSUMDB=sum.golang.org \
+        GOMODCACHE="$cache/gomodcache" \
+        GOCACHE="$cache/gocache" \
+        GOPATH="$cache/gopath" \
+        GOFLAGS="-mod=readonly" \
+        go mod download
+    docker run --rm --pull=never --network=none --read-only --cap-drop=ALL \
+        --security-opt=no-new-privileges --pids-limit=384 --memory=3g \
+        --user=65534:65534 --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g,mode=1777 \
+        --mount "type=bind,source=$root,target=/src,readonly" \
+        --mount "type=bind,source=$cache/gomodcache,target=/modules,readonly" \
+        -e HOME=/tmp/home \
+        -e XDG_CONFIG_HOME=/tmp/config \
+        -e XDG_DATA_HOME=/tmp/data \
+        -e XDG_CACHE_HOME=/tmp/cache \
+        -e XDG_STATE_HOME=/tmp/state \
+        -e GOENV=off \
+        -e GOTELEMETRY=off \
+        -e GOTOOLCHAIN=local \
+        -e GOPROXY=off \
+        -e GOSUMDB=off \
+        -e GOWORK=off \
+        -e "GOFLAGS=-mod=readonly -buildvcs=false" \
+        -e GOMODCACHE=/modules \
+        -e GOCACHE=/tmp/gocache \
+        -e GOPATH=/tmp/gopath \
+        -e CGO_ENABLED=1 \
+        -e GOMAXPROCS=2 \
+        --workdir /src \
+        --entrypoint /bin/sh \
+        "$image" \
+        -c 'go test -count=1 -p=2 ./... && go test -race -count=1 -p=2 ./...'
 
 # Run Go and Markdown quality gates
 lint:
