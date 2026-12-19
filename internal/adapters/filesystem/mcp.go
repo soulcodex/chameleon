@@ -39,8 +39,6 @@ func (m *Mutator) LoadMCP(ctx context.Context, request mcpapp.LoadRequest) (mcpa
 	}
 	snapshot := mcpapp.Snapshot{
 		Root:             rootPath,
-		Manifest:         loaded.Manifest,
-		ManifestValid:    loaded.Valid,
 		ManifestSnapshot: loaded.Snapshot,
 		Findings:         make([]diagnostic.Diagnostic, 0),
 		CwdStates:        make(map[harness.PortableID]mcpdomain.DirectoryState),
@@ -53,6 +51,8 @@ func (m *Mutator) LoadMCP(ctx context.Context, request mcpapp.LoadRequest) (mcpa
 	if err != nil {
 		return mcpapp.Snapshot{}, err
 	}
+	snapshot.Manifest = loaded.Manifest
+	snapshot.ManifestValid = true
 	snapshot.CwdStates = states
 	return snapshot, nil
 }

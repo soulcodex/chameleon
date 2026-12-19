@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 func TestManifestCoreScalarTypesAreNotCoerced(t *testing.T) {
@@ -52,6 +54,7 @@ locations:
 	snapshot := loadSnapshot(t, root, explicitRoot(root))
 	require.NotEmpty(t, snapshot.Findings)
 	assert.Equal(t, "location.duplicate_entry", snapshot.Findings[0].Code)
+	assert.Equal(t, harness.Manifest{}, snapshot.Manifest, "semantic-invalid manifest should not be exposed")
 	assert.Empty(t, snapshot.Resources, "duplicate manifest entries should not be loaded")
 }
 

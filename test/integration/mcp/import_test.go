@@ -168,6 +168,7 @@ func TestAddRefusesIDMismatchDuplicateAndOldShapes(t *testing.T) {
 			assert.False(t, snapshot.ManifestValid, "invalid manifest accepted: %#v", snapshot.Manifest)
 			require.NotEmpty(t, snapshot.Findings)
 			assert.Equal(t, testCase.code, snapshot.Findings[0].Code)
+			assert.Equal(t, harness.Manifest{}, snapshot.Manifest, "invalid manifest should not be exposed")
 			checkReport := f.check()
 			assert.True(t, checkReport.HasErrors(), "check accepted invalid MCP collection")
 			listReport, err := f.list("")

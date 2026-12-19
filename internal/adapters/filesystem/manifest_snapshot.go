@@ -42,11 +42,8 @@ func readManifestSnapshot(root *os.Root, validator *schema.Validator) (manifestS
 	if err != nil {
 		return manifestSnapshot{}, safeError(messageValidateManifest, err)
 	}
-	result.Findings = append(result.Findings, findings...)
-	if diagnostic.HasErrors(findings) {
-		return result, nil
-	}
 	result.Manifest = manifest
-	result.Valid = true
+	result.Findings = append(result.Findings, findings...)
+	result.Valid = !diagnostic.HasErrors(findings)
 	return result, nil
 }
