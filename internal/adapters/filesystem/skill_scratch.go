@@ -41,7 +41,7 @@ func (m *Mutator) CreateScratch(ctx context.Context, root string) (skillapp.Scra
 	}
 	rootPath, err := normalizedPath(root)
 	if err != nil {
-		return nil, safeError("normalize harness root", err)
+		return nil, safeError(messageNormalizeRoot, err)
 	}
 	tempPath, err := normalizedPath(os.TempDir())
 	if err != nil {

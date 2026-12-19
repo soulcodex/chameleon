@@ -17,8 +17,9 @@ type conflictJSON struct {
 }
 
 type actionJSON struct {
-	Kind string `json:"kind"`
-	Path string `json:"path"`
+	Kind   string `json:"kind"`
+	Path   string `json:"path"`
+	Target string `json:"target,omitempty"`
 }
 
 type initReportJSON struct {
@@ -78,6 +79,10 @@ func writeActionSection(builder *strings.Builder, title string, actions []change
 		return
 	}
 	for _, action := range actions {
+		if action.Target != "" {
+			fmt.Fprintf(builder, "  - %s %s -> %s\n", action.Kind, action.Path, action.Target)
+			continue
+		}
 		fmt.Fprintf(builder, "  - %s %s\n", action.Kind, action.Path)
 	}
 }
@@ -109,7 +114,7 @@ func conflictsJSON(conflicts []diagnostic.Diagnostic) []conflictJSON {
 func actionsJSON(actions []change.Summary) []actionJSON {
 	result := make([]actionJSON, 0, len(actions))
 	for _, action := range actions {
-		result = append(result, actionJSON{Kind: string(action.Kind), Path: action.Path})
+		result = append(result, actionJSON{Kind: string(action.Kind), Path: action.Path, Target: action.Target})
 	}
 	return result
 }

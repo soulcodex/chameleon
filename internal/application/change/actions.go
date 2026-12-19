@@ -11,6 +11,10 @@ const (
 	FileModeRegular fs.FileMode = 0o644
 	// FileModeExecutable is the desired executable payload file mode.
 	FileModeExecutable fs.FileMode = 0o755
+	// DirectoryModePrivate is the explicit private directory creation mode.
+	DirectoryModePrivate fs.FileMode = 0o700
+	// DirectoryModeDefault is the explicit default directory creation mode.
+	DirectoryModeDefault fs.FileMode = 0o755
 )
 
 // ValidDesiredMode reports whether mode is an accepted payload file mode.
@@ -18,9 +22,24 @@ func ValidDesiredMode(mode fs.FileMode) bool {
 	return mode == FileModeRegular || mode == FileModeExecutable
 }
 
+// ValidDirectoryMode reports whether mode is an accepted directory action mode.
+func ValidDirectoryMode(mode fs.FileMode) bool {
+	return mode == DirectoryModePrivate || mode == DirectoryModeDefault
+}
+
 // DirectoryAction constructs one directory creation action.
 func DirectoryAction(path string) Action {
 	return Action{Kind: Directory, Path: path}
+}
+
+// DirectoryActionWithMode constructs one directory action with an explicit mode.
+func DirectoryActionWithMode(path string, mode fs.FileMode) Action {
+	return Action{Kind: Directory, Path: path, Mode: mode}
+}
+
+// RenameAction constructs one root-confined directory rename with its tree preimage.
+func RenameAction(path, target string, expected TreeSnapshot) Action {
+	return Action{Kind: Rename, Path: path, Target: target, ExpectedTree: expected}
 }
 
 // CreateAction constructs one create action for a new file.

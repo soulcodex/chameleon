@@ -59,6 +59,8 @@ type Skills interface {
 	ListEntries(ctx context.Context, request skill.ListRequest) (skill.ListReport, error)
 	InspectEntry(ctx context.Context, request skill.InspectRequest) (skill.InspectReport, error)
 	SetEnabled(ctx context.Context, request skill.SetEnabledRequest) (change.Report, error)
+	Move(ctx context.Context, request skill.MoveRequest) (change.Report, error)
+	Sync(ctx context.Context, request skill.SyncRequest) (change.Report, error)
 }
 
 func (c *CLI) skillCommand() *spf13cobra.Command {
@@ -67,6 +69,7 @@ func (c *CLI) skillCommand() *spf13cobra.Command {
 		c.skillListCommand(), c.skillInspectCommand(),
 		c.skillToggleCommand(skillEnableCommand, skillEnableShort, true),
 		c.skillToggleCommand(skillDisableCommand, skillDisableShort, false),
+		c.skillMoveCommand(), c.skillSyncCommand(),
 		c.skillDeclareCommand(), c.skillInstallCommand(), c.skillLockCommand(),
 		c.skillCheckUpdatesCommand(), c.skillUpdateCommand(), c.skillImportCommand(),
 		c.skillRemoveCommand(), c.skillRecoverMetadataCommand(),

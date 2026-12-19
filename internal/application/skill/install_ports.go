@@ -93,6 +93,7 @@ type TargetInspection struct {
 	RealDirectory      bool
 	MissingDirectories []string
 	Entries            []ExistingEntry
+	Tree               change.TreeSnapshot
 	Findings           []diagnostic.Diagnostic
 }
 
@@ -121,10 +122,27 @@ type InstallInspectResult struct {
 	Ownership OwnershipInspection
 }
 
+// StageInspectRequest binds one selected profile stage to its derived harness-relative paths.
+type StageInspectRequest struct {
+	Selection source.RootSelection
+	Paths     skilldomain.ProfileStagePaths
+}
+
+// StageInspection is the confined stage tree and derived receipt state without writes.
+type StageInspection struct {
+	Root               string
+	ProfileDirectory   bool
+	MissingDirectories []string
+	Findings           []diagnostic.Diagnostic
+	Tree               change.TreeSnapshot
+	Receipt            OwnershipInspection
+}
+
 // InstallStore owns operation scratch, canonical target inspection and ownership codec surfaces.
 type InstallStore interface {
 	CreateScratch(ctx context.Context, root string) (Scratch, error)
 	InspectInstall(ctx context.Context, request InstallInspectRequest) (InstallInspectResult, error)
+	InspectStage(ctx context.Context, request StageInspectRequest) (StageInspection, error)
 	InspectImport(ctx context.Context, request ImportInspectRequest) (ImportInspection, error)
 	EncodeOwnership(receipt skilldomain.Ownership) ([]byte, error)
 }

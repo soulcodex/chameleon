@@ -141,6 +141,14 @@ func (noopSkills) SetEnabled(context.Context, skill.SetEnabledRequest) (change.R
 	return change.Report{}, nil
 }
 
+func (noopSkills) Move(context.Context, skill.MoveRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+func (noopSkills) Sync(context.Context, skill.SyncRequest) (change.Report, error) {
+	return change.Report{}, nil
+}
+
 type noEnvPresence struct{}
 
 func (noEnvPresence) Has(string) bool {

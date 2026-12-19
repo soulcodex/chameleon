@@ -167,6 +167,7 @@ func (m *Mutator) ScanEntry(ctx context.Context, request skillapp.EntryScanReque
 	scan.DigestAvailable = tree.DigestAvailable
 	scan.Missing = tree.Missing
 	scan.Resources = tree.Resources
+	scan.Files = tree.Files
 	scan.Findings = tree.Findings
 	result.Scan = scan
 	return result, nil

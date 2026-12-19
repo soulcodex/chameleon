@@ -158,6 +158,9 @@ from frontmatter, rewrites changed remote content, or prunes an orphan remote
 lock entry. Offline validation does not authenticate branch or tag history and
 makes no such claim.
 
+Explicit managed relocation and offline selected-profile staging are defined in
+[skill organization](SKILLS_ORGANIZATION.md).
+
 `check` and `doctor` share one read-only offline snapshot and report missing,
 stale, duplicate, orphan and drifted lock entries plus full skill payload
 metadata, resource and Markdown policy findings. They never write, lock, look up

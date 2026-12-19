@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
+	"github.com/soulcodex/chameleon/internal/application/change"
 	skillapp "github.com/soulcodex/chameleon/internal/application/skill"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -18,6 +19,7 @@ const (
 	codeInstallTargetSymlink = "skill.target_symlink"
 	codeInstallTargetDir     = "skill.target_not_directory"
 	codeInstallTargetCase    = "skill.target_case_collision"
+	messageNormalizeRoot     = "normalize harness root"
 
 	messageInstallTargetSymlink = "Skill target path component must be a real directory, not a symbolic link."
 	messageInstallTargetDir     = "Skill target path component must be a directory."
@@ -50,7 +52,7 @@ func (m *Mutator) InspectInstall(ctx context.Context, request skillapp.InstallIn
 	defer func() { _ = root.Close() }()
 	normalized, err := filepath.Abs(rootPath)
 	if err != nil {
-		return skillapp.InstallInspectResult{}, safeError("normalize harness root", err)
+		return skillapp.InstallInspectResult{}, safeError(messageNormalizeRoot, err)
 	}
 	result := skillapp.InstallInspectResult{
 		Root:    filepath.Clean(normalized),
@@ -124,28 +126,36 @@ func inspectInstallTarget(ctx context.Context, root *os.Root, target harness.Res
 		current = next
 	}
 	result.RealDirectory = true
-	entries, err := walkTargetEntries(ctx, root, string(target))
+	rootInfo, err := root.Lstat(string(target))
+	if err != nil {
+		return skillapp.TargetInspection{}, safeError("inspect skill target root", err)
+	}
+	result.Tree = change.TreeSnapshot{Exists: true, Directory: true, Mode: rootInfo.Mode()}
+	entries, treeEntries, err := walkTargetEntries(ctx, root, string(target))
 	if err != nil {
 		return skillapp.TargetInspection{}, err
 	}
 	result.Entries = entries
+	result.Tree.Entries = treeEntries
 	return result, nil
 }
 
-func walkTargetEntries(ctx context.Context, root *os.Root, target string) ([]skillapp.ExistingEntry, error) {
+func walkTargetEntries(ctx context.Context, root *os.Root, target string) ([]skillapp.ExistingEntry, []change.TreeEntry, error) {
 	targetRoot, err := root.OpenRoot(target)
 	if err != nil {
-		return nil, safeError("open skill install target", err)
+		return nil, nil, safeError("open skill install target", err)
 	}
 	defer func() { _ = targetRoot.Close() }()
 	entries := make([]skillapp.ExistingEntry, 0)
-	if err := walkTargetDir(ctx, targetRoot, "", &entries); err != nil {
-		return nil, err
+	treeEntries := make([]change.TreeEntry, 0)
+	if err := walkTargetDir(ctx, targetRoot, "", &entries, &treeEntries); err != nil {
+		return nil, nil, err
 	}
-	return entries, nil
+	sort.Slice(treeEntries, func(i, j int) bool { return treeEntries[i].Path < treeEntries[j].Path })
+	return entries, treeEntries, nil
 }
 
-func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[]skillapp.ExistingEntry) error {
+func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[]skillapp.ExistingEntry, treeEntries *[]change.TreeEntry) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -172,11 +182,19 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 			return safeError("inspect skill install target entry", err)
 		}
 		entry := skillapp.ExistingEntry{Path: rel}
+		treeEntry := change.TreeEntry{Path: rel, Mode: info.Mode()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
+			linkTarget, readErr := root.Readlink(rel)
+			if readErr != nil {
+				return safeError("read skill install target link", readErr)
+			}
 			entry.Kind = skillapp.ExistingSymlink
+			treeEntry.Kind = change.TreeSymlink
+			treeEntry.LinkTarget = linkTarget
 		case info.IsDir():
 			entry.Kind = skillapp.ExistingDirectory
+			treeEntry.Kind = change.TreeDirectory
 		case info.Mode().IsRegular():
 			entry.Kind = skillapp.ExistingRegular
 			entry.Executable = info.Mode().Perm()&executableMask != 0
@@ -189,12 +207,16 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 				return safeError("read skill install target entry", nil)
 			}
 			entry.Data = data
+			treeEntry.Kind = change.TreeRegular
+			treeEntry.Data = data
 		default:
 			entry.Kind = skillapp.ExistingOther
+			treeEntry.Kind = change.TreeOther
 		}
 		*entries = append(*entries, entry)
+		*treeEntries = append(*treeEntries, treeEntry)
 		if entry.Kind == skillapp.ExistingDirectory {
-			if err := walkTargetDir(ctx, root, rel, entries); err != nil {
+			if err := walkTargetDir(ctx, root, rel, entries, treeEntries); err != nil {
 				return err
 			}
 		}

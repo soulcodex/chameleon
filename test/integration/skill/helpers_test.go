@@ -54,6 +54,10 @@ const (
 	testFirstDescription   = "First local fixture"
 	testSecondDescription  = "Second local fixture"
 	testConflictFormat     = "conflicts=%#v"
+	testDocsFolder         = "docs"
+	testWorkRootPath       = "work-root"
+	testLockReportFmt      = "lock report=%#v"
+	testBadProfileID       = "Bad"
 )
 
 type fixture struct {

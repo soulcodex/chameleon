@@ -95,6 +95,7 @@ func scanManifestSkillEntries(ctx context.Context, root *os.Root, manifest harne
 		scan.DigestAvailable = tree.DigestAvailable
 		scan.Missing = tree.Missing
 		scan.Resources = tree.Resources
+		scan.Files = tree.Files
 		scan.Findings = tree.Findings
 		if entry.Source.Kind == harness.SkillSourceLocal {
 			result.Generic = append(result.Generic, tree.GenericMarkdown...)

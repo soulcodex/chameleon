@@ -138,6 +138,7 @@ type ManifestEditor interface {
 	AddEntry(data []byte, entry harness.SkillEntry) (ManifestEdit, error)
 	DeleteEntry(data []byte, scope harness.PortableID, id harness.PortableID) (ManifestEdit, error)
 	SetEntryEnabled(data []byte, scope harness.PortableID, id harness.PortableID, enabled bool) (ManifestEdit, error)
+	MoveEntry(data []byte, scope harness.PortableID, id harness.PortableID, entry harness.SkillEntry) (ManifestEdit, error)
 }
 
 // LockCodec renders validated canonical version1 lock bytes.
@@ -174,6 +175,23 @@ type SetEnabledRequest struct {
 	Selection source.RootSelection
 	Key       string
 	Enabled   bool
+	DryRun    bool
+}
+
+// MoveRequest is one explicit managed skill relocation invocation mapped from CLI input.
+type MoveRequest struct {
+	Selection   source.RootSelection
+	Key         string
+	Scope       string
+	Path        string
+	Destination string
+	DryRun      bool
+}
+
+// SyncRequest is one offline selected-profile staging invocation mapped from CLI input.
+type SyncRequest struct {
+	Selection source.RootSelection
+	Profile   string
 	DryRun    bool
 }
 

@@ -38,6 +38,7 @@ type scannedSkillTree struct {
 	DigestAvailable bool
 	Missing         bool
 	Resources       []skilldomain.PayloadResource
+	Files           []skilldomain.PayloadFile
 	Findings        []diagnostic.Diagnostic
 	GenericMarkdown []rawMarkdown
 }
@@ -91,9 +92,16 @@ func scanSkillTree(ctx context.Context, scopeRoot *os.Root, relRoot harness.Rela
 	result.Findings = append(walker.findings, content.Findings...)
 	result.GenericMarkdown = content.Generic
 	result.Resources = payloadResources(walker.files)
+	result.Files = payloadFiles(walker.files)
 	result.Digest = content.Digest
 	result.DigestAvailable = content.DigestAvailable
 	return result, nil
+}
+
+func payloadFiles(files []skilldomain.PayloadFile) []skilldomain.PayloadFile {
+	ordered := append([]skilldomain.PayloadFile(nil), files...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Path < ordered[j].Path })
+	return ordered
 }
 
 func payloadResources(files []skilldomain.PayloadFile) []skilldomain.PayloadResource {

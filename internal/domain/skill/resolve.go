@@ -36,6 +36,7 @@ type EntryScan struct {
 	DigestAvailable bool
 	Missing         bool
 	Resources       []PayloadResource
+	Files           []PayloadFile
 	Findings        []diagnostic.Diagnostic
 }
 

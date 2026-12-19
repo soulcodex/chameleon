@@ -201,21 +201,22 @@ chameleon skill update [<scope/id>] [--scope <scope>|--all] [--dry-run] [--forma
 chameleon skill import --path <directory> --scope <scope> [--id <id>] [--destination <folder>] [--dry-run] [--format text|json]
 chameleon skill remove <scope/id> [--dry-run] [--format text|json]
 chameleon skill recover-metadata <scope/id> --source <repo> [--ref <candidate-ref>] [--dry-run] [--format text|json]
+chameleon skill move <scope/id> --scope <scope> [--path <relative-source>] [--destination <relative-destination>] [--dry-run] [--format text|json]
+chameleon skill sync [--profile <profile>] [--dry-run] [--format text|json]
 ```
 
 `skill install` accepts alias `add`. Scopes, profiles and `skill declare` manage contained intent
 and existing local trees. `skill install` acquires GitHub skill trees with bounded HTTPS validation,
-complete payload/mode preservation, immutable lock evidence and a derived ownership receipt.
-`skill install --locked` restores locked revisions without latest fallback; `skill check-updates`
-inspects selectors without writes; `skill update` applies tracked branch tips. `skill import`
-copies one explicit external directory into a local scope; `skill remove`/`delete` unregister one
-skill and unchanged owned remote payload; `skill recover-metadata` verifies an explicit candidate
-before repairing derived lock evidence. `skill list`/`inspect` are offline read-only queries
-for source, paths, lock evidence, provenance, status, resources and findings without payload bodies,
-secrets or profile requirements. `skill enable`/`disable` edit only enabled intent and preserve
-payload/lock/ownership bytes, treat matching state as a byte-exact no-op and never relock drift.
-Query and enabled-state contracts are in [skills lock](dev/SKILLS_LOCK.md); acquisition, restore,
-update, import, remove and recovery contracts are in [skill acquisition](dev/SKILLS_ACQUISITION.md).
+payload/mode preservation, immutable lock evidence and a derived receipt. `skill install --locked`
+restores locked revisions without latest fallback; `skill check-updates` inspects selectors without
+writes; `skill update` applies tracked branch tips. `skill import` copies one explicit external
+directory; `skill remove`/`delete` unregister one skill and unchanged owned remote payload;
+`skill recover-metadata` verifies a candidate before repairing lock evidence. `skill move` relocates
+one registered tree, declaration and lock identity; `skill sync` stages a selected profile offline.
+`skill list`/`inspect` query offline without payload bodies, secrets or profile needs. `skill
+enable`/`disable` edit only intent, preserve payload/lock/receipt bytes, no-op exactly and never
+relock drift. Contracts: [lock](dev/SKILLS_LOCK.md), [acquisition](dev/SKILLS_ACQUISITION.md) and
+[organization](dev/SKILLS_ORGANIZATION.md).
 
 ### Shared mutation and root selection
 

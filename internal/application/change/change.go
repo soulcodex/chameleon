@@ -15,6 +15,8 @@ const (
 	Remove Kind = "remove"
 	// Directory creates a missing real directory.
 	Directory Kind = "directory"
+	// Rename moves one real directory tree to an absent destination path.
+	Rename Kind = "rename"
 )
 
 // RootPath names the harness root directory action.
@@ -28,19 +30,53 @@ type Snapshot struct {
 	Data    []byte
 }
 
+// TreeEntryKind classifies one captured tree entry.
+type TreeEntryKind string
+
+const (
+	// TreeDirectory is a real directory entry.
+	TreeDirectory TreeEntryKind = "directory"
+	// TreeRegular is a regular file entry.
+	TreeRegular TreeEntryKind = "regular"
+	// TreeSymlink is a symbolic link entry with its raw target.
+	TreeSymlink TreeEntryKind = "symlink"
+	// TreeOther is any other special file entry.
+	TreeOther TreeEntryKind = "other"
+)
+
+// TreeEntry is one exact confined tree preimage record.
+type TreeEntry struct {
+	Path       string
+	Kind       TreeEntryKind
+	Mode       fs.FileMode
+	Data       []byte
+	LinkTarget string
+}
+
+// TreeSnapshot is the expected preimage of one root-confined directory tree.
+type TreeSnapshot struct {
+	Exists    bool
+	Directory bool
+	Mode      fs.FileMode
+	Entries   []TreeEntry
+}
+
 // Action is one ordered plan step with proposed content and expected preimage.
 type Action struct {
-	Kind     Kind
-	Path     string
-	Data     []byte
-	Expected Snapshot
-	Mode     fs.FileMode
+	Kind         Kind
+	Path         string
+	Target       string
+	Data         []byte
+	Expected     Snapshot
+	ExpectedTree TreeSnapshot
+	Mode         fs.FileMode
 }
 
 // Summary reports an action without file content.
 type Summary struct {
-	Kind Kind
-	Path string
+	Kind   Kind
+	Path   string
+	Target string
 }
 
 // Plan is a bounded ordered mutation plan with optional exclusive root creation.
@@ -58,7 +94,7 @@ type Outcome struct {
 
 // Summarize returns the content-free report of one action.
 func (a Action) Summarize() Summary {
-	return Summary{Kind: a.Kind, Path: a.Path}
+	return Summary{Kind: a.Kind, Path: a.Path, Target: a.Target}
 }
 
 // Summarize converts actions to deterministic content-free summaries.

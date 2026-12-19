@@ -15,10 +15,11 @@ import (
 const lockFlags = unix.LOCK_EX | unix.LOCK_NB
 
 var (
-	errRootAppeared    = errors.New("harness root appeared before exclusive creation")
-	errSnapshotChange  = errors.New("planned target changed before commit")
-	errPlanShape       = errors.New("invalid mutation plan")
-	errInvalidFileMode = errors.New("desired file mode must be 0644 or 0755")
+	errRootAppeared         = errors.New("harness root appeared before exclusive creation")
+	errSnapshotChange       = errors.New("planned target changed before commit")
+	errPlanShape            = errors.New("invalid mutation plan")
+	errInvalidFileMode      = errors.New("desired file mode must be 0644 or 0755")
+	errInvalidDirectoryMode = errors.New("desired directory mode must be 0700 or 0755")
 )
 
 // Commit locks an existing or exclusively created root and applies the bounded plan.
@@ -154,6 +155,9 @@ func acquireRootLock(root *os.Root) (*os.File, error) {
 }
 
 func verifySnapshot(root *os.Root, action change.Action) error {
+	if action.Kind == change.Rename {
+		return verifyRenameSnapshot(root, action)
+	}
 	current, err := readMutationSnapshot(root, action.Path)
 	if err != nil {
 		return err
@@ -167,7 +171,11 @@ func verifySnapshot(root *os.Root, action change.Action) error {
 func applyAction(root *os.Root, action change.Action) error {
 	switch action.Kind {
 	case change.Directory:
-		if err := root.Mkdir(action.Path, directoryMode); err != nil {
+		mode, err := desiredDirectoryMode(action)
+		if err != nil {
+			return err
+		}
+		if err := root.Mkdir(action.Path, mode); err != nil {
 			return safeError("create planned directory", err)
 		}
 		return nil
@@ -178,7 +186,25 @@ func applyAction(root *os.Root, action change.Action) error {
 		return nil
 	case change.Create, change.Replace:
 		return replaceFile(root, action)
+	case change.Rename:
+		if action.Path == "" || action.Target == "" || action.Path == action.Target {
+			return errPlanShape
+		}
+		if err := root.Rename(action.Path, action.Target); err != nil {
+			return safeError("rename planned directory", err)
+		}
+		return nil
 	default:
 		return errPlanShape
 	}
+}
+
+func desiredDirectoryMode(action change.Action) (os.FileMode, error) {
+	if action.Mode == 0 {
+		return directoryMode, nil
+	}
+	if action.Mode != action.Mode.Perm() || !change.ValidDirectoryMode(action.Mode) {
+		return 0, errInvalidDirectoryMode
+	}
+	return action.Mode.Perm(), nil
 }
