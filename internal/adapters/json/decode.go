@@ -2,10 +2,10 @@
 package json
 
 import (
-	"bytes"
 	stdjson "encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
-	"io"
 	"unicode/utf8"
 )
 
@@ -16,82 +16,34 @@ var (
 	ErrDuplicateKey = errors.New("duplicate JSON object key")
 )
 
+var preciseNumbers = jsonv2.UnmarshalFromFunc(func(decoder *jsontext.Decoder, target *any) error {
+	if decoder.PeekKind() != jsontext.KindNumber {
+		return errors.ErrUnsupported
+	}
+	raw, err := decoder.ReadValue()
+	if err != nil {
+		return err
+	}
+	*target = stdjson.Number(string(raw))
+	return nil
+})
+
 // Decode parses one strict JSON value while preserving number precision and
 // rejecting duplicate object keys.
 func Decode(data []byte) (any, error) {
 	if !utf8.Valid(data) {
 		return nil, ErrInvalid
 	}
-	decoder := stdjson.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	value, err := decodeValue(decoder)
-	if err != nil {
-		return nil, err
+	var value any
+	err := jsonv2.Unmarshal(data, &value,
+		jsonv2.WithUnmarshalers(preciseNumbers),
+		jsontext.AllowInvalidUTF8(true),
+	)
+	if errors.Is(err, jsontext.ErrDuplicateName) {
+		return nil, ErrDuplicateKey
 	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+	if err != nil {
 		return nil, ErrInvalid
 	}
 	return value, nil
-}
-
-func decodeValue(decoder *stdjson.Decoder) (any, error) {
-	token, err := decoder.Token()
-	if err != nil {
-		return nil, ErrInvalid
-	}
-	delim, ok := token.(stdjson.Delim)
-	if !ok {
-		return token, nil
-	}
-	switch delim {
-	case '{':
-		return decodeObject(decoder)
-	case '[':
-		return decodeArray(decoder)
-	default:
-		return nil, ErrInvalid
-	}
-}
-
-func decodeObject(decoder *stdjson.Decoder) (any, error) {
-	result := make(map[string]any)
-	seen := make(map[string]bool)
-	for decoder.More() {
-		keyToken, err := decoder.Token()
-		if err != nil {
-			return nil, ErrInvalid
-		}
-		key, ok := keyToken.(string)
-		if !ok {
-			return nil, ErrInvalid
-		}
-		if seen[key] {
-			return nil, ErrDuplicateKey
-		}
-		seen[key] = true
-		value, err := decodeValue(decoder)
-		if err != nil {
-			return nil, err
-		}
-		result[key] = value
-	}
-	if _, err := decoder.Token(); err != nil {
-		return nil, ErrInvalid
-	}
-	return result, nil
-}
-
-func decodeArray(decoder *stdjson.Decoder) (any, error) {
-	result := make([]any, 0)
-	for decoder.More() {
-		value, err := decodeValue(decoder)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, value)
-	}
-	if _, err := decoder.Token(); err != nil {
-		return nil, ErrInvalid
-	}
-	return result, nil
 }

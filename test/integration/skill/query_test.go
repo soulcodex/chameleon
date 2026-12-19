@@ -138,10 +138,19 @@ func TestSkillQueryClassifiesOutcomesInspectsSafelyAndNeverWrites(t *testing.T) 
 	assert.Equal(t, harness.ResourcePath(queryCurrentHarnessPath), summary["shared/current"].Path)
 	assert.Equal(t, harness.RelativePath(queryCurrentID), summary["shared/current"].Destination)
 	assert.False(t, summary["shared/unlocked"].HasLockEntry)
-	for _, code := range []string{
-		queryCodeResourceMissing, testCodeContentDrift, testCodeEntryMissing, testCodeDeclMismatch,
-	} {
-		assert.True(t, hasFindingCode(list.Findings, code), "query findings missing %s: %#v", code, list.Findings)
+	require.Len(t, list.Findings, 4)
+	wantFindings := []struct {
+		code string
+		path string
+	}{
+		{testCodeDeclMismatch, testLockFile},
+		{testCodeEntryMissing, testLockFile},
+		{testCodeContentDrift, "skills/shared/drifted"},
+		{queryCodeResourceMissing, "skills/shared/missing"},
+	}
+	for index, want := range wantFindings {
+		assert.Equal(t, want.code, list.Findings[index].Code, "finding %d=%#v", index, list.Findings[index])
+		assert.Equal(t, want.path, list.Findings[index].Path, "finding %d=%#v", index, list.Findings[index])
 	}
 
 	filtered, err := f.listEntries(testSharedScope)

@@ -10,11 +10,21 @@ import (
 )
 
 const (
-	testHashA        = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	testHashB        = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	duplicateLock    = `{"schema_version":1,"entries":[{"scope":"shared","id":"review","declaration_sha256":"` + testHashA + `","source":{"type":"local","path":"review"},"destination":"review","content_sha256":"` + testHashB + `"},{"scope":"shared","id":"review","declaration_sha256":"` + testHashA + `","source":{"type":"local","path":"review"},"destination":"review","content_sha256":"` + testHashB + `"}]}` + "\n"
-	duplicateKeyLock = `{"schema_version":1,"schema_version":1,"entries":[]}` + "\n"
-	unknownFieldLock = `{"schema_version":1,"entries":[],"extra":"LOCK_SECRET_MARKER"}` + "\n"
+	testHashA               = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	testHashB               = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	duplicateLock           = `{"schema_version":1,"entries":[{"scope":"shared","id":"review","declaration_sha256":"` + testHashA + `","source":{"type":"local","path":"review"},"destination":"review","content_sha256":"` + testHashB + `"},{"scope":"shared","id":"review","declaration_sha256":"` + testHashA + `","source":{"type":"local","path":"review"},"destination":"review","content_sha256":"` + testHashB + `"}]}` + "\n"
+	duplicateKeyLock        = `{"schema_version":1,"schema_version":1,"entries":[]}` + "\n"
+	unknownFieldLock        = `{"schema_version":1,"entries":[],"extra":"LOCK_SECRET_MARKER"}` + "\n"
+	nestedDuplicateKeyLock  = `{"schema_version":1,"entries":[{"scope":"shared","id":"review","source":{"type":"local","path":"LOCK_SECRET_MARKER","type":"git"}}]}` + "\n"
+	escapedDuplicateKeyLock = `{"schema_version":1,"entries":[{"source":{"type":"local","path":"LOCK_SECRET_MARKER","\u0070ath":"other"}}]}` + "\n"
+	invalidUTF8Lock         = "{\"schema_version\":1,\"entries\":[{\"source\":{\"type\":\"local\",\"path\":\"LOCK_SECRET_MARKER\xff\"}}]}\n"
+	trailingLock            = `{"schema_version":1,"entries":[]} "LOCK_SECRET_MARKER"` + "\n"
+	preciseVersionLock      = `{"schema_version":1.0000000000000000000000000000000000000000000000000001,"entries":[]}` + "\n"
+	largeExponentLock       = `{"schema_version":1e1000,"entries":[]}` + "\n"
+	malformedExponentLock   = `{"schema_version":1e,"entries":[]}` + "\n"
+	lockInvalidJSONCode     = "lock.invalid_json"
+	lockDuplicateKeyCode    = "lock.duplicate_key"
+	lockSchemaInvalidCode   = "lock.schema_invalid"
 )
 
 func TestLockGeneratesCanonicalEmptyLockForEmptyHarness(t *testing.T) {
@@ -58,9 +68,16 @@ func TestLockRefusesMalformedDuplicateAndUnknownLockWithoutOverwrite(t *testing.
 		content  string
 		wantCode string
 	}{
-		{name: "invalid json", content: `{"schema_version":`, wantCode: "lock.invalid_json"},
-		{name: "duplicate keys", content: duplicateKeyLock, wantCode: "lock.duplicate_key"},
-		{name: "unknown field", content: unknownFieldLock, wantCode: "lock.schema_invalid"},
+		{name: "invalid json", content: `{"schema_version":`, wantCode: lockInvalidJSONCode},
+		{name: "duplicate keys", content: duplicateKeyLock, wantCode: lockDuplicateKeyCode},
+		{name: "nested duplicate keys", content: nestedDuplicateKeyLock, wantCode: lockDuplicateKeyCode},
+		{name: "escaped duplicate keys", content: escapedDuplicateKeyLock, wantCode: lockDuplicateKeyCode},
+		{name: "invalid UTF-8", content: invalidUTF8Lock, wantCode: lockInvalidJSONCode},
+		{name: "trailing input", content: trailingLock, wantCode: lockInvalidJSONCode},
+		{name: "precise schema version", content: preciseVersionLock, wantCode: lockSchemaInvalidCode},
+		{name: "large exponent schema version", content: largeExponentLock, wantCode: lockSchemaInvalidCode},
+		{name: "malformed exponent", content: malformedExponentLock, wantCode: lockInvalidJSONCode},
+		{name: "unknown field", content: unknownFieldLock, wantCode: lockSchemaInvalidCode},
 		{name: "duplicate scope id", content: duplicateLock, wantCode: "lock.duplicate_entry"},
 	}
 	for _, testCase := range cases {

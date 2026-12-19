@@ -1,10 +1,7 @@
 // Package schemas embeds the canonical Chameleon draft 2020-12 schema suite.
 package schemas
 
-import (
-	"embed"
-	"io/fs"
-)
+import "embed"
 
 // Files contains the canonical embedded *.schema.json schema suite.
 //
@@ -12,6 +9,6 @@ import (
 var files embed.FS
 
 // Files returns the embedded canonical schema suite.
-func Files() fs.FS {
+func Files() embed.FS {
 	return files
 }

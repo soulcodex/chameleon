@@ -1,7 +1,9 @@
 package filesystem
 
 import (
-	"encoding/json"
+	stdjson "encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
@@ -64,7 +66,11 @@ func encodeOwnership(validator *schema.Validator, receipt skilldomain.Ownership)
 	if findings := skilldomain.ValidateOwnership(sorted, skilldomain.OwnershipFileName); len(findings) > 0 {
 		return nil, errors.New(messageOwnershipEncode)
 	}
-	encoded, err := json.Marshal(toOwnershipJSON(sorted))
+	encoded, err := jsonv2.Marshal(toOwnershipJSON(sorted),
+		jsontext.AllowInvalidUTF8(true),
+		jsontext.EscapeForHTML(true),
+		jsontext.EscapeForJS(true),
+	)
 	if err != nil {
 		return nil, errors.New(messageOwnershipEncode)
 	}
@@ -144,7 +150,7 @@ func decodeOwnershipValue(value any) (skilldomain.Ownership, bool) {
 	if !ok {
 		return skilldomain.Ownership{}, false
 	}
-	versionNumber, ok := root["schema_version"].(json.Number)
+	versionNumber, ok := root["schema_version"].(stdjson.Number)
 	if !ok {
 		return skilldomain.Ownership{}, false
 	}

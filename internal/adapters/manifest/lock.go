@@ -1,7 +1,8 @@
 package manifest
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -82,7 +83,11 @@ func EncodeLock(validator *schema.Validator, lock skilldomain.Lock) ([]byte, err
 	if findings := skilldomain.ValidateLock(lock, harness.LockFileName); len(findings) > 0 {
 		return nil, errors.New(messageLockEncode)
 	}
-	encoded, err := json.Marshal(toLockJSON(lock))
+	encoded, err := jsonv2.Marshal(toLockJSON(lock),
+		jsontext.AllowInvalidUTF8(true),
+		jsontext.EscapeForHTML(true),
+		jsontext.EscapeForJS(true),
+	)
 	if err != nil {
 		return nil, errors.New(messageLockEncode)
 	}
