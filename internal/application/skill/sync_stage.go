@@ -9,17 +9,15 @@ import (
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
 
-const payloadExecutableBits = 0o111
-
 type stageActual struct {
 	kinds map[string]change.TreeEntryKind
-	files map[harness.PortableID]map[string]ExistingEntry
+	files map[harness.PortableID]map[string]change.TreeEntry
 }
 
 func inspectStageTree(stage StageInspection, paths skilldomain.ProfileStagePaths) (stageActual, []diagnostic.Diagnostic) {
 	actual := stageActual{
 		kinds: make(map[string]change.TreeEntryKind),
-		files: make(map[harness.PortableID]map[string]ExistingEntry),
+		files: make(map[harness.PortableID]map[string]change.TreeEntry),
 	}
 	conflicts := append([]diagnostic.Diagnostic(nil), stage.Findings...)
 	receiptFindings := receiptConflicts(stage.Receipt, stage.Root)
@@ -38,7 +36,7 @@ func inspectStageTree(stage StageInspection, paths skilldomain.ProfileStagePaths
 	if len(conflicts) > 0 {
 		return actual, conflicts
 	}
-	if stage.ProfileDirectory {
+	if stage.Tree.Exists && stage.Tree.Directory {
 		conflicts = append(conflicts, collectStageTree(stage.Tree, paths, &actual)...)
 		if len(conflicts) > 0 {
 			return actual, conflicts
@@ -106,16 +104,12 @@ func collectStageTree(
 			}
 			id := harness.PortableID(segments[0])
 			if actual.files[id] == nil {
-				actual.files[id] = make(map[string]ExistingEntry)
+				actual.files[id] = make(map[string]change.TreeEntry)
 			}
 			payloadPath := segments[1]
-			actual.files[id][payloadPath] = ExistingEntry{
-				Path:       payloadPath,
-				Kind:       ExistingRegular,
-				Executable: entry.Mode.Perm()&payloadExecutableBits != 0,
-				Mode:       entry.Mode.Perm(),
-				Data:       append([]byte(nil), entry.Data...),
-			}
+			payloadEntry := entry
+			payloadEntry.Path = payloadPath
+			actual.files[id][payloadPath] = payloadEntry
 		default:
 			conflicts = append(conflicts, conflict(
 				codeSyncUnknownData, fullPath, messageSyncUnknownData, fixSyncUnknownData,
@@ -174,7 +168,7 @@ func verifyStageReceipt(
 			payloadFiles = append(payloadFiles, skilldomain.PayloadFile{
 				Path:       filePath,
 				Content:    existing.Data,
-				Executable: existing.Executable,
+				Executable: treeEntryExecutable(existing),
 			})
 		}
 		if missing {

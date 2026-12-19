@@ -19,7 +19,7 @@ type updateEntryState struct {
 	validated      validatedPayload
 	target         harness.ResourcePath
 	targetIndex    int
-	files          map[string]ExistingEntry
+	files          map[string]change.TreeEntry
 	hasUpdate      bool
 	pending        bool
 }
@@ -140,19 +140,19 @@ func updateTargetActions(
 	existingDirs := make(map[string]bool)
 	existingDirLower := make(map[string]string)
 	conflicts := append([]diagnostic.Diagnostic(nil), targetState.Findings...)
-	for _, existing := range targetState.Entries {
-		if existing.Kind == ExistingDirectory {
+	for _, existing := range targetState.Tree.Entries {
+		if existing.Kind == change.TreeDirectory {
 			existingDirs[existing.Path] = true
 			existingDirLower[strings.ToLower(existing.Path)] = existing.Path
 			continue
 		}
-		if _, collides := newFileLower[strings.ToLower(existing.Path)]; collides && existing.Kind != ExistingRegular {
+		if _, collides := newFileLower[strings.ToLower(existing.Path)]; collides && existing.Kind != change.TreeRegular {
 			conflicts = append(conflicts, updateTargetConflict(targetPath, existing.Path))
 		}
 	}
-	for _, existing := range targetState.Entries {
+	for _, existing := range targetState.Tree.Entries {
 		lower := strings.ToLower(existing.Path)
-		if existing.Kind == ExistingDirectory {
+		if existing.Kind == change.TreeDirectory {
 			if _, collides := newFileLower[lower]; collides {
 				conflicts = append(conflicts, updateTargetConflict(targetPath, existing.Path))
 			}
@@ -161,7 +161,7 @@ func updateTargetActions(
 			}
 			continue
 		}
-		if existing.Kind != ExistingRegular {
+		if existing.Kind != change.TreeRegular {
 			continue
 		}
 		if planned, collides := newFileLower[lower]; collides && planned != existing.Path {
@@ -190,7 +190,7 @@ func updateTargetActions(
 			creates = append(creates, action)
 			continue
 		}
-		if existing.Executable == file.Executable && bytes.Equal(existing.Data, file.Content) {
+		if treeEntryExecutable(existing) == file.Executable && bytes.Equal(existing.Data, file.Content) {
 			continue
 		}
 		action := change.ReplaceAction(path, file.Content, existingSnapshot(existing))

@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
@@ -26,9 +27,9 @@ func installDirectoryPlan(inspection InstallInspectResult, validated []validated
 		existingDirs := make(map[string]bool)
 		existingLower := make(map[string]string)
 		existingConflict := false
-		if targetState.RealDirectory {
-			for _, existing := range targetState.Entries {
-				if existing.Kind != ExistingDirectory {
+		if targetState.Tree.Exists && targetState.Tree.Directory {
+			for _, existing := range targetState.Tree.Entries {
+				if existing.Kind != change.TreeDirectory {
 					existingConflict = true
 					continue
 				}

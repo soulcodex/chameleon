@@ -87,7 +87,7 @@ func planStagedSkill(
 		}
 		existing, exists := actual.files[item.entry.ID][file.Path]
 		if exists {
-			if existing.Executable == file.Executable && bytes.Equal(existing.Data, file.Content) {
+			if treeEntryExecutable(existing) == file.Executable && bytes.Equal(existing.Data, file.Content) {
 				continue
 			}
 			action := change.ReplaceAction(fullPath, file.Content, existingSnapshot(existing))
@@ -213,7 +213,7 @@ func ownershipEqual(left, right skilldomain.Ownership) bool {
 	return reflect.DeepEqual(skilldomain.SortOwnership(left), skilldomain.SortOwnership(right))
 }
 
-func sortedExistingPaths(files map[string]ExistingEntry) []string {
+func sortedExistingPaths(files map[string]change.TreeEntry) []string {
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)

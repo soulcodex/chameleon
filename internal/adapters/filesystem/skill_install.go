@@ -125,37 +125,34 @@ func inspectInstallTarget(ctx context.Context, root *os.Root, target harness.Res
 		}
 		current = next
 	}
-	result.RealDirectory = true
 	rootInfo, err := root.Lstat(string(target))
 	if err != nil {
 		return skillapp.TargetInspection{}, safeError("inspect skill target root", err)
 	}
 	result.Tree = change.TreeSnapshot{Exists: true, Directory: true, Mode: rootInfo.Mode()}
-	entries, treeEntries, err := walkTargetEntries(ctx, root, string(target))
+	treeEntries, err := walkTargetEntries(ctx, root, string(target))
 	if err != nil {
 		return skillapp.TargetInspection{}, err
 	}
-	result.Entries = entries
 	result.Tree.Entries = treeEntries
 	return result, nil
 }
 
-func walkTargetEntries(ctx context.Context, root *os.Root, target string) ([]skillapp.ExistingEntry, []change.TreeEntry, error) {
+func walkTargetEntries(ctx context.Context, root *os.Root, target string) ([]change.TreeEntry, error) {
 	targetRoot, err := root.OpenRoot(target)
 	if err != nil {
-		return nil, nil, safeError("open skill install target", err)
+		return nil, safeError("open skill install target", err)
 	}
 	defer func() { _ = targetRoot.Close() }()
-	entries := make([]skillapp.ExistingEntry, 0)
 	treeEntries := make([]change.TreeEntry, 0)
-	if err := walkTargetDir(ctx, targetRoot, "", &entries, &treeEntries); err != nil {
-		return nil, nil, err
+	if err := walkTargetDir(ctx, targetRoot, "", &treeEntries); err != nil {
+		return nil, err
 	}
 	sort.Slice(treeEntries, func(i, j int) bool { return treeEntries[i].Path < treeEntries[j].Path })
-	return entries, treeEntries, nil
+	return treeEntries, nil
 }
 
-func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[]skillapp.ExistingEntry, treeEntries *[]change.TreeEntry) error {
+func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, treeEntries *[]change.TreeEntry) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -181,7 +178,6 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 		if err != nil {
 			return safeError("inspect skill install target entry", err)
 		}
-		entry := skillapp.ExistingEntry{Path: rel}
 		treeEntry := change.TreeEntry{Path: rel, Mode: info.Mode()}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
@@ -189,16 +185,11 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 			if readErr != nil {
 				return safeError("read skill install target link", readErr)
 			}
-			entry.Kind = skillapp.ExistingSymlink
 			treeEntry.Kind = change.TreeSymlink
 			treeEntry.LinkTarget = linkTarget
 		case info.IsDir():
-			entry.Kind = skillapp.ExistingDirectory
 			treeEntry.Kind = change.TreeDirectory
 		case info.Mode().IsRegular():
-			entry.Kind = skillapp.ExistingRegular
-			entry.Executable = info.Mode().Perm()&executableMask != 0
-			entry.Mode = info.Mode().Perm()
 			data, outcome, readErr := readContained(root, rel)
 			if readErr != nil {
 				return readErr
@@ -206,17 +197,14 @@ func walkTargetDir(ctx context.Context, root *os.Root, dirRel string, entries *[
 			if outcome != outcomeOK {
 				return safeError("read skill install target entry", nil)
 			}
-			entry.Data = data
 			treeEntry.Kind = change.TreeRegular
 			treeEntry.Data = data
 		default:
-			entry.Kind = skillapp.ExistingOther
 			treeEntry.Kind = change.TreeOther
 		}
-		*entries = append(*entries, entry)
 		*treeEntries = append(*treeEntries, treeEntry)
-		if entry.Kind == skillapp.ExistingDirectory {
-			if err := walkTargetDir(ctx, root, rel, entries, treeEntries); err != nil {
+		if treeEntry.Kind == change.TreeDirectory {
+			if err := walkTargetDir(ctx, root, rel, treeEntries); err != nil {
 				return err
 			}
 		}
@@ -242,27 +230,5 @@ func inspectOwnership(root *os.Root, manifest harness.Manifest, validator *schem
 		return result, nil
 	}
 	defer func() { _ = stateRoot.Close() }()
-	snapshot, err := readMutationSnapshot(stateRoot, skilldomain.OwnershipFileName)
-	if err != nil {
-		return skillapp.OwnershipInspection{}, err
-	}
-	result.Snapshot = snapshot
-	if !snapshot.Exists {
-		return result, nil
-	}
-	result.Present = true
-	if !snapshot.Regular {
-		result.Findings = append(result.Findings, diagnostic.NewError(
-			codeOwnershipNotRegular, result.Path, diagnostic.Position{}, messageOwnershipNotRegular, fixOwnershipNotRegular,
-		))
-		return result, nil
-	}
-	receipt, valid, decodeFindings, err := decodeOwnership(validator, snapshot.Data, result.Path)
-	if err != nil {
-		return skillapp.OwnershipInspection{}, safeError("validate skills ownership receipt", err)
-	}
-	result.Receipt = receipt
-	result.Valid = valid
-	result.Findings = append(result.Findings, decodeFindings...)
-	return result, nil
+	return inspectOwnershipReceipt(stateRoot, skilldomain.OwnershipFileName, validator, result)
 }

@@ -137,22 +137,22 @@ func validateCurrentOwnedTarget(
 	ownership OwnershipInspection,
 	entry harness.SkillEntry,
 	lockEntry skilldomain.LockEntry,
-) (map[string]ExistingEntry, []diagnostic.Diagnostic, error) {
+) (map[string]change.TreeEntry, []diagnostic.Diagnostic, error) {
 	conflicts := receiptConflicts(ownership, root)
 	conflicts = append(conflicts, targetState.Findings...)
-	files := make(map[string]ExistingEntry)
-	if !targetState.RealDirectory {
+	files := make(map[string]change.TreeEntry)
+	if !targetState.Tree.Exists || !targetState.Tree.Directory {
 		conflicts = append(conflicts, conflict(
 			codeOwnershipMismatch, string(target), messageOwnershipMismatch, fixOwnership,
 		))
 		return files, conflicts, nil
 	}
 	names := make([]string, 0)
-	for _, existing := range targetState.Entries {
-		if existing.Kind == ExistingDirectory {
+	for _, existing := range targetState.Tree.Entries {
+		if existing.Kind == change.TreeDirectory {
 			continue
 		}
-		if existing.Kind != ExistingRegular {
+		if existing.Kind != change.TreeRegular {
 			conflicts = append(conflicts, conflict(
 				codeOwnershipMismatch, string(target)+"/"+existing.Path, messageOwnershipMismatch, fixOwnership,
 			))
@@ -188,7 +188,7 @@ func validateCurrentOwnedTarget(
 		payloadFiles = append(payloadFiles, skilldomain.PayloadFile{
 			Path:       name,
 			Content:    existing.Data,
-			Executable: existing.Executable,
+			Executable: treeEntryExecutable(existing),
 		})
 	}
 	digest, err := skilldomain.PayloadSHA256(payloadFiles)
@@ -203,11 +203,17 @@ func validateCurrentOwnedTarget(
 	return files, conflicts, nil
 }
 
-func existingSnapshot(entry ExistingEntry) change.Snapshot {
+const payloadExecutableBits = 0o111
+
+func treeEntryExecutable(entry change.TreeEntry) bool {
+	return entry.Mode.Perm()&payloadExecutableBits != 0
+}
+
+func existingSnapshot(entry change.TreeEntry) change.Snapshot {
 	return change.Snapshot{
 		Exists:  true,
 		Regular: true,
-		Mode:    entry.Mode,
+		Mode:    entry.Mode.Perm(),
 		Data:    entry.Data,
 	}
 }

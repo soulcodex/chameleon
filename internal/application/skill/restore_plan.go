@@ -57,10 +57,10 @@ func buildRestoreTargetPlans(inspection InstallInspectResult, items []restoreIte
 		existingDirs := make(map[string]bool)
 		existingLower := make(map[string]string)
 		present := make(map[string]bool)
-		if targetState.RealDirectory {
-			for _, existing := range targetState.Entries {
+		if targetState.Tree.Exists && targetState.Tree.Directory {
+			for _, existing := range targetState.Tree.Entries {
 				switch existing.Kind {
-				case ExistingDirectory:
+				case change.TreeDirectory:
 					existingDirs[existing.Path] = true
 					existingLower[strings.ToLower(existing.Path)] = existing.Path
 					if _, collides := expectedLowerFiles[strings.ToLower(existing.Path)]; collides {
@@ -73,7 +73,7 @@ func buildRestoreTargetPlans(inspection InstallInspectResult, items []restoreIte
 							codeRestoreChanged, targetPath+"/"+existing.Path, messageRestoreChanged, fixRestoreChanged,
 						))
 					}
-				case ExistingRegular:
+				case change.TreeRegular:
 					file, ok := expected[existing.Path]
 					if !ok {
 						conflicts = append(conflicts, conflict(
@@ -81,7 +81,7 @@ func buildRestoreTargetPlans(inspection InstallInspectResult, items []restoreIte
 						))
 						continue
 					}
-					if existing.Executable != file.Executable || !bytes.Equal(existing.Data, file.Content) {
+					if treeEntryExecutable(existing) != file.Executable || !bytes.Equal(existing.Data, file.Content) {
 						conflicts = append(conflicts, conflict(
 							codeRestoreChanged, targetPath+"/"+existing.Path, messageRestoreChanged, fixRestoreChanged,
 						))

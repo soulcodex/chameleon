@@ -76,7 +76,7 @@ func (s *Service) RecoverMetadata(ctx context.Context, request RecoverRequest) (
 	if len(targetState.Findings) > 0 {
 		return conflictReport(request.DryRun, targetState.Findings), nil
 	}
-	if !targetState.RealDirectory {
+	if !targetState.Tree.Exists || !targetState.Tree.Directory {
 		return conflictReport(request.DryRun, []diagnostic.Diagnostic{mismatchConflict(target, "")}), nil
 	}
 	acquisition := s.acquisition.NewSession()
@@ -208,16 +208,16 @@ func compareRecoveryTarget(target harness.ResourcePath, targetState TargetInspec
 	}
 	seen := make(map[string]bool, len(expected))
 	conflicts := make([]diagnostic.Diagnostic, 0)
-	for _, existing := range targetState.Entries {
-		if existing.Kind == ExistingDirectory {
+	for _, existing := range targetState.Tree.Entries {
+		if existing.Kind == change.TreeDirectory {
 			continue
 		}
-		if existing.Kind != ExistingRegular {
+		if existing.Kind != change.TreeRegular {
 			conflicts = append(conflicts, mismatchConflict(target, existing.Path))
 			continue
 		}
 		file, ok := expectedByPath[existing.Path]
-		if !ok || existing.Executable != file.Executable || !bytes.Equal(existing.Data, file.Content) {
+		if !ok || treeEntryExecutable(existing) != file.Executable || !bytes.Equal(existing.Data, file.Content) {
 			conflicts = append(conflicts, mismatchConflict(target, existing.Path))
 			continue
 		}

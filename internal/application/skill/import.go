@@ -83,7 +83,7 @@ func (s *Service) Import(ctx context.Context, request ImportRequest) (change.Rep
 	}
 	targetState := inspection.Targets[0]
 	conflicts = append(conflicts, targetState.Findings...)
-	if targetState.RealDirectory {
+	if targetState.Tree.Exists && targetState.Tree.Directory {
 		conflicts = append(conflicts, conflict(codeImportTarget, string(copyTarget), messageImportTarget, fixImportTarget))
 	}
 	if len(conflicts) > 0 {

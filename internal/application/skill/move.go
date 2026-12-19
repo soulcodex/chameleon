@@ -224,7 +224,7 @@ func moveTreeConflicts(
 ) ([]diagnostic.Diagnostic, error) {
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	conflicts = append(conflicts, targetState.Findings...)
-	if targetState.RealDirectory {
+	if targetState.Tree.Exists && targetState.Tree.Directory {
 		conflicts = append(conflicts, conflict(
 			codeMoveTarget, string(newTarget), messageMoveTarget, fixMoveTarget,
 		))

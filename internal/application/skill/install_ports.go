@@ -3,7 +3,6 @@ package skill
 import (
 	"context"
 	"io"
-	"io/fs"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/source"
@@ -68,31 +67,9 @@ type Scratch interface {
 	Cleanup() error
 }
 
-// ExistingEntryKind classifies one existing canonical target entry.
-type ExistingEntryKind string
-
-// Supported existing canonical target entry kinds.
-const (
-	ExistingDirectory ExistingEntryKind = "directory"
-	ExistingRegular   ExistingEntryKind = "regular"
-	ExistingSymlink   ExistingEntryKind = "symlink"
-	ExistingOther     ExistingEntryKind = "other"
-)
-
-// ExistingEntry is one observed canonical target subtree entry.
-type ExistingEntry struct {
-	Path       string
-	Kind       ExistingEntryKind
-	Executable bool
-	Mode       fs.FileMode
-	Data       []byte
-}
-
 // TargetInspection is the confined state of one canonical selected target.
 type TargetInspection struct {
-	RealDirectory      bool
 	MissingDirectories []string
-	Entries            []ExistingEntry
 	Tree               change.TreeSnapshot
 	Findings           []diagnostic.Diagnostic
 }
@@ -131,7 +108,6 @@ type StageInspectRequest struct {
 // StageInspection is the confined stage tree and derived receipt state without writes.
 type StageInspection struct {
 	Root               string
-	ProfileDirectory   bool
 	MissingDirectories []string
 	Findings           []diagnostic.Diagnostic
 	Tree               change.TreeSnapshot

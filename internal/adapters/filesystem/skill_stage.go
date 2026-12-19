@@ -33,7 +33,6 @@ func (m *Mutator) InspectStage(ctx context.Context, request skillapp.StageInspec
 	}
 	result := skillapp.StageInspection{
 		Root:               filepath.Clean(normalized),
-		ProfileDirectory:   target.RealDirectory,
 		MissingDirectories: append([]string(nil), target.MissingDirectories...),
 		Findings:           append([]diagnostic.Diagnostic(nil), target.Findings...),
 		Tree:               target.Tree,
@@ -42,31 +41,15 @@ func (m *Mutator) InspectStage(ctx context.Context, request skillapp.StageInspec
 			Findings: make([]diagnostic.Diagnostic, 0),
 		},
 	}
-	if !target.RealDirectory {
+	if !target.Tree.Exists || !target.Tree.Directory {
 		return result, nil
 	}
-	receiptSnapshot, err := readMutationSnapshot(root, string(request.Paths.ReceiptPath))
+	receipt, err := inspectOwnershipReceipt(
+		root, string(request.Paths.ReceiptPath), m.validator, result.Receipt,
+	)
 	if err != nil {
 		return skillapp.StageInspection{}, err
 	}
-	result.Receipt.Snapshot = receiptSnapshot
-	if !receiptSnapshot.Exists {
-		return result, nil
-	}
-	result.Receipt.Present = true
-	if !receiptSnapshot.Regular {
-		result.Receipt.Findings = append(result.Receipt.Findings, diagnostic.NewError(
-			codeOwnershipNotRegular, result.Receipt.Path, diagnostic.Position{},
-			messageOwnershipNotRegular, fixOwnershipNotRegular,
-		))
-		return result, nil
-	}
-	receipt, valid, findings, decodeErr := decodeOwnership(m.validator, receiptSnapshot.Data, result.Receipt.Path)
-	if decodeErr != nil {
-		return skillapp.StageInspection{}, safeError("validate skills ownership receipt", decodeErr)
-	}
-	result.Receipt.Receipt = receipt
-	result.Receipt.Valid = valid
-	result.Receipt.Findings = append(result.Receipt.Findings, findings...)
+	result.Receipt = receipt
 	return result, nil
 }
