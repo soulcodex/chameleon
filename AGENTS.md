@@ -28,8 +28,8 @@ quality, or setup entrypoints.
   Homebrew, apt, startup edits, or fetched-script execution for local setup.
 - Run `just build`, `just test`, and `just lint-go` for Go-affecting work.
   `just test` runs the complete uncached/race Go suite in pinned disposable
-  Docker; unavailable Docker blocks tests with no host fallback, and all
-  OpenCode-specific tests, compiled-CLI journeys and native validation are
+  Docker. Unavailable Docker blocks tests with no host fallback, and all
+  OpenCode-specific tests, compiled-CLI journeys and OpenCode runtime validation are
   Docker-only. `just lint-go` owns gofmt check, `go vet ./...`,
   `golangci-lint config verify`, and `golangci-lint run ./...`. Normal CI uses
   matching pinned versions and configuration with no `continue-on-error`.
@@ -43,14 +43,20 @@ quality, or setup entrypoints.
   literal types. Keep test expectations independent from production constants.
 - Respect depguard. Domain must not import application, adapters or CLI, Cobra,
   or parser packages. Application must not import concrete adapters or Cobra.
-  File rules cover direct, nested, and test files.
+  File rules cover direct, nested, and test files. Application owns portable
+  intent, use-case orchestration and consumed ports. Concrete destination-tool
+  layout, serialization and configuration receipt interpretation belong to
+  adapters. Return concrete Go types unless a consumed boundary justifies an
+  exception. See `docs/dev/QUALITY.md` for semantic ownership and return review.
 - Keep `nolintlint` directives specific, explained, and used. Do not weaken lint
   configuration, raise thresholds, or add broad exclusions. A genuine boundary
   or size exception needs explicit owner acceptance.
 - Admit only distinct valuable tests. Identify the observable boundary, protected
   contract, realistic failing defect, smallest proving layer, and existing
   equivalent. Do not add tests inspecting lint or workflow configuration shape,
-  getter or setter tests, mock choreography, or source snapshots.
+  getter or setter tests, mock choreography, or source snapshots. Follow
+  `docs/dev/QUALITY.md` for assertion review and controlled failure-sensitivity
+  evidence when protection is uncertain or materially risky.
 
 ## Project Markdown and docs
 

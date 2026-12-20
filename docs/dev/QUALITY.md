@@ -17,7 +17,7 @@ golangci-lint run ./...
 `just lint-go` checks `gofmt -l cmd internal schemas test`, runs `go vet ./...`, verifies the
 configuration, and runs all configured linters. Standard Go linters remain
 enabled alongside revive, mnd, goconst, depguard, and nolintlint. Pure unit
-tests stay beside their domain, application, or adapter owner; integration,
+tests stay beside their domain, application, or adapter owner. Integration,
 acceptance, and end-to-end suites live under root `test/` by observable boundary.
 Retained Go suites use native `testing` with direct pinned Testify `require` and
 `assert`: fatal `require` for setup prerequisites, explicit assertions for
@@ -45,6 +45,44 @@ assertion modules must stay outside the release binary dependency closure.
 
 Authored Go tests and maintained examples are in native lint scope.
 
+## Responsibility boundaries
+
+Depguard checks import direction, not semantic ownership. Review application
+values and decisions as well as imports. Application owns portable intent,
+use-case orchestration and consumed ports. Concrete destination-tool layout,
+serialization and configuration receipt interpretation belong to its adapter.
+OpenCode configuration keys, destination paths and configuration ownership
+receipts stay in `internal/adapters/opencode`. Chameleon's own state/staging
+namespace and opaque adapter selection are product policy.
+
+Return concrete Go types unless a consumed contract requires an interface or
+`any`. Each exception needs actual implementations, consumers and a specific
+capability, lifetime or dynamic-data reason. Do not introduce a wrapper or leak
+an adapter or SDK type inward merely to change a return signature.
+
+## Test admission and failure sensitivity
+
+Before adding or materially changing a test, identify its observable boundary,
+protected contract, realistic failing defect, smallest proving layer and any
+existing equivalent. Retain tests for distinct protection, not counts.
+
+Review the assertions against the subject's responsibility. Expected results
+must be independent of the production decision being checked. A test name,
+Testify syntax or green suite does not show that a regression would fail.
+
+For uncertain or material-risk protection, run a focused controlled mutation
+or red/green check. In disposable Docker, copy the subject source to private
+writable storage, introduce the credible defect, record the actual failing
+assertion, restore the source and verify green. A compile failure is not
+failure-sensitivity evidence. Keep the worktree production source unchanged
+and follow the isolation rules below. Mutation harnesses and evidence stay
+outside product source.
+
+Remove redundant or false-green tests only after preserving their distinct
+assertions at the smallest appropriate consumer boundary. Do not add production
+hooks, assertion wrappers, source snapshots or schema-field mirror tests to
+manufacture evidence.
+
 ## Docker-only test execution
 
 `just test` runs the complete Go suite uncached and with `-race` inside disposable
@@ -58,13 +96,13 @@ It prepares public modules into the ignored `.tools/go-test/` cache with pinned
 host Go, explicit public proxy/sumdb, telemetry and local toolchain settings,
 then mounts only the source and module cache read-only with container-owned
 HOME/XDG/build/test tmpfs, no network, privileges or host mounts. Docker is a
-test prerequisite; unavailable Docker refuses without host fallback.
+test prerequisite. Unavailable Docker refuses without host fallback.
 
-All Go tests, OpenCode-specific tests, compiled-CLI journeys and native
-validation execute only in disposable Docker, including inside `just test`.
-Never run those tests on the host with temporary HOME/XDG. Native OpenCode
+All Go tests, OpenCode-specific tests, compiled-CLI journeys and OpenCode
+runtime validation execute only in disposable Docker, including inside `just test`.
+Never run those tests on the host with temporary HOME/XDG. OpenCode
 compatibility uses the exact verified 2.6.4 image with container-owned HOME/XDG
-and all MCPs disabled; Go compiler and native runtime images have separate roles.
+and all MCPs disabled. Go compiler and OpenCode runtime images have separate roles.
 
 ## Project Markdown
 
