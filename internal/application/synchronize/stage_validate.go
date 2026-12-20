@@ -16,7 +16,6 @@ type desiredStage struct {
 	dirs    []string
 	digests map[string]string
 	byPath  map[string]RenderedFile
-	dirSet  map[string]bool
 }
 
 type lowerStagePath struct {
@@ -29,12 +28,12 @@ func prepareDesired(stageRoot harness.ResourcePath, files []RenderedFile) (desir
 		files:   append([]RenderedFile(nil), files...),
 		digests: make(map[string]string, len(files)),
 		byPath:  make(map[string]RenderedFile, len(files)),
-		dirSet:  make(map[string]bool),
 		dirs:    make([]string, 0),
 	}
 	sort.Slice(desired.files, func(i, j int) bool { return desired.files[i].Path < desired.files[j].Path })
 	conflicts := make([]diagnostic.Diagnostic, 0)
 	lower := make(map[string]lowerStagePath, len(files))
+	dirSet := make(map[string]bool)
 	for _, file := range desired.files {
 		if !validStagePath(file.Path) {
 			conflicts = append(conflicts, stageCollision(string(stageRoot)+"/"+file.Path))
@@ -55,8 +54,8 @@ func prepareDesired(stageRoot harness.ResourcePath, files []RenderedFile) (desir
 				conflicts = append(conflicts, stageCollision(string(stageRoot)+"/"+directory))
 				break
 			}
-			if !desired.dirSet[directory] {
-				desired.dirSet[directory] = true
+			if !dirSet[directory] {
+				dirSet[directory] = true
 				desired.dirs = append(desired.dirs, directory)
 			}
 		}
