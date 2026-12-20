@@ -209,11 +209,13 @@ when those describe the state.
 
 `skill sync` stages one selected declared profile offline. It mutates no
 manifest, lock, or source tree and opens no network connection. The selected
-profile comes from `--profile` or the authored default.
+profile comes from `--profile` or the authored default. Examples below use
+declared profile `work` from the optional setup profile step. Use `default` or
+the person's actual selected profile when extra profiles were skipped.
 
 ```text
-chameleon --root my-harness skill sync --profile shared --dry-run --format text
-chameleon --root my-harness skill sync --profile shared --format text
+chameleon --root my-harness skill sync --profile work --dry-run --format text
+chameleon --root my-harness skill sync --profile work --format text
 ```
 
 Output lands under `<state>/skill-profiles/<profile>/skills/<id>/...` with a
@@ -229,26 +231,28 @@ without reading installed OpenCode configuration. It defaults to adapter
 `opencode`; an unknown adapter refuses.
 
 ```text
-chameleon --root my-harness sync --profile shared --dry-run --format text
-chameleon --root my-harness sync --profile shared --format text
+chameleon --root my-harness sync --profile work --dry-run --format text
+chameleon --root my-harness sync --profile work --format text
 ```
 
-Ordinary sync validates selected locked payloads, reconciles routing, and
-stages a fresh view under `<state>/staging/opencode`. Routing includes active
-rules, agents, and selected enabled skills. Draft and deprecated content does
-not export. Missing, unlocked, drifted, stale, or invalid selected state
-conflicts without writes. Sync never acquires or advances remote content.
-Repeating an unchanged sync is a byte-exact no-op.
+Ordinary sync validates selected locked payloads, reconciles rule routing, and
+stages a fresh view under `<state>/staging/opencode`. The view copies active
+rules, renders active agents, and copies selected enabled skills. Routing
+contains active rule metadata only. Draft and deprecated content does not
+export. Missing, unlocked, drifted, stale, or invalid selected state conflicts
+without writes. Sync never acquires or advances remote content. Repeating an
+unchanged sync is a byte-exact no-op.
 
 ## Explicit OpenCode apply
 
-`sync --apply` is a separate consent boundary for one selected OpenCode
-configuration root. Preview it before asking authority. Explain that real
-apply changes native configuration and can trigger OpenCode reload.
+`sync --apply` is a separate consent boundary that reconciles one selected
+OpenCode configuration root. Preview it before asking authority. Explain that
+real apply changes OpenCode configuration and can trigger OpenCode reload or
+enabled MCP startup.
 
 ```text
-chameleon --root my-harness sync --apply --profile shared --config-dir ./target --dry-run --format text
-chameleon --root my-harness sync --apply --profile shared --config-dir ./target --format text
+chameleon --root my-harness sync --apply --profile work --config-dir ./target --dry-run --format text
+chameleon --root my-harness sync --apply --profile work --config-dir ./target --format text
 ```
 
 An explicit `--config-dir <dir>` resolves relative to the invocation directory

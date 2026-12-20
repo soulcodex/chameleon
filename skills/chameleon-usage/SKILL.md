@@ -28,7 +28,7 @@ only the approved step. Validate the result before you continue.
 
 - Do not implement Chameleon, change its contracts, rewrite plans, or run Git,
   release, cloud, or account operations.
-- Use the `skill` commands below as the only remote mechanism.
+- Use only the `skill` commands below for remote skill acquisition.
 - Ask before a command writes, fetches, updates, or deletes. A preview is not
   permission to apply.
 - Ask for authority before a remote `--dry-run`. It can use the network and
@@ -40,8 +40,10 @@ only the approved step. Validate the result before you continue.
 - Never execute code from a skill payload.
 - Do not hand-edit generated routing, `chameleon.skills.lock.json`,
   `skills-owned.json`, or native OpenCode output.
-- Chameleon manages files and declarations. It activates native tools only
-  through explicit `sync --apply`.
+- Chameleon manages files and declarations. Explicit `sync --apply` reconciles
+  one OpenCode configuration root. It can trigger an OpenCode reload and
+  enabled MCP startup. Chameleon does not launch OpenCode, models, or MCP
+  processes.
 - Use only flags and reports from the installed CLI. Check `chameleon --help`
   and `chameleon version` first.
 - An invocation of this skill grants no extra authority.
@@ -147,8 +149,8 @@ load every reference to start.
      `mcp add <id> --file <relative.yaml>`.
    - New declarations are always disabled. Use environment names only. Never
      ask for a value or probe a server.
-   - Explain that enabled intent lets `sync --apply` reload OpenCode and start
-     or connect enabled MCPs.
+   - Explain that `sync --apply` reconciles OpenCode configuration. OpenCode
+     can then reload and start or connect enabled MCPs.
    - Skip MCP when none are wanted.
 5. **Organize scopes and profiles when needed.** Optional.
    - Init declares scope `shared` and profile `default`.
