@@ -87,13 +87,14 @@ func checkOne(declaration Declaration) []diagnostic.Diagnostic {
 		))
 	}
 	findings = append(findings, guidance.CheckStatus(declaration.Path, "agent.draft", "agent.deprecated", m)...)
-	if isActiveAgentProfile(m) {
+	if IsActiveAgentProfile(m) {
 		findings = append(findings, activeProfileFindings(declaration)...)
 	}
 	return findings
 }
 
-func isActiveAgentProfile(m guidance.Metadata) bool {
+// IsActiveAgentProfile reports whether declared frontmatter is a present valid Agent profile with stable status.
+func IsActiveAgentProfile(m guidance.Metadata) bool {
 	if m.TypeInvalid || !m.TypePresent || m.Type != "Agent" {
 		return false
 	}

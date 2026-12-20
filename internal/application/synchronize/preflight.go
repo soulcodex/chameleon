@@ -100,7 +100,7 @@ func validateSourceConflicts(
 			}
 			id := harness.PortableID(metadata.ID)
 			sources.declaredAgents = append(sources.declaredAgents, id)
-			if isActiveAgent(metadata) {
+			if agentdomain.IsActiveAgentProfile(metadata) {
 				sources.agents = append(sources.agents, AgentSource{
 					ID:          id,
 					OriginPath:  harness.ResourcePath(resource.Path),
@@ -123,13 +123,6 @@ func validateSourceConflicts(
 		))...)
 	}
 	return conflicts, sources
-}
-
-func isActiveAgent(metadata guidance.Metadata) bool {
-	if metadata.TypeInvalid || !metadata.TypePresent || metadata.Type != "Agent" {
-		return false
-	}
-	return !metadata.StatusInvalid && metadata.Status == guidance.StatusStable
 }
 
 func collisionConflicts(manifest harness.Manifest) []diagnostic.Diagnostic {

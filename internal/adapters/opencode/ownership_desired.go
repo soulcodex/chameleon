@@ -4,8 +4,8 @@ import (
 	"sort"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
+	agentdomain "github.com/soulcodex/chameleon/internal/domain/agent"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
-	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 	skilldomain "github.com/soulcodex/chameleon/internal/domain/skill"
 )
@@ -40,7 +40,7 @@ func desiredFromSnapshot(snapshot check.Snapshot) (desiredRefs, bool) {
 			continue
 		}
 		metadata := resource.Document.Metadata
-		if !activeAgent(metadata) || !harness.ValidPortableID(metadata.ID) {
+		if !agentdomain.IsActiveAgentProfile(metadata) || !harness.ValidPortableID(metadata.ID) {
 			continue
 		}
 		agentSet[metadata.ID] = true
@@ -83,13 +83,6 @@ func desiredFromSnapshot(snapshot check.Snapshot) (desiredRefs, bool) {
 	}
 	sort.Slice(refs.MCPServerIDs, func(i, j int) bool { return refs.MCPServerIDs[i] < refs.MCPServerIDs[j] })
 	return refs, true
-}
-
-func activeAgent(metadata guidance.Metadata) bool {
-	if metadata.TypeInvalid || !metadata.TypePresent || metadata.Type != "Agent" {
-		return false
-	}
-	return !metadata.StatusInvalid && metadata.Status == guidance.StatusStable
 }
 
 func emptyUnconfiguredSkills(skills harness.SkillLocations) bool {
