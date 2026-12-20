@@ -191,6 +191,15 @@ func validateManagedDir(
 
 // validateDesiredCollisions reports existing unmanaged output in intended managed paths before first apply.
 func validateDesiredCollisions(reader source.RootReader, files, directories []string) ([]diagnostic.Diagnostic, error) {
+	return validateCandidatePaths(reader, files, directories, nil, nil)
+}
+
+// validateCandidatePaths classifies candidate path type, case and unowned collisions while skipping receipt-owned paths.
+func validateCandidatePaths(
+	reader source.RootReader,
+	files, directories []string,
+	ownedFiles, ownedDirs map[string]bool,
+) ([]diagnostic.Diagnostic, error) {
 	findings := make([]diagnostic.Diagnostic, 0)
 	candidates := make([]string, 0, len(files)+len(directories))
 	candidates = append(candidates, files...)
@@ -208,6 +217,9 @@ func validateDesiredCollisions(reader source.RootReader, files, directories []st
 	}
 	findings = append(findings, caseFindings...)
 	for _, directory := range directories {
+		if ownedDirs[directory] {
+			continue
+		}
 		info, err := reader.Lstat(directory)
 		if err != nil {
 			if isEscape(err) {
@@ -226,6 +238,9 @@ func validateDesiredCollisions(reader source.RootReader, files, directories []st
 		findings = append(findings, collisionFinding(directory))
 	}
 	for _, file := range files {
+		if ownedFiles[file] {
+			continue
+		}
 		info, err := reader.Lstat(file)
 		if err != nil {
 			if isEscape(err) {

@@ -25,61 +25,9 @@ func validateApplyPaths(
 			ownedDirs[directory.Path] = true
 		}
 	}
-	findings := make([]diagnostic.Diagnostic, 0)
-	candidates := append(append([]string(nil), desiredFiles...), desiredDirs...)
-	for _, path := range candidates {
-		typeFindings, err := checkPathTypes(reader, path)
-		if err != nil {
-			return nil, err
-		}
-		findings = append(findings, typeFindings...)
-	}
-	caseFindings, err := checkCaseCollisions(reader, candidates)
+	findings, err := validateCandidatePaths(reader, desiredFiles, desiredDirs, ownedFiles, ownedDirs)
 	if err != nil {
 		return nil, err
-	}
-	findings = append(findings, caseFindings...)
-	for _, directory := range desiredDirs {
-		if ownedDirs[directory] {
-			continue
-		}
-		info, err := reader.Lstat(directory)
-		if err != nil {
-			if isEscape(err) {
-				findings = append(findings, pathConflictFinding(directory))
-				continue
-			}
-			return nil, err
-		}
-		if !info.Exists {
-			continue
-		}
-		if info.IsSymlink || !info.IsDir {
-			findings = append(findings, pathConflictFinding(directory))
-			continue
-		}
-		findings = append(findings, collisionFinding(directory))
-	}
-	for _, file := range desiredFiles {
-		if ownedFiles[file] {
-			continue
-		}
-		info, err := reader.Lstat(file)
-		if err != nil {
-			if isEscape(err) {
-				findings = append(findings, pathConflictFinding(file))
-				continue
-			}
-			return nil, err
-		}
-		if !info.Exists {
-			continue
-		}
-		if info.IsSymlink || !info.IsRegular {
-			findings = append(findings, pathConflictFinding(file))
-			continue
-		}
-		findings = append(findings, collisionFinding(file))
 	}
 	allowedFiles := make(map[string]bool, len(desiredFiles)+len(ownedFiles))
 	for _, file := range desiredFiles {
