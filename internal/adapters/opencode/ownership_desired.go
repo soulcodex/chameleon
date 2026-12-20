@@ -53,7 +53,7 @@ func desiredFromSnapshot(snapshot check.Snapshot) (desiredRefs, bool) {
 	sort.Strings(refs.ManagedFiles)
 
 	skills := snapshot.Manifest.Locations.Skills
-	if !emptyUnconfiguredSkills(skills) {
+	if !skilldomain.IsUnconfigured(skills) {
 		selection, findings := skilldomain.SelectProfile(skills, nil)
 		if !diagnostic.HasErrors(findings) {
 			refs.Profile = string(selection.Profile)
@@ -83,9 +83,4 @@ func desiredFromSnapshot(snapshot check.Snapshot) (desiredRefs, bool) {
 	}
 	sort.Slice(refs.MCPServerIDs, func(i, j int) bool { return refs.MCPServerIDs[i] < refs.MCPServerIDs[j] })
 	return refs, true
-}
-
-func emptyUnconfiguredSkills(skills harness.SkillLocations) bool {
-	return len(skills.Entries) == 0 && len(skills.Scopes) == 0 &&
-		len(skills.Profiles) == 0 && skills.DefaultProfile == nil
 }

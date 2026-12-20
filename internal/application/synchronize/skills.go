@@ -13,7 +13,7 @@ func validateSelectedSkills(
 	requested *harness.PortableID,
 ) ([]diagnostic.Diagnostic, []SkillView, string) {
 	skills := snapshot.Manifest.Locations.Skills
-	if requested == nil && emptyUnconfiguredSkills(skills) {
+	if requested == nil && skilldomain.IsUnconfigured(skills) {
 		return nil, nil, ""
 	}
 	selection, selectionFindings := skilldomain.SelectProfile(skills, requested)
@@ -76,11 +76,4 @@ func validateSelectedSkills(
 		return conflicts, nil, ""
 	}
 	return nil, views, string(selection.Profile)
-}
-
-func emptyUnconfiguredSkills(skills harness.SkillLocations) bool {
-	return len(skills.Entries) == 0 &&
-		len(skills.Scopes) == 0 &&
-		len(skills.Profiles) == 0 &&
-		skills.DefaultProfile == nil
 }

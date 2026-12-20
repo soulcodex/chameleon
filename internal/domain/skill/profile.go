@@ -26,6 +26,12 @@ type ProfileSelection struct {
 	Entries []harness.SkillEntry
 }
 
+// IsUnconfigured reports whether no skill entries, scopes, profiles or default profile are declared.
+func IsUnconfigured(skills harness.SkillLocations) bool {
+	return len(skills.Entries) == 0 && len(skills.Scopes) == 0 &&
+		len(skills.Profiles) == 0 && skills.DefaultProfile == nil
+}
+
 // SelectProfile resolves one explicit or default profile with deterministic collision findings.
 func SelectProfile(skills harness.SkillLocations, requested *harness.PortableID) (ProfileSelection, []diagnostic.Diagnostic) {
 	profileID := skills.DefaultProfile
