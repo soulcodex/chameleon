@@ -61,12 +61,7 @@ func removeObjectMember(raw []byte, object *hujson.Object, index int) []byte {
 	trivia = append(trivia, member.Value.BeforeExtra...)
 	tokenStart := member.Name.StartOffset
 	tokenEnd := member.Value.EndOffset
-	if index < len(object.Members)-1 {
-		comma := tokenEnd + len(member.Value.AfterExtra)
-		withoutComma := appendBytes(raw[:comma], nil, raw[comma+1:])
-		return appendBytes(withoutComma[:tokenStart], trivia, withoutComma[tokenEnd:])
-	}
-	if member.Value.AfterExtra != nil {
+	if index < len(object.Members)-1 || member.Value.AfterExtra != nil {
 		comma := tokenEnd + len(member.Value.AfterExtra)
 		withoutComma := appendBytes(raw[:comma], nil, raw[comma+1:])
 		return appendBytes(withoutComma[:tokenStart], trivia, withoutComma[tokenEnd:])
