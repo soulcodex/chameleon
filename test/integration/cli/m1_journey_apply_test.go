@@ -160,7 +160,7 @@ func m1JourneyApplyAndReconcile(t *testing.T, state *m1JourneyState) {
 	assert.Equal(t, networkRequestsDone, fixture.requestCount(), "work apply used the network")
 	assertNoSymlinks(t, target)
 	_, err := os.Lstat(state.defaultConfig)
-	assert.True(t, os.IsNotExist(err), "apply activated default native configuration: %v", err)
+	assert.True(t, os.IsNotExist(err), "apply activated default OpenCode configuration: %v", err)
 	_, err = os.Lstat(runtime.processMarker)
 	assert.True(t, os.IsNotExist(err), "MCP process sentinel was launched: %v", err)
 
@@ -172,7 +172,8 @@ func m1JourneyApplyAndReconcile(t *testing.T, state *m1JourneyState) {
 	writeFile(t, canonicalSkill, m1ImportedEdited)
 	assert.Equal(t, m1ImportedEdited, readFile(t, canonicalSkill))
 	assert.Equal(t, state.externalBefore, treeSnapshot(t, externalRoot))
-	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat)
+	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat,
+		m1ConfigDirFlag, m1TargetWorkRel)
 	require.Equal(t, 1, code, "drift check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Empty(t, stderr)
 	assert.Contains(t, stdout, m1DriftCode)
@@ -193,7 +194,8 @@ func m1JourneyApplyAndReconcile(t *testing.T, state *m1JourneyState) {
 	assert.Equal(t, lockBeforeDriftDoc.Entries[1].DeclarationSHA256, relocked.Entries[1].DeclarationSHA256)
 	assert.NotEqual(t, lockBeforeDriftDoc.Entries[1].ContentSHA256, relocked.Entries[1].ContentSHA256)
 	assert.Equal(t, m1ImportedEdited, readFile(t, canonicalSkill))
-	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat)
+	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat,
+		m1ConfigDirFlag, m1TargetWorkRel)
 	require.Equal(t, 0, code, "post-relock check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Empty(t, stderr)
 	assert.Contains(t, stdout, initErrorsEmpty)
@@ -213,7 +215,8 @@ func m1JourneyApplyAndReconcile(t *testing.T, state *m1JourneyState) {
 	assert.Equal(t, unrelatedSkillBefore, treeSnapshot(t, unrelatedSkill))
 	assert.Equal(t, networkRequestsDone, fixture.requestCount(), "work reapply used the network")
 	assertNoSymlinks(t, target)
-	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat)
+	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat,
+		m1ConfigDirFlag, m1TargetWorkRel)
 	require.Equal(t, 0, code, "post-reapply check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Empty(t, stderr)
 	assert.Contains(t, stdout, initErrorsEmpty)
@@ -246,11 +249,12 @@ func m1JourneyApplyAndReconcile(t *testing.T, state *m1JourneyState) {
 	assertNoSymlinks(t, target)
 	assertNoSymlinks(t, stageRoot)
 	_, err = os.Lstat(state.defaultConfig)
-	assert.True(t, os.IsNotExist(err), "personal apply activated default native configuration: %v", err)
+	assert.True(t, os.IsNotExist(err), "personal apply activated default OpenCode configuration: %v", err)
 	_, err = os.Lstat(runtime.processMarker)
 	assert.True(t, os.IsNotExist(err), "MCP process sentinel was launched: %v", err)
 
-	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat)
+	code, stdout, stderr = runtime.runRoot(testCheck, testFormatFlag, mcpJSONFormat,
+		m1ConfigDirFlag, m1TargetWorkRel)
 	require.Equal(t, 0, code, "final check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Empty(t, stderr)
 	assert.Contains(t, stdout, initErrorsEmpty)

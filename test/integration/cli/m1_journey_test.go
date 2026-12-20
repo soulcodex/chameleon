@@ -48,7 +48,7 @@ func TestM1CompiledCrossFeatureJourney(t *testing.T) {
 	assert.FileExists(t, routerPath)
 	defaultConfig := filepath.Join(runtime.home, ".config", "opencode")
 	_, err := os.Lstat(defaultConfig)
-	assert.True(t, os.IsNotExist(err), "init activated native configuration: %v", err)
+	assert.True(t, os.IsNotExist(err), "init activated OpenCode configuration: %v", err)
 
 	for _, args := range [][]string{
 		{scopeCLICommand, scopeAdd, m1WorkScope, testPathFlag, m1WorkScope},
