@@ -156,7 +156,9 @@ func (i *Inspector) inspectDesired(
 	targetRoot string,
 	desired *desiredRefs,
 ) ([]diagnostic.Diagnostic, error) {
-	desiredFindings, err := validateDesiredCollisions(reader, desired.ManagedFiles, desired.ManagedDirs)
+	desiredFindings, err := validateCandidatePaths(
+		reader, desired.ManagedFiles, desired.ManagedDirs, nil, nil,
+	)
 	if err != nil {
 		return nil, err
 	}

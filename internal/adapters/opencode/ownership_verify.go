@@ -189,12 +189,6 @@ func validateManagedDir(
 	return findings, nil
 }
 
-// validateDesiredCollisions reports existing unmanaged output in intended managed paths before first apply.
-func validateDesiredCollisions(reader source.RootReader, files, directories []string) ([]diagnostic.Diagnostic, error) {
-	return validateCandidatePaths(reader, files, directories, nil, nil)
-}
-
-// validateCandidatePaths classifies candidate path type, case and unowned collisions while skipping receipt-owned paths.
 func validateCandidatePaths(
 	reader source.RootReader,
 	files, directories []string,
