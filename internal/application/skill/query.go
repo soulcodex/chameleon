@@ -93,22 +93,13 @@ func (s *Service) InspectEntry(ctx context.Context, request InspectRequest) (Ins
 }
 
 func queryBaseFindings(snapshot Snapshot) []diagnostic.Diagnostic {
-	findings := append([]diagnostic.Diagnostic(nil), snapshot.ManifestFindings...)
-	if !snapshot.ManifestValid && !diagnostic.HasErrors(findings) {
-		findings = append(findings, conflict(
-			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,
-		))
-	}
-	if snapshot.ManifestValid && (!snapshot.ManifestSnapshot.Exists || !snapshot.ManifestSnapshot.Regular) {
-		findings = append(findings, conflict(
-			codeManifestNotRegular, manifestName, messageManifestRegular, fixManifestRegular,
-		))
-	}
-	return findings
+	return manifestAvailabilityFindings(
+		snapshot.ManifestValid, snapshot.ManifestSnapshot, snapshot.ManifestFindings,
+	)
 }
 
 func queryManifestReadable(snapshot Snapshot) bool {
-	return snapshot.ManifestValid && snapshot.ManifestSnapshot.Exists && snapshot.ManifestSnapshot.Regular
+	return snapshot.ManifestValid && manifestReadable(snapshot.ManifestSnapshot)
 }
 
 func sortedEntries(entries []harness.SkillEntry) []harness.SkillEntry {

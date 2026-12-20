@@ -36,33 +36,40 @@ func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) change.Repor
 	return change.Report{DryRun: dryRun, Conflicts: change.SortConflicts(conflicts)}
 }
 
-func intentConflicts(snapshot IntentSnapshot) []diagnostic.Diagnostic {
-	conflicts := diagnostic.Errors(snapshot.Findings)
-	if !snapshot.ManifestValid && len(conflicts) == 0 {
-		conflicts = append(conflicts, conflict(
+func manifestReadable(manifest change.Snapshot) bool {
+	return manifest.Exists && manifest.Regular
+}
+
+// manifestAvailabilityFindings applies manifest validity and regularity policy without mutating input findings.
+func manifestAvailabilityFindings(
+	manifestValid bool,
+	manifest change.Snapshot,
+	findings []diagnostic.Diagnostic,
+) []diagnostic.Diagnostic {
+	resolved := append([]diagnostic.Diagnostic(nil), findings...)
+	if !manifestValid && !diagnostic.HasErrors(resolved) {
+		resolved = append(resolved, conflict(
 			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,
 		))
 	}
-	if snapshot.ManifestValid && (!snapshot.ManifestSnapshot.Exists || !snapshot.ManifestSnapshot.Regular) {
-		conflicts = append(conflicts, conflict(
+	if manifestValid && !manifestReadable(manifest) {
+		resolved = append(resolved, conflict(
 			codeManifestNotRegular, manifestName, messageManifestRegular, fixManifestRegular,
 		))
 	}
-	return conflicts
+	return resolved
+}
+
+func intentConflicts(snapshot IntentSnapshot) []diagnostic.Diagnostic {
+	return diagnostic.Errors(manifestAvailabilityFindings(
+		snapshot.ManifestValid, snapshot.ManifestSnapshot, snapshot.Findings,
+	))
 }
 
 func skillConflicts(snapshot Snapshot) []diagnostic.Diagnostic {
-	conflicts := diagnostic.Errors(snapshot.ManifestFindings)
-	if !snapshot.ManifestValid && len(conflicts) == 0 {
-		conflicts = append(conflicts, conflict(
-			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,
-		))
-	}
-	if snapshot.ManifestValid && (!snapshot.ManifestSnapshot.Exists || !snapshot.ManifestSnapshot.Regular) {
-		conflicts = append(conflicts, conflict(
-			codeManifestNotRegular, manifestName, messageManifestRegular, fixManifestRegular,
-		))
-	}
+	conflicts := diagnostic.Errors(manifestAvailabilityFindings(
+		snapshot.ManifestValid, snapshot.ManifestSnapshot, snapshot.ManifestFindings,
+	))
 	conflicts = append(conflicts, diagnostic.Errors(snapshot.ScanFindings)...)
 	conflicts = append(conflicts, diagnostic.Errors(snapshot.LockFindings)...)
 	return conflicts
