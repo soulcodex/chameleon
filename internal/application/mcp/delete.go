@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
-	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	mcpdomain "github.com/soulcodex/chameleon/internal/domain/mcp"
 )
 
@@ -32,14 +31,5 @@ func (s *Service) Delete(ctx context.Context, request DeleteRequest) (change.Rep
 	if err != nil {
 		return change.Report{}, err
 	}
-	if editConflicts := diagnostic.Errors(edit.Findings); len(editConflicts) > 0 {
-		return conflictReport(request.DryRun, editConflicts), nil
-	}
-	if !edit.Changed {
-		return change.Report{}, errManifestUnchanged
-	}
-	if proposed := s.proposedConflicts(edit.Manifest, snapshot.CwdStates); len(proposed) > 0 {
-		return conflictReport(request.DryRun, proposed), nil
-	}
-	return s.finish(ctx, snapshot, request.DryRun, edit)
+	return s.finish(ctx, snapshot, request.DryRun, edit, snapshot.CwdStates)
 }

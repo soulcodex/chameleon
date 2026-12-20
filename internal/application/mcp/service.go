@@ -26,15 +26,27 @@ func conflictReport(dryRun bool, conflicts []diagnostic.Diagnostic) change.Repor
 	return change.Report{DryRun: dryRun, Conflicts: change.SortConflicts(conflicts)}
 }
 
-func (s *Service) finish(ctx context.Context, snapshot Snapshot, dryRun bool, edit ManifestEdit) (change.Report, error) {
+func (s *Service) finish(
+	ctx context.Context,
+	snapshot Snapshot,
+	dryRun bool,
+	edit ManifestEdit,
+	cwdStates map[harness.PortableID]mcpdomain.DirectoryState,
+) (change.Report, error) {
+	if editConflicts := diagnostic.Errors(edit.Findings); len(editConflicts) > 0 {
+		return conflictReport(dryRun, editConflicts), nil
+	}
+	if !edit.Changed {
+		return change.Report{}, errManifestUnchanged
+	}
+	proposed := diagnostic.Errors(mcpdomain.Findings(edit.Manifest.MCP, s.presence, cwdStates))
+	if len(proposed) > 0 {
+		return conflictReport(dryRun, proposed), nil
+	}
 	plan := change.Plan{Actions: []change.Action{
 		change.ReplaceAction(manifestName, edit.Data, snapshot.ManifestSnapshot),
 	}}
 	return change.Execute(ctx, s.store, snapshot.Root, dryRun, plan)
-}
-
-func (s *Service) proposedConflicts(manifest harness.Manifest, states map[harness.PortableID]mcpdomain.DirectoryState) []diagnostic.Diagnostic {
-	return diagnostic.Errors(mcpdomain.Findings(manifest.MCP, s.presence, states))
 }
 
 func copyDirectoryStates(states map[harness.PortableID]mcpdomain.DirectoryState) map[harness.PortableID]mcpdomain.DirectoryState {
