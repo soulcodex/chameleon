@@ -12,12 +12,22 @@ import (
 
 func TestApplyRefusesUnmanagedCollisionsAndDoesNotAdoptReceiptlessOutput(t *testing.T) {
 	f := newSyncFixture(t)
-	target := filepath.Join(f.work, "collision-target")
+	target := filepath.Join(f.work, applyCollisionTargetRel)
 	writeFile(t, filepath.Join(target, applyAgentsDir, applyArchitectFile), "UNMANAGED\n")
 	beforeRoot := treeSnapshot(t, f.root)
 	beforeTarget := treeSnapshot(t, target)
 	code, stdout, stderr := f.run(
-		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, "collision-target",
+		testSyncCommand, applyFlag, testDryRunFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyCollisionTargetRel,
+	)
+	require.Equal(t, 1, code, "dry-run collision apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	assert.Contains(t, stdout, applyCollisionFinding)
+	assert.Contains(t, stdout, applyArchitectDiagnosticPath)
+	assert.Contains(t, stdout, testDryRunText)
+	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "dry-run collision apply changed harness")
+	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "dry-run collision apply changed target")
+
+	code, stdout, stderr = f.run(
+		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyCollisionTargetRel,
 	)
 	require.Equal(t, 1, code, "collision apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, applyCollisionFinding)
@@ -148,13 +158,13 @@ func TestApplyRefusesReservedMCPServerShapesAndUnmanagedOwnedKeys(t *testing.T) 
 		{
 			name:     "direct legacy servers shape",
 			config:   `{"mcp":{"servers":{"type":"local","command":["x"]}}}`,
-			wantCode: "opencode.config_unsupported",
+			wantCode: applyConfigUnsupportedCode,
 			wantPath: "native/opencode/opencode.jsonc#mcp.servers",
 		},
 		{
 			name:     "enabled only servers shape",
 			config:   `{"mcp":{"servers":{"enabled":true}}}`,
-			wantCode: "opencode.config_unsupported",
+			wantCode: applyConfigUnsupportedCode,
 			wantPath: "native/opencode/opencode.jsonc#mcp.servers",
 		},
 		{
@@ -173,7 +183,7 @@ func TestApplyRefusesReservedMCPServerShapesAndUnmanagedOwnedKeys(t *testing.T) 
 			name:     "instruction intended slot",
 			config:   `{"instructions":[` + `"` + expectedInstruction + `"` + `]}`,
 			wantCode: applyCollisionCode,
-			wantPath: "native/opencode/opencode.jsonc#instructions",
+			wantPath: applyInstructionsPath,
 		},
 	}
 	for _, testCase := range cases {

@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	testDigest      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	receiptTestPath = "receipt.json"
+	testDigest             = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	receiptTestPath        = "receipt.json"
+	receiptInstructionPath = "chameleon/harness/AGENTS.md"
 )
 
 func validReceipt() ownershipReceipt {
@@ -25,7 +26,7 @@ func validReceipt() ownershipReceipt {
 		InstructionPath:   ownedInstructionPath,
 		InstructionSHA256: testDigest,
 		Files: []receiptFile{
-			{Path: "chameleon/harness/AGENTS.md", SHA256: testDigest, Mode: change.FileModeRegular},
+			{Path: receiptInstructionPath, SHA256: testDigest, Mode: change.FileModeRegular},
 			{Path: "agents/architect.md", SHA256: testDigest, Mode: change.FileModeRegular},
 			{Path: "skills/shared-tool/SKILL.md", SHA256: testDigest, Mode: change.FileModeExecutable},
 		},
@@ -47,7 +48,29 @@ func TestReceiptEncodeDecodeSemanticEqualityAndIdentityFraming(t *testing.T) {
 	require.NoError(t, err)
 	decoded, findings := decodeReceipt(encoded, receiptTestPath)
 	require.Empty(t, findings)
-	assert.True(t, receiptSemanticEqual(receipt, decoded))
+	expected := ownershipReceipt{
+		SchemaVersion:     1,
+		IdentitySHA256:    "e65da8ff614c49b45bee4df940305bcd555b0192cdcf08514133f3c193d0c623",
+		ConfigFilename:    "opencode.jsonc",
+		Profile:           "work",
+		InstructionPath:   receiptInstructionPath,
+		InstructionSHA256: testDigest,
+		Files: []receiptFile{
+			{Path: "agents/architect.md", SHA256: testDigest, Mode: 0o644},
+			{Path: receiptInstructionPath, SHA256: testDigest, Mode: 0o644},
+			{Path: "skills/shared-tool/SKILL.md", SHA256: testDigest, Mode: 0o755},
+		},
+		Directories: []receiptDirectory{
+			{Path: "chameleon/harness", Mode: 0o755},
+			{Path: "skills/shared-tool", Mode: 0o755},
+		},
+		AgentIDs: []string{"architect"},
+		SkillIDs: []string{"shared-tool"},
+		MCPServers: []receiptMCP{
+			{Path: "mcp.servers.local-tool", SHA256: testDigest},
+		},
+	}
+	assert.Equal(t, expected, decoded)
 	assert.NotEqual(t, identitySHA256("ab", "c"), identitySHA256("a", "bc"))
 	assert.Len(t, identitySHA256("/source", "/target"), 64)
 	assert.NotEqual(t, ownershipReceiptPath(harness.DefaultStateFolder, identitySHA256("/a", "/b")),
@@ -88,7 +111,7 @@ func TestReceiptRejectsStrictJSONMalformedAndContradictoryOwnership(t *testing.T
 		{name: "missing instruction file", mutate: func(r *ownershipReceipt) { r.Files = r.Files[1:] }},
 		{name: "file and directory conflict", mutate: func(r *ownershipReceipt) {
 			r.Directories = append(r.Directories, receiptDirectory{
-				Path: "chameleon/harness/AGENTS.md", Mode: change.DirectoryModeDefault,
+				Path: receiptInstructionPath, Mode: change.DirectoryModeDefault,
 			})
 		}},
 		{name: "bad MCP key", mutate: func(r *ownershipReceipt) {

@@ -214,6 +214,16 @@ func TestSyncUnknownAdapterRefusesWithoutEffects(t *testing.T) {
 	assert.NotContains(t, stderr, syncUnknownAdapter)
 	assert.Equal(t, before, treeSnapshot(t, f.root))
 	assertInstalledPreserved(t, f, installedBefore)
+
+	code, stdout, stderr = f.run(
+		testSyncCommand, applyFlag, "--adapter", syncUnknownAdapter, testRootFlag, syncHarnessDir,
+	)
+	require.Equal(t, 2, code, "apply unknown adapter exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, testErrorPrefix)
+	assert.NotContains(t, stderr, syncUnknownAdapter)
+	assert.Equal(t, before, treeSnapshot(t, f.root), "apply unknown adapter changed tree")
+	assertInstalledPreserved(t, f, installedBefore)
 }
 
 func TestSyncAllowsUnconfiguredEmptySkillsWithoutProfileOrLock(t *testing.T) {

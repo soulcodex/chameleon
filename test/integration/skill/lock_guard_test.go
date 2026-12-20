@@ -86,12 +86,16 @@ func TestLockRefusesMalformedDuplicateAndUnknownLockWithoutOverwrite(t *testing.
 			f.write(testLockFile, testCase.content)
 			before := f.tree()
 			checkReport := f.check()
-			require.True(t, hasFindingCode(checkReport.Errors, testCase.wantCode),
-				"check errors=%#v want %s", checkReport.Errors, testCase.wantCode)
+			matched := false
 			for _, finding := range checkReport.Errors {
 				assert.NotContains(t, finding.Message, "LOCK_SECRET_MARKER")
 				assert.NotContains(t, finding.Fix, "LOCK_SECRET_MARKER")
+				if finding.Code == testCase.wantCode {
+					matched = true
+					assert.Equal(t, testLockFile, finding.Path, "check finding path for %s", testCase.name)
+				}
 			}
+			assert.True(t, matched, "check errors=%#v want %s", checkReport.Errors, testCase.wantCode)
 			report, err := f.lock(false)
 			require.NoError(t, err)
 			require.True(t, report.HasConflicts(), "lock accepted invalid lock bytes")

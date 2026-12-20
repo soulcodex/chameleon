@@ -53,7 +53,7 @@ func TestCheckDoctorReportMissingModifiedOwnedOutputAndAmbiguityReadOnly(t *test
 	assert.Equal(t, checkOutput, doctorOutput, "check and doctor reports differ")
 	assert.Equal(t, checkReport, doctorReport)
 	require.NotEmpty(t, checkReport.Errors)
-	assert.Equal(t, "opencode.owned_missing", checkReport.Errors[0].Code)
+	assert.Equal(t, applyOwnedMissingCode, checkReport.Errors[0].Code)
 	assert.Equal(t, applyArchitectDiagnosticPath, checkReport.Errors[0].Path)
 	assert.NotNil(t, checkReport.Warnings)
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "missing-output check changed harness")
@@ -65,7 +65,7 @@ func TestCheckDoctorReportMissingModifiedOwnedOutputAndAmbiguityReadOnly(t *test
 		testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
 	)
 	require.Equal(t, 1, code, "modified check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-	assert.Contains(t, stdout, "[opencode.owned_modified]")
+	assert.Contains(t, stdout, applyOwnedModifiedFinding)
 	assert.Contains(t, stdout, applyArchitectDiagnosticPath)
 	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "modified-output check changed target")
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "modified-output check changed harness")
@@ -78,7 +78,7 @@ func TestCheckDoctorReportMissingModifiedOwnedOutputAndAmbiguityReadOnly(t *test
 	)
 	require.Equal(t, 1, code, "ambiguous check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, "[opencode.config_ambiguous]")
-	assert.Contains(t, stdout, "native/opencode")
+	assert.Contains(t, stdout, applyLogicalNamespace)
 	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "ambiguous check changed target")
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "ambiguous check changed harness")
 }

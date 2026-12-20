@@ -24,7 +24,7 @@ func TestApplyAndCheckRefuseSelectedRootAndManagedPathSymlinks(t *testing.T) {
 	)
 	require.Equal(t, 1, code, "symlink root apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, applyPathConflictFinding)
-	assert.Contains(t, stdout, "native/opencode")
+	assert.Contains(t, stdout, applyLogicalNamespace)
 	assert.Equal(t, beforeSource, treeSnapshot(t, f.root), "symlink root apply changed harness")
 	assert.Equal(t, beforeOutside, treeSnapshot(t, outsideRoot), "symlink root apply wrote outside target")
 
@@ -52,4 +52,48 @@ func TestApplyAndCheckRefuseSelectedRootAndManagedPathSymlinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotZero(t, linkInfo.Mode()&os.ModeSymlink, "symlink parent was replaced or followed")
 	assert.Equal(t, beforeOutside, treeSnapshot(t, outsideRoot), "symlink parent apply wrote outside target")
+}
+
+func TestApplyAndCheckRefuseOverlappingSelectedRootsWithoutWrites(t *testing.T) {
+	cases := []struct {
+		name      string
+		targetRel string
+	}{
+		{
+			name:      "source child",
+			targetRel: filepath.ToSlash(filepath.Join(syncHarnessDir, "overlap-child")),
+		},
+		{
+			name: "staging descendant",
+			targetRel: filepath.ToSlash(filepath.Join(
+				syncHarnessDir, syncStateFolder, syncStagingFolder, syncStageAdapter, "overlap-child",
+			)),
+		},
+		{name: "containing parent", targetRel: "."},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newSyncFixture(t)
+			beforeWork := treeSnapshot(t, f.work)
+			beforeRoot := treeSnapshot(t, f.root)
+			code, stdout, stderr := f.run(
+				testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, testCase.targetRel,
+			)
+			require.Equal(t, 1, code, "check overlap exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			require.Empty(t, stderr)
+			assert.Contains(t, stdout, "[opencode.overlap]")
+			assert.Contains(t, stdout, applyLogicalNamespace)
+			assert.Equal(t, beforeWork, treeSnapshot(t, f.work), "check overlap changed work tree")
+			assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "check overlap changed harness")
+
+			code, stdout, stderr = f.run(
+				testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, testCase.targetRel,
+			)
+			require.Equal(t, 1, code, "apply overlap exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			assert.Contains(t, stdout, "[opencode.overlap]")
+			assert.Contains(t, stdout, applyLogicalNamespace)
+			assert.Equal(t, beforeWork, treeSnapshot(t, f.work), "apply overlap changed work tree")
+			assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "apply overlap changed harness")
+		})
+	}
 }

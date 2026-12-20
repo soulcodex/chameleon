@@ -31,4 +31,18 @@ const (
 	applyUnrelatedAgentFile       = "unrelated.md"
 	applyUnrelatedSkillDir        = "unrelated"
 	applyArchitectUpdatedSentinel = "ARCHITECT_BODY_UPDATED_SENTINEL"
+
+	applyCollisionTargetRel    = "collision-target"
+	applyConfigUnsupportedCode = "opencode.config_unsupported"
+	applyOwnedMissingCode      = "opencode.owned_missing"
+	applyOwnedModifiedFinding  = "[opencode.owned_modified]"
+	applyInstructionsPath      = "native/opencode/opencode.jsonc#instructions"
+	applyLogicalNamespace      = "native/opencode"
+	applyUnrelatedServer       = "unrelated-server"
+	applyRemoteMCPURL          = "https://example.invalid/mcp"
+	applyLocalMCPReceiptPath   = "mcp.servers.local-tool"
+	applyRemoteMCPReceiptPath  = "mcp.servers.remote-tool"
+	applyLocalToolJSON         = "\"" + applyLocalTool + "\""
+	applyRemoteToolJSON        = "\"" + applyRemoteTool + "\""
+	receiptFirstFilePrefix     = `"files":[{"path":"`
 )

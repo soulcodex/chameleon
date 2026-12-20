@@ -102,6 +102,7 @@ func TestSyncRefusesMalformedOwnershipReceipt(t *testing.T) {
 	require.Empty(t, stderr)
 	receiptPath := f.stagePath(syncReceiptName)
 	original := []byte(readFile(t, receiptPath))
+	const receiptSecretMarker = "STAGE_RECEIPT_SECRET_MARKER"
 	mutate := func(change func(map[string]any)) []byte {
 		t.Helper()
 		var object map[string]any
@@ -111,6 +112,7 @@ func TestSyncRefusesMalformedOwnershipReceipt(t *testing.T) {
 		require.NoError(t, err)
 		return append(encoded, '\n')
 	}
+	raw := string(original)
 	cases := []struct {
 		name   string
 		mutate func() []byte
@@ -118,15 +120,48 @@ func TestSyncRefusesMalformedOwnershipReceipt(t *testing.T) {
 		{
 			name: "unknown member",
 			mutate: func() []byte {
-				return mutate(func(object map[string]any) { object["unknown"] = true })
+				return mutate(func(object map[string]any) { object["unknown"] = receiptSecretMarker })
 			},
 		},
 		{
 			name: "duplicate member",
 			mutate: func() []byte {
 				return []byte(strings.Replace(
-					string(original), `"schema_version":2`, `"schema_version":2,"schema_version":2`, 1,
+					raw, `"schema_version":2`, `"schema_version":2,"schema_version":2`, 1,
 				))
+			},
+		},
+		{
+			name: "nested duplicate member",
+			mutate: func() []byte {
+				return []byte(strings.Replace(
+					raw, receiptFirstFilePrefix,
+					receiptFirstFilePrefix+receiptSecretMarker+`","path":"`, 1,
+				))
+			},
+		},
+		{
+			name: "escaped nested duplicate member",
+			mutate: func() []byte {
+				return []byte(strings.Replace(
+					raw, receiptFirstFilePrefix,
+					receiptFirstFilePrefix+receiptSecretMarker+`","\u0070ath":"`, 1,
+				))
+			},
+		},
+		{
+			name: "invalid UTF-8",
+			mutate: func() []byte {
+				return []byte(strings.Replace(
+					raw, `"profile":"work"`,
+					`"profile":"`+receiptSecretMarker+"\xff\"", 1,
+				))
+			},
+		},
+		{
+			name: "trailing value",
+			mutate: func() []byte {
+				return []byte(strings.TrimSuffix(raw, "\n") + ` "` + receiptSecretMarker + `"` + "\n")
 			},
 		},
 		{
@@ -150,13 +185,17 @@ func TestSyncRefusesMalformedOwnershipReceipt(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			require.NoError(t, os.WriteFile(receiptPath, testCase.mutate(), 0o644))
+			mutated := testCase.mutate()
+			require.NotEqual(t, string(original), string(mutated), "fixture mutation did not change receipt")
+			require.NoError(t, os.WriteFile(receiptPath, mutated, 0o644))
 			invalidTree := treeSnapshot(t, f.root)
 			code, stdout, stderr := f.run(testSyncCommand, testRootFlag, syncHarnessDir)
 			require.Equal(t, 1, code, "invalid receipt exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 			require.Empty(t, stderr)
 			assert.Contains(t, stdout, "["+codeStageReceipt+"]")
 			assert.Contains(t, stdout, syncCommittedZero)
+			assert.NotContains(t, stdout, receiptSecretMarker)
+			assert.NotContains(t, stderr, receiptSecretMarker)
 			assert.Equal(t, invalidTree, treeSnapshot(t, f.root), "invalid receipt refusal changed tree")
 			assertInstalledPreserved(t, f, installedBefore)
 			require.NoError(t, os.WriteFile(receiptPath, original, 0o644))

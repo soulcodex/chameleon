@@ -23,33 +23,6 @@ func TestPresenceAndStructureOfSkillsLock(t *testing.T) {
 	writeHarnessFile(t, root, testLockFile, `{"schema_version":1,"entries":[]}`)
 	report = runReport(t, root, explicitRoot(root))
 	assert.False(t, report.HasErrors(), "valid empty lock errors = %#v", report.Errors)
-
-	cases := []struct {
-		name     string
-		content  string
-		wantCode string
-	}{
-		{name: "invalid json", content: `{"schema_version":`, wantCode: "lock.invalid_json"},
-		{name: "duplicate object key", content: `{"schema_version":1,"schema_version":1,"entries":[]}`, wantCode: "lock.duplicate_key"},
-		{
-			name:     "schema invalidity with sensitive extra value",
-			content:  `{"schema_version":1,"entries":[],"extra":"LOCK_SECRET_MARKER"}`,
-			wantCode: "lock.schema_invalid",
-		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			writeHarnessFile(t, root, testLockFile, testCase.content)
-			report := runReport(t, root, explicitRoot(root))
-			require.NotEmpty(t, report.Errors)
-			assert.Equal(t, testCase.wantCode, report.Errors[0].Code)
-			assert.Equal(t, testLockFile, report.Errors[0].Path)
-			for _, finding := range report.Errors {
-				assert.NotContains(t, finding.Message, "LOCK_SECRET_MARKER")
-				assert.NotContains(t, finding.Fix, "LOCK_SECRET_MARKER")
-			}
-		})
-	}
 }
 
 func TestMissingDeclaredRuleStillFailsUnderDisabledMarkdownPolicy(t *testing.T) {

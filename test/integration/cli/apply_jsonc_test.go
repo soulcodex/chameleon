@@ -70,13 +70,13 @@ func TestApplyPreservesSharedJSONCUnownedDataAndDetectsOwnedDrift(t *testing.T) 
 	assert.Equal(t, "existing-instruction.md", instructions[0])
 	assert.Equal(t, filepath.ToSlash(filepath.Join(target, syncChameleonName, syncHarnessFolder, testAgentsFile)), instructions[1])
 	servers := syncConfigServers(t, document)
-	assert.Contains(t, servers, "unrelated-server")
+	assert.Contains(t, servers, applyUnrelatedServer)
 	assert.Contains(t, servers, applyLocalTool)
 	assert.Contains(t, servers, applyRemoteTool)
 
 	receiptRaw := readFile(t, findReceiptFile(t, f.root, syncStateFolder))
 	for _, forbidden := range []string{
-		"unrelated-server", "existing-instruction", "1234567890", "9876543210",
+		applyUnrelatedServer, "existing-instruction", "1234567890", "9876543210",
 		"legacy-other", "custom-schema",
 	} {
 		assert.NotContains(t, receiptRaw, forbidden)
@@ -133,7 +133,7 @@ func TestApplyPreservesSharedJSONCUnownedDataAndDetectsOwnedDrift(t *testing.T) 
 	code, stdout, stderr = f.run(testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel)
 	require.Equal(t, 1, code, "owned instruction drift check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, applyDriftFinding)
-	assert.Contains(t, stdout, "native/opencode/opencode.jsonc#instructions")
+	assert.Contains(t, stdout, applyInstructionsPath)
 }
 
 func TestApplyPreservesSemanticallyEqualReceiptBytesAndMode(t *testing.T) {

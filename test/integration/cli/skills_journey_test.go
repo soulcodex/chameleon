@@ -123,8 +123,8 @@ func TestSkillsPublicCLIOfflineJourney(t *testing.T) {
 	skillMD := "---\nname: review\ndescription: CLI fixture\nx-cli-keep: exact\n---\n# Review body\n"
 	writeFile(t, filepath.Join(skillDir, skillQuerySkillFileName), skillMD)
 	writeFile(t, filepath.Join(skillDir, "docs", "guide.md"), skillCLISecretMarker+"\n")
-	writeFile(t, filepath.Join(skillDir, "bin", "run.sh"), fmt.Sprintf(skillCLIScriptBody, markerPath))
-	require.NoError(t, os.Chmod(filepath.Join(skillDir, "bin", "run.sh"), 0o755))
+	writeFile(t, filepath.Join(skillDir, skillQueryBinFolder, "run.sh"), fmt.Sprintf(skillCLIScriptBody, markerPath))
+	require.NoError(t, os.Chmod(filepath.Join(skillDir, skillQueryBinFolder, "run.sh"), 0o755))
 	payloadBefore := map[string]string{
 		"skills/shared/review/SKILL.md":      skillMD,
 		"skills/shared/review/docs/guide.md": skillCLISecretMarker + "\n",
