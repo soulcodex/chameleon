@@ -52,7 +52,7 @@ func TestRendererBindsNativeHarnessRootAfterManagedMarker(t *testing.T) {
 			assert.Equal(t, original, input.AgentsDocument, "renderer changed canonical AGENTS")
 			nativeFile, ok := files["chameleon/harness/"+testAgentsFileName]
 			require.True(t, ok, "missing native AGENTS")
-			expectedRoot := filepath.ToSlash(filepath.Join(input.StageRoot, testChameleonFolder, testHarnessFolder))
+			expectedRoot := filepath.ToSlash(filepath.Join(input.OutputRoot, testChameleonFolder, testHarnessFolder))
 			native := string(nativeFile.Data)
 			assert.NotEqual(t, string(original), native)
 			assert.Contains(t, native, testNativeRootPrefix+"`"+expectedRoot+"`")

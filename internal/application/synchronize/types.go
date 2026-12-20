@@ -84,9 +84,9 @@ type SkillView struct {
 	Files []SkillFile
 }
 
-// RenderInput is the complete portable state supplied to a native view renderer.
+// RenderInput is the complete portable state supplied to one adapter renderer.
 type RenderInput struct {
-	StageRoot      string
+	OutputRoot     string
 	HarnessRoot    string
 	Manifest       harness.Manifest
 	DeclaredAgents []harness.PortableID
@@ -102,17 +102,25 @@ type RenderInput struct {
 	MCP            harness.MCPRegistry
 }
 
-// RenderedFile is one native output file relative to the staging root.
+// RenderedFile is one adapter output file relative to the rendered output root.
 type RenderedFile struct {
 	Path       string
 	Data       []byte
 	Executable bool
 }
 
-// RenderResult carries complete rendered files or diagnostics before writes.
+// RenderResult carries complete rendered files and diagnostics before writes.
 type RenderResult struct {
 	Files    []RenderedFile
 	Findings []diagnostic.Diagnostic
+}
+
+// Prepared is the shared portable planning result consumed by staging and explicit apply.
+type Prepared struct {
+	ManifestAction  *change.Action
+	RoutingActions  []change.Action
+	SelectedProfile string
+	RenderInput     RenderInput
 }
 
 // Store is the confined sync input and ordered commit port.

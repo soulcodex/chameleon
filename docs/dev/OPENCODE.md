@@ -1,11 +1,11 @@
-# OpenCode native staging
+# OpenCode configuration staging and apply
 
-Chameleon's offline `sync` command renders one isolated OpenCode V2 view into
+Chameleon's offline `sync` renders one isolated OpenCode V2 view into
 `<state>/staging/opencode`, adding the configured state folder once. It never
-reads or changes an installed OpenCode config and starts no native process.
+reads or changes installed OpenCode configuration and starts no OpenCode process.
 Settings come only from the manifest `locations.adapters.entries` entry with id
 `opencode`, relative to `locations.adapters.folder`; absence means no policy
-defaults. The accepted native compatibility target is exact OpenCode 2.6.4 in
+defaults. The accepted compatibility target is exact OpenCode 2.6.4 in
 disposable Docker, not a universal 2.x or minimum-version guarantee.
 
 ## Input and selection
@@ -27,12 +27,12 @@ and executable intent; draft/deprecated content does not export.
 
 Routing uses the existing pure planner. `--omit-router-file` persists inline
 mode through the bounded manifest YAML editor; without it the manifest mode is
-honored. Canonical AGENTS is preserved, and its native copy preserves every byte
-outside managed routing markers while defining the concrete copied harness root
-inside them. File mode includes `chameleon/harness/ROUTER.md`; inline mode embeds
-its table and omits that file. Only declared active guidance is copied under its
-source-relative rule container, keeping relative links within the native copied
-harness.
+honored. Canonical AGENTS is preserved, and its OpenCode copy preserves every
+byte outside managed routing markers while defining the concrete copied harness
+root inside them. File mode includes `chameleon/harness/ROUTER.md`; inline mode
+embeds its table and omits that file. Only declared active guidance is copied
+under its source-relative rule container, keeping relative links within the
+copied harness.
 
 ## Rendered layout
 
@@ -47,40 +47,136 @@ harness.
   .chameleon-staging.json           # private content-free receipt
 ```
 
-`opencode.jsonc` has one absolute local instruction entry under the staging root
-for `chameleon/harness/AGENTS.md` and a complete ordered `mcp.servers` object.
-No model, permission allow, enabled flag, `skills.paths`, prompt/permission/
-disable legacy fields or scalar timeout is invented. Local MCP entries emit
+`opencode.jsonc` has one absolute local instruction entry for
+`chameleon/harness/AGENTS.md` and a complete ordered `mcp.servers` object. No
+model, permission allow, enabled flag, `skills.paths`, prompt/permission/disable
+legacy fields or scalar timeout is invented. Local MCP entries emit
 `type: local`, argv `command`, resolved absolute canonical `cwd` when declared,
 `environment` values and explicit `disabled`; remote entries emit
 `type: remote`, `url`, `headers`, explicit `disabled` and `oauth:false` only for
 explicit headers/none auth. Declared literals preserve exact strings, including
 quotes, backslashes and marker-like `{env:...}`/`{file:...}` text. Because
-native 2.6.4 expands env/file tokens before JSON parsing, generated config
+OpenCode 2.6.4 expands env/file tokens before JSON parsing, generated config
 escapes literal token opening braces as JSON Unicode escapes while only declared
 EnvRef `{env:NAME}` markers remain expandable. EnvRef prefixes and generated
 `$schema`, commands, URLs, `cwd` and instruction paths stay literal. Sync never
 reads environment values or files. Header conflicts, unsupported transports or
-unknown native shapes refuse.
+unknown owned shapes refuse.
 
-Agent files emit explicit native `name`, canonical `description`, exact
-canonical body and only declared native policy from adapter settings:
+Agent files emit explicit OpenCode `name`, canonical `description`, exact
+canonical body and only declared policy from adapter settings:
 `agents.<canonical-id>` with `mode` (`primary`, `subagent`, `all`), `model`
 (string or expanded `providerID`/`model`/`variant`) and ordered `permissions`
 (`action`, `resource`, `effect` in `allow`, `ask`, `deny`). Top-level `$schema`
-is accepted and emitted into the generated config when present. Duplicate owned
+is accepted and emitted into a newly created config when present. Duplicate owned
 keys, unknown/legacy fields, invalid types/enums, malformed JSONC or policy for
 an undeclared canonical agent id refuse with fixed value-free diagnostics;
 settings input bytes/comments are preserved because the file is never rewritten.
 
+## Explicit apply and shared configuration
+
+`sync --apply` reconciles one selected current-user OpenCode configuration root.
+A relative explicit `--config-dir` resolves against the invocation directory
+and is cleaned to an absolute identity. Otherwise a nonempty relative or
+absolute `XDG_CONFIG_HOME` resolves against the invocation directory plus
+`opencode`; empty or unset `XDG_CONFIG_HOME` uses the standard current-user home
+plus `.config/opencode` on Linux and macOS. Chameleon does not use
+`os.UserConfigDir` on macOS, expand arbitrary tilde syntax, inherit
+`OPENCODE_CONFIG*` overrides or invent a fallback when home is unavailable.
+`--config-dir` without `--apply` is invalid invocation. Missing target parents
+and root are created exclusively in a finite preflighted chain; source, target
+and staging overlap is refused.
+
+Apply re-renders canonical guidance, agents and selected locked skill resources
+for the actual selected root. It preserves an existing target global `AGENTS.md`
+and all unrelated target files and settings. A new target creates
+`opencode.jsonc`; if both `opencode.json` and `opencode.jsonc` exist, ambiguity
+refuses before writes. An existing shared config keeps its mode, unknown
+preferences, raw JSON numbers, comments, unrelated instruction entries,
+unrelated MCP siblings and `$schema` annotation. Apply edits only one owned
+absolute instruction entry and complete owned `mcp.servers.<id>` objects.
+Ownership digests cover exact owned value spans excluding adjacent container
+trivia, not the whole shared file. Unowned edits and comments remain clean;
+changed owned values/spans, missing entries or duplicate owned identities refuse,
+including equivalent human edits. A complete owned server object's interior is
+owned, not a merge point for user policy.
+
+Additional preserved `skills` sources are never fetched or visited outside the
+selected root. Confined absolute local skill sources are inspected for known ID
+collisions; relative, tilde, external and URL sources remain unvisited and a
+fixed warning reports that they may shadow copied skills when managed skills
+exist. Known selected-root agent/skill/MCP ID collisions and file case conflicts
+refuse. Agent discovery uses explicit frontmatter name else relative-path ID
+across `agent`/`agents` recursively (including hidden paths) and flat
+`mode`/`modes`. Skill discovery uses direct-root Markdown basenames and nested
+`SKILL.md` leaf-directory IDs through depth six, stopping at `SKILL.md`, with
+hidden and ignored directories excluded. Config `agents`/`agent`/`mode` keys
+and legacy root `mcp.<id>` keys collide with matching IDs. Existing
+`mcp.servers` shaped as a direct legacy `type: local`/`remote` server or an
+enabled-only object without `type` is refused rather than migrated; unrelated
+unique siblings are preserved.
+
+## Ownership receipts and failures
+
+Apply stores one ignored private receipt per cleaned absolute source/target pair
+under the configured state folder in `native/opencode/<identity>.json`. The
+identity is a length-framed SHA-256 of source and target paths. The strict JSON
+v2 receipt stores only schema/version, identity digest, selected config
+filename, selected profile, owned files/directories with ordinary modes and
+SHA-256 digests, instruction identity and digest, agent/skill IDs and owned MCP
+key paths with prior digests. It stores no raw OpenCode config, values, secrets
+or another skill lock. Malformed, mismatched or unsupported receipts refuse.
+A changed state folder or source identity has no receipt at its new key, does
+not scan old receipts and cannot adopt matching existing output.
+
+Before first apply, absent receipts and absent or unrelated selected output are
+clean; existing intended owned slots without authority are unmanaged collisions.
+Apply validates all recorded owned files, directories and config spans before
+changing them. It removes only unchanged previously owned stale files or MCP
+objects during explicit apply, including deleted sources or profile switches.
+Shared `agents`/`skills`/`chameleon` parents and the selected root are not wholly
+owned even when created by apply; fully managed guidance and skill payload trees
+and known owned directories remain protected. Empty owned directories may remain
+owned. The shared config file is retained rather than deleted. Unmanaged or
+changed output blocks the entire plan before writes.
+
+Source routing/manifest edits, target directory/file/config writes and the final
+source-state receipt commit through one ordered cross-root plan. Roots use
+stable nonblocking directory locks and all-action preimage checks before content
+writes, then per-action rechecks. The first I/O failure or cancellation stops
+remaining actions and reports root-scoped committed, failed and remaining
+entries without rollback, journals or persisted preimages. Real apply prints a
+fixed stderr notice that OpenCode may reload changed settings and start/connect
+enabled MCPs before calling apply; JSON stdout remains the stable mutation
+report. Dry-run previews the fresh desired export and writes no target, source
+or receipt output.
+
+## Selected-root check and doctor
+
+`check` and `doctor` share one read-only engine and accept `--config-dir` for an
+applied custom root; they add no adapter/profile flags. They inspect the last
+acknowledged receipt-owned output rather than requiring freshness after canonical
+edits; apply dry-run previews the current desired export. Missing or modified
+owned files/directories/config entries, malformed or mismatched receipts,
+selected-root path type/link/case conflicts, config ambiguity, unsupported owned
+structure and unmanaged collisions are errors. Warnings alone exit 0. Checks
+never create directories, receipts, locks or staging files and never invoke
+OpenCode, a server, model or network endpoint. They do not claim final effective
+policy because other OpenCode configuration layers may take precedence.
+
+Diagnostic paths use the stable logical `native/opencode/<selected-root-relative
+file-or-key>` prefix, never an absolute home path. Messages and fixes are fixed
+and value-free; config bodies, parser values, environment values and unrelated
+metadata never appear. Existing portable checks remain.
+
 ## Markdown and staging ownership
 
-Final native Markdown (AGENTS with its copied-root context, router, copied rules,
-generated agents, skill Markdown) is checked against each originating canonical
-source's effective `markdown.max_lines`/exact override. Explicit `max_lines: null`
-disables only line ceilings; schema, native metadata/capability, containment,
-ownership and lock checks remain active. Skill `SKILL.md` metadata is validated
-before export.
+Final rendered Markdown (AGENTS with its copied-root context, router, copied
+rules, generated agents, skill Markdown) is checked against each originating
+canonical source's effective `markdown.max_lines`/exact override. Explicit
+`max_lines: null` disables only line ceilings; schema, metadata/capability,
+containment, ownership and lock checks remain active. Skill `SKILL.md` metadata
+is validated before export.
 
 The sole `TreeSnapshot` preimage validates existing stage components as real
 directories and files. `.chameleon-staging.json` records only schema version,

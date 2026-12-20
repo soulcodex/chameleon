@@ -38,7 +38,7 @@ func TestInitDryRunCreatesNothingForAbsentAndExistingRoots(t *testing.T) {
 	code, stdout, stderr = runPublicCLI(t, binary, work, restricted, testInit, initExistingDir, testDryRunFlag)
 	require.Equal(t, 0, code, "existing dry-run = exit %d stdout %q stderr %q", code, stdout, stderr)
 	require.Empty(t, stderr)
-	assert.Contains(t, stdout, "Dry run: true")
+	assert.Contains(t, stdout, testDryRunText)
 	assert.NotContains(t, stdout, "directory .")
 	assert.Equal(t, before, treeSnapshot(t, root), "dry-run changed existing tree")
 }

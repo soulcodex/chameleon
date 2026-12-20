@@ -3,6 +3,16 @@ package change
 
 import "io/fs"
 
+// Scope identifies which apply root owns one action.
+type Scope string
+
+const (
+	// ScopeSource is the selected portable harness root and its state.
+	ScopeSource Scope = "source"
+	// ScopeTarget is the selected OpenCode configuration root.
+	ScopeTarget Scope = "target"
+)
+
 // Kind classifies one ordered mutation action.
 type Kind string
 
@@ -64,6 +74,7 @@ type TreeSnapshot struct {
 // Action is one ordered plan step with proposed content and expected preimage.
 type Action struct {
 	Kind         Kind
+	Scope        Scope
 	Path         string
 	Target       string
 	Data         []byte
@@ -75,6 +86,7 @@ type Action struct {
 // Summary reports an action without file content.
 type Summary struct {
 	Kind   Kind
+	Scope  Scope
 	Path   string
 	Target string
 }
@@ -94,7 +106,7 @@ type Outcome struct {
 
 // Summarize returns the content-free report of one action.
 func (a Action) Summarize() Summary {
-	return Summary{Kind: a.Kind, Path: a.Path, Target: a.Target}
+	return Summary{Kind: a.Kind, Scope: a.Scope, Path: a.Path, Target: a.Target}
 }
 
 // Summarize converts actions to deterministic content-free summaries.

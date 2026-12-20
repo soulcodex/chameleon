@@ -90,7 +90,7 @@ func loadSnapshot(t *testing.T, root string, selection source.RootSelection) che
 func runReport(t *testing.T, root string, selection source.RootSelection) check.Report {
 	t.Helper()
 	snapshot := loadSnapshot(t, root, selection)
-	report, err := check.New(staticSnapshotSource{snapshot: snapshot}, testPresence{}).Run(context.Background(), check.Request{Root: selection})
+	report, err := check.New(staticSnapshotSource{snapshot: snapshot}, testPresence{}, nil).Run(context.Background(), check.Request{Root: selection})
 	require.NoError(t, err)
 	return report
 }

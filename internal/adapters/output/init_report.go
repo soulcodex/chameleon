@@ -18,6 +18,7 @@ type conflictJSON struct {
 
 type actionJSON struct {
 	Kind   string `json:"kind"`
+	Scope  string `json:"scope,omitempty"`
 	Path   string `json:"path"`
 	Target string `json:"target,omitempty"`
 }
@@ -25,6 +26,7 @@ type actionJSON struct {
 type initReportJSON struct {
 	DryRun    bool           `json:"dry_run"`
 	Conflicts []conflictJSON `json:"conflicts"`
+	Warnings  []conflictJSON `json:"warnings,omitempty"`
 	Proposed  []actionJSON   `json:"proposed"`
 	Committed []actionJSON   `json:"committed"`
 	Failed    []actionJSON   `json:"failed"`
@@ -53,6 +55,9 @@ func renderInitText(report change.Report) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "Dry run: %t\n", report.DryRun)
 	writeConflictSection(&builder, "Conflicts", report.Conflicts)
+	if len(report.Warnings) > 0 {
+		writeConflictSection(&builder, "Warnings", report.Warnings)
+	}
 	writeActionSection(&builder, "Proposed", report.Proposed)
 	writeActionSection(&builder, "Committed", report.Committed)
 	writeActionSection(&builder, "Failed", report.Failed)
@@ -79,18 +84,27 @@ func writeActionSection(builder *strings.Builder, title string, actions []change
 		return
 	}
 	for _, action := range actions {
+		prefix := ""
+		if action.Scope != "" {
+			prefix = "[" + string(action.Scope) + "] "
+		}
 		if action.Target != "" {
-			fmt.Fprintf(builder, "  - %s %s -> %s\n", action.Kind, action.Path, action.Target)
+			fmt.Fprintf(builder, "  - %s%s %s -> %s\n", prefix, action.Kind, action.Path, action.Target)
 			continue
 		}
-		fmt.Fprintf(builder, "  - %s %s\n", action.Kind, action.Path)
+		fmt.Fprintf(builder, "  - %s%s %s\n", prefix, action.Kind, action.Path)
 	}
 }
 
 func renderInitJSON(report change.Report) (string, error) {
+	var warnings []conflictJSON
+	if len(report.Warnings) > 0 {
+		warnings = conflictsJSON(report.Warnings)
+	}
 	return encodeJSON(initReportJSON{
 		DryRun:    report.DryRun,
 		Conflicts: conflictsJSON(report.Conflicts),
+		Warnings:  warnings,
 		Proposed:  actionsJSON(report.Proposed),
 		Committed: actionsJSON(report.Committed),
 		Failed:    actionsJSON(report.Failed),
@@ -114,7 +128,9 @@ func conflictsJSON(conflicts []diagnostic.Diagnostic) []conflictJSON {
 func actionsJSON(actions []change.Summary) []actionJSON {
 	result := make([]actionJSON, 0, len(actions))
 	for _, action := range actions {
-		result = append(result, actionJSON{Kind: string(action.Kind), Path: action.Path, Target: action.Target})
+		result = append(result, actionJSON{
+			Kind: string(action.Kind), Scope: string(action.Scope), Path: action.Path, Target: action.Target,
+		})
 	}
 	return result
 }

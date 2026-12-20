@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/guidance"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -94,9 +95,15 @@ func validAgent(path, id string, status guidance.Status) check.Resource {
 
 func runSnapshot(t *testing.T, snapshot check.Snapshot) check.Report {
 	t.Helper()
-	report, err := check.New(staticSource{snapshot: snapshot}, testPresence{}).Run(context.Background(), check.Request{})
+	report, err := check.New(staticSource{snapshot: snapshot}, testPresence{}, noopInspector{}).Run(context.Background(), check.Request{})
 	require.NoError(t, err)
 	return report
+}
+
+type noopInspector struct{}
+
+func (noopInspector) Inspect(context.Context, check.Snapshot, source.TargetSelection) ([]diagnostic.Diagnostic, error) {
+	return nil, nil
 }
 
 func readyLock() skilldomain.LockState {

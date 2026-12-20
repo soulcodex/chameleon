@@ -121,7 +121,7 @@ func readTestFile(t *testing.T, root, rel string) string {
 func runRoutingCheck(t *testing.T, base, root string) check.Report {
 	t.Helper()
 	validator := testValidator(t)
-	report, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
+	report, err := check.New(filesystem.New(base, validator), testPresence{}, nil).Run(context.Background(), check.Request{
 		Root: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)

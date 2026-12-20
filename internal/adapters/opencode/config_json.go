@@ -19,8 +19,6 @@ const (
 	objectFieldLevel    = 1
 	collectionLevel     = 2
 	serverLevel         = 3
-	serverFieldLevel    = 4
-	arrayElementLevel   = 5
 	nativeFilePrefix    = "{file:"
 	nativeEnvEscape     = `\u007benv:`
 	nativeFileEscape    = `\u007bfile:`
@@ -53,17 +51,21 @@ func nativeScalarJSON(value nativeScalar) string {
 	return prefix[:len(prefix)-1] + marker[1:]
 }
 
-func renderConfigDocument(stageRoot string, settings parsedSettings, servers []nativeServer) []byte {
-	writer := configJSON{}
-	instructionsPath := filepath.ToSlash(filepath.Join(
-		stageRoot, chameleonFolderName, harnessFolderName, harness.AgentsFileName,
+func configInstructionValue(outputRoot string) string {
+	return filepath.ToSlash(filepath.Join(
+		outputRoot, chameleonFolderName, harnessFolderName, harness.AgentsFileName,
 	))
+}
+
+func renderConfigDocument(outputRoot string, settings parsedSettings, servers []nativeServer) []byte {
+	writer := configJSON{}
+	instructionPath := configInstructionValue(outputRoot)
 	writer.line(documentLevel, "{")
 	if settings.HasSchema {
 		writer.line(objectFieldLevel, jsonString(fieldSchema)+": "+jsonString(settings.Schema)+",")
 	}
 	writer.line(objectFieldLevel, jsonString(fieldInstructions)+": [")
-	writer.line(collectionLevel, jsonString(instructionsPath))
+	writer.line(collectionLevel, jsonString(instructionPath))
 	writer.line(objectFieldLevel, "],")
 	writer.line(objectFieldLevel, jsonString(fieldMCP)+": {")
 	if len(servers) == 0 {
@@ -71,7 +73,11 @@ func renderConfigDocument(stageRoot string, settings parsedSettings, servers []n
 	} else {
 		writer.line(collectionLevel, jsonString(fieldServers)+": {")
 		for index, server := range servers {
-			writeNativeServer(&writer, server, index == len(servers)-1)
+			suffix := ","
+			if index == len(servers)-1 {
+				suffix = ""
+			}
+			writer.line(serverLevel, jsonString(string(server.ID))+": "+string(renderServerValue(server))+suffix)
 		}
 		writer.line(collectionLevel, "}")
 	}
@@ -80,65 +86,68 @@ func renderConfigDocument(stageRoot string, settings parsedSettings, servers []n
 	return []byte(writer.builder.String())
 }
 
-func writeNativeServer(writer *configJSON, server nativeServer, last bool) {
-	writer.line(serverLevel, jsonString(string(server.ID))+": {")
-	if server.Type == transportLocal {
-		writeLocalServer(writer, server)
-	} else {
-		writeRemoteServer(writer, server)
-	}
-	closeSuffix := ","
-	if last {
-		closeSuffix = ""
-	}
-	writer.line(serverLevel, "}"+closeSuffix)
-}
-
-func writeLocalServer(writer *configJSON, server nativeServer) {
-	writer.line(serverFieldLevel, jsonString(fieldType)+": "+jsonString(transportLocal)+",")
-	writer.line(serverFieldLevel, jsonString(fieldCommand)+": [")
-	for index, part := range server.Command {
-		suffix := ","
-		if index == len(server.Command)-1 {
-			suffix = ""
+func renderServerValue(server nativeServer) []byte {
+	var builder strings.Builder
+	builder.WriteString("{")
+	writeField := func(index int, name, value string) {
+		if index > 0 {
+			builder.WriteByte(',')
 		}
-		writer.line(arrayElementLevel, jsonString(part)+suffix)
+		builder.WriteString(jsonString(name))
+		builder.WriteByte(':')
+		builder.WriteString(value)
 	}
-	writer.line(serverFieldLevel, "],")
-	if server.HasCwd {
-		writer.line(serverFieldLevel, jsonString(fieldCwd)+": "+jsonString(server.Cwd)+",")
+	if server.Type == transportLocal {
+		writeField(0, fieldType, jsonString(transportLocal))
+		command := make([]string, 0, len(server.Command))
+		for _, part := range server.Command {
+			command = append(command, jsonString(part))
+		}
+		writeField(1, fieldCommand, "["+strings.Join(command, ",")+"]")
+		fields := 2
+		if server.HasCwd {
+			writeField(fields, fieldCwd, jsonString(server.Cwd))
+			fields++
+		}
+		if len(server.Environment) > 0 {
+			writeField(fields, fieldEnvironment, renderStringMapValue(server.Environment))
+			fields++
+		}
+		writeField(fields, fieldDisabled, strconv.FormatBool(server.Disabled))
+	} else {
+		writeField(0, fieldType, jsonString(transportRemote))
+		writeField(1, fieldURL, jsonString(server.URL))
+		fields := 2
+		if len(server.Headers) > 0 {
+			writeField(fields, fieldHeaders, renderStringMapValue(server.Headers))
+			fields++
+		}
+		if server.OAuthFalse {
+			writeField(fields, fieldOAuth, "false")
+			fields++
+		}
+		writeField(fields, fieldDisabled, strconv.FormatBool(server.Disabled))
 	}
-	if len(server.Environment) > 0 {
-		writeStringMap(writer, serverFieldLevel, fieldEnvironment, server.Environment)
-	}
-	writer.line(serverFieldLevel, jsonString(fieldDisabled)+": "+strconv.FormatBool(server.Disabled))
+	builder.WriteString("}")
+	return []byte(builder.String())
 }
 
-func writeRemoteServer(writer *configJSON, server nativeServer) {
-	writer.line(serverFieldLevel, jsonString(fieldType)+": "+jsonString(transportRemote)+",")
-	writer.line(serverFieldLevel, jsonString(fieldURL)+": "+jsonString(server.URL)+",")
-	if len(server.Headers) > 0 {
-		writeStringMap(writer, serverFieldLevel, fieldHeaders, server.Headers)
-	}
-	if server.OAuthFalse {
-		writer.line(serverFieldLevel, jsonString(fieldOAuth)+": false,")
-	}
-	writer.line(serverFieldLevel, jsonString(fieldDisabled)+": "+strconv.FormatBool(server.Disabled))
-}
-
-func writeStringMap(writer *configJSON, level int, field string, values map[string]nativeScalar) {
+func renderStringMapValue(values map[string]nativeScalar) string {
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	writer.line(level, jsonString(field)+": {")
+	var builder strings.Builder
+	builder.WriteByte('{')
 	for index, key := range keys {
-		suffix := ","
-		if index == len(keys)-1 {
-			suffix = ""
+		if index > 0 {
+			builder.WriteByte(',')
 		}
-		writer.line(level+1, jsonString(key)+": "+nativeScalarJSON(values[key])+suffix)
+		builder.WriteString(jsonString(key))
+		builder.WriteByte(':')
+		builder.WriteString(nativeScalarJSON(values[key]))
 	}
-	writer.line(level, "},")
+	builder.WriteByte('}')
+	return builder.String()
 }

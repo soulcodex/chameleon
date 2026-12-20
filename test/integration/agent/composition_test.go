@@ -53,7 +53,7 @@ func TestAddCustomAgentDraftPreservesRoutingAndMembership(t *testing.T) {
 	assert.Equal(t, routerBefore, readTestFile(t, root, testRouterRoot), "agent add changed root routing files")
 	assert.Equal(t, testOldDefaultAgent, readTestFile(t, root, "agents/old.md"), "agent add moved or changed old default container source")
 	assert.Equal(t, unrelated, readTestFile(t, root, testRolesFolder+"/unrelated.md"), "agent add adopted or changed unrelated discovered source")
-	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}, nil).Run(context.Background(), check.Request{
 		Root: source.RootSelection{Explicit: true, Path: root},
 	})
 	require.NoError(t, err)

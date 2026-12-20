@@ -11,6 +11,7 @@ import (
 type Report struct {
 	DryRun    bool
 	Conflicts []diagnostic.Diagnostic
+	Warnings  []diagnostic.Diagnostic
 	Proposed  []Summary
 	Committed []Summary
 	Failed    []Summary
@@ -24,7 +25,7 @@ func (r Report) HasConflicts() bool {
 
 // Renderable reports whether a report carries user-visible outcome state.
 func (r Report) Renderable() bool {
-	return r.DryRun || r.HasConflicts() || len(r.Proposed) > 0 ||
+	return r.DryRun || r.HasConflicts() || len(r.Warnings) > 0 || len(r.Proposed) > 0 ||
 		len(r.Committed) > 0 || len(r.Failed) > 0 || len(r.Remaining) > 0
 }
 

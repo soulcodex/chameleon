@@ -4,12 +4,16 @@ import (
 	"context"
 
 	"github.com/soulcodex/chameleon/internal/application/agent"
+	"github.com/soulcodex/chameleon/internal/application/apply"
 	"github.com/soulcodex/chameleon/internal/application/change"
+	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
 	"github.com/soulcodex/chameleon/internal/application/rule"
 	"github.com/soulcodex/chameleon/internal/application/skill"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/application/synchronize"
+	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 )
 
 type noopInitializer struct{}
@@ -96,6 +100,18 @@ type noopSync struct{}
 
 func (noopSync) Sync(context.Context, synchronize.Request) (change.Report, error) {
 	return change.Report{}, nil
+}
+
+type noopApply struct{}
+
+func (noopApply) Apply(context.Context, apply.Request) (change.Report, error) {
+	return change.Report{}, nil
+}
+
+type noopInspector struct{}
+
+func (noopInspector) Inspect(context.Context, check.Snapshot, source.TargetSelection) ([]diagnostic.Diagnostic, error) {
+	return nil, nil
 }
 
 type noopSkills struct{}

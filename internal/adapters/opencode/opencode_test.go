@@ -115,7 +115,7 @@ func validRenderInput(t *testing.T) synchronize.RenderInput {
 	harnessRoot := filepath.Join(t.TempDir(), testHarnessFolder)
 	settings := testSettingsJSONC()
 	return synchronize.RenderInput{
-		StageRoot:      stageRoot,
+		OutputRoot:     stageRoot,
 		HarnessRoot:    harnessRoot,
 		Manifest:       harness.Manifest{Markdown: testPolicy()},
 		DeclaredAgents: []harness.PortableID{testAgentID, testDraftAgentID},
@@ -225,7 +225,7 @@ func TestRendererSerializesPolicyConfigAndMCPWithLiteralEnvRefs(t *testing.T) {
 	instructions, ok := document["instructions"].([]any)
 	require.True(t, ok)
 	require.Len(t, instructions, 1)
-	expectedInstruction := filepath.ToSlash(filepath.Join(input.StageRoot, testChameleonFolder, testHarnessFolder, "AGENTS.md"))
+	expectedInstruction := filepath.ToSlash(filepath.Join(input.OutputRoot, testChameleonFolder, testHarnessFolder, "AGENTS.md"))
 	assert.Equal(t, expectedInstruction, instructions[0])
 
 	mcp, ok := document["mcp"].(map[string]any)

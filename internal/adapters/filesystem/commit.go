@@ -59,37 +59,59 @@ func (m *Mutator) Commit(ctx context.Context, rootPath string, plan change.Plan)
 		return outcome, err
 	}
 	defer func() { _ = lockFile.Close() }()
-	if err := precommitSnapshots(ctx, root, actions, start, &outcome); err != nil {
+	if err := commitActionSequence(ctx, func(change.Action) *os.Root { return root }, actions, start, &outcome); err != nil {
 		return outcome, err
-	}
-	for index := start; index < len(actions); index++ {
-		if err := ctx.Err(); err != nil {
-			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index:])...)
-			return outcome, err
-		}
-		action := actions[index]
-		if err := verifySnapshot(root, action); err != nil {
-			outcome.Failed = append(outcome.Failed, action.Summarize())
-			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
-			return outcome, err
-		}
-		if err := applyAction(root, action); err != nil {
-			outcome.Failed = append(outcome.Failed, action.Summarize())
-			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
-			return outcome, err
-		}
-		outcome.Committed = append(outcome.Committed, action.Summarize())
 	}
 	return outcome, nil
 }
 
-func precommitSnapshots(ctx context.Context, root *os.Root, actions []change.Action, start int, outcome *change.Outcome) error {
+type actionRootResolver func(change.Action) *os.Root
+
+func commitActionSequence(
+	ctx context.Context,
+	rootFor actionRootResolver,
+	actions []change.Action,
+	start int,
+	outcome *change.Outcome,
+) error {
+	if err := precommitSnapshots(ctx, rootFor, actions, start, outcome); err != nil {
+		return err
+	}
+	for index := start; index < len(actions); index++ {
+		if err := ctx.Err(); err != nil {
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index:])...)
+			return err
+		}
+		action := actions[index]
+		root := rootFor(action)
+		if err := verifySnapshot(root, action); err != nil {
+			outcome.Failed = append(outcome.Failed, action.Summarize())
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
+			return err
+		}
+		if err := applyAction(root, action); err != nil {
+			outcome.Failed = append(outcome.Failed, action.Summarize())
+			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[index+1:])...)
+			return err
+		}
+		outcome.Committed = append(outcome.Committed, action.Summarize())
+	}
+	return nil
+}
+
+func precommitSnapshots(
+	ctx context.Context,
+	rootFor actionRootResolver,
+	actions []change.Action,
+	start int,
+	outcome *change.Outcome,
+) error {
 	for index := start; index < len(actions); index++ {
 		if err := ctx.Err(); err != nil {
 			outcome.Remaining = append(outcome.Remaining, change.Summarize(actions[start:])...)
 			return err
 		}
-		if err := verifySnapshot(root, actions[index]); err != nil {
+		if err := verifySnapshot(rootFor(actions[index]), actions[index]); err != nil {
 			outcome.Failed = append(outcome.Failed, actions[index].Summarize())
 			for other := start; other < len(actions); other++ {
 				if other != index {

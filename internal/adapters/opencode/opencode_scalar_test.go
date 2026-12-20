@@ -26,7 +26,7 @@ const (
 
 func TestRendererProtectsLiteralNativeConfigScalars(t *testing.T) {
 	input := validRenderInput(t)
-	input.StageRoot = filepath.Join(t.TempDir(), testScalarStageToken, "opencode")
+	input.OutputRoot = filepath.Join(t.TempDir(), testScalarStageToken, "opencode")
 	input.HarnessRoot = filepath.Join(t.TempDir(), testScalarHarnessToken, testHarnessFolder)
 	input.Settings = []byte(`{"$schema":"https://opencode.ai/config.json?value={env:PROBE_LITERAL_VALUE}","agents":{"expected-id":{"mode":"subagent"}}}`)
 	input.MCP = harness.MCPRegistry{Servers: []harness.MCPServer{
@@ -79,7 +79,7 @@ func TestRendererProtectsLiteralNativeConfigScalars(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, instructions, 1)
 	assert.Equal(t, filepath.ToSlash(filepath.Join(
-		input.StageRoot, testChameleonFolder, testHarnessFolder, "AGENTS.md",
+		input.OutputRoot, testChameleonFolder, testHarnessFolder, "AGENTS.md",
 	)), instructions[0])
 	mcp, ok := document["mcp"].(map[string]any)
 	require.True(t, ok)

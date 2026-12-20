@@ -51,7 +51,7 @@ func TestSyncRegistersAlternateNestedSourcePreservingMetadataBodyModeAndNoOp(t *
 	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "source mode after sync")
 	assert.Equal(t, agentsBefore, readTestFile(t, root, testAgentsRoot), testSyncRoutingFilesChanged)
 	assert.Equal(t, routerBefore, readTestFile(t, root, testRouterRoot), testSyncRoutingFilesChanged)
-	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}, nil).Run(context.Background(), check.Request{Root: selection})
 	require.NoError(t, err)
 	assert.False(t, checkReport.HasErrors())
 	assert.Empty(t, checkReport.Warnings)

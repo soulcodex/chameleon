@@ -112,11 +112,11 @@ func TestSkillsQueryListAndInspectPublicCLIOfflineJourney(t *testing.T) {
 	invalidInspect := h.run(skillCLICommand, skillQueryInspectCommand, "malformed", testRootFlag, testHarnessDir)
 	require.Equal(t, 2, invalidInspect.code, "invalid inspect exit=%d stdout=%q stderr=%q", invalidInspect.code, invalidInspect.stdout, invalidInspect.stderr)
 	assert.Empty(t, invalidInspect.stdout)
-	assert.Contains(t, invalidInspect.stderr, "Error:")
+	assert.Contains(t, invalidInspect.stderr, testErrorPrefix)
 	badRoot := h.run(skillCLICommand, skillQueryListCommand, testRootFlag, "absent-root")
 	require.Equal(t, 2, badRoot.code, "bad root exit=%d stdout=%q stderr=%q", badRoot.code, badRoot.stdout, badRoot.stderr)
 	assert.Empty(t, badRoot.stdout)
-	assert.Contains(t, badRoot.stderr, "Error:")
+	assert.Contains(t, badRoot.stderr, testErrorPrefix)
 	assert.Equal(t, h.beforeQueries, treeSnapshot(t, h.rootPath), "read-only query changed tree")
 	h.assertOfflineSentinels()
 }

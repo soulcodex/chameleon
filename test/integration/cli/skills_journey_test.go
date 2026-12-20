@@ -121,7 +121,7 @@ func TestSkillsPublicCLIOfflineJourney(t *testing.T) {
 	routerBefore := readFile(t, filepath.Join(root, skillCLIRouterPath))
 	skillDir := filepath.Join(root, "skills", scopeSharedID, reviewSkillPath)
 	skillMD := "---\nname: review\ndescription: CLI fixture\nx-cli-keep: exact\n---\n# Review body\n"
-	writeFile(t, filepath.Join(skillDir, "SKILL.md"), skillMD)
+	writeFile(t, filepath.Join(skillDir, skillQuerySkillFileName), skillMD)
 	writeFile(t, filepath.Join(skillDir, "docs", "guide.md"), skillCLISecretMarker+"\n")
 	writeFile(t, filepath.Join(skillDir, "bin", "run.sh"), fmt.Sprintf(skillCLIScriptBody, markerPath))
 	require.NoError(t, os.Chmod(filepath.Join(skillDir, "bin", "run.sh"), 0o755))
@@ -219,7 +219,7 @@ func TestSkillsPublicCLIOfflineJourney(t *testing.T) {
 
 	deleteProfile := withRoot(skillProfileCommand, skillProfileDelete, scopeTeamProfile)
 	require.Equal(t, 0, deleteProfile.code, "profile delete = exit %d stdout %q stderr %q", deleteProfile.code, deleteProfile.stdout, deleteProfile.stderr)
-	assert.Equal(t, skillMD, readFile(t, filepath.Join(skillDir, "SKILL.md")))
+	assert.Equal(t, skillMD, readFile(t, filepath.Join(skillDir, skillQuerySkillFileName)))
 	deleteScope := withRoot(scopeCLICommand, scopeDelete, scopeCustomID)
 	require.Equal(t, 0, deleteScope.code, "scope delete = exit %d stdout %q stderr %q", deleteScope.code, deleteScope.stdout, deleteScope.stderr)
 	assert.Equal(t, agentsBefore, readFile(t, filepath.Join(root, skillCLIAgentsPath)))

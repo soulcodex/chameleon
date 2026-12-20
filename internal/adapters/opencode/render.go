@@ -30,8 +30,26 @@ type builtFile struct {
 	markdown   bool
 }
 
+type renderedConfig struct {
+	Filename         string
+	Data             []byte
+	InstructionPath  string
+	InstructionValue string
+	MCPServers       []renderedConfigServer
+}
+
+type renderedConfigServer struct {
+	ID    harness.PortableID
+	Value []byte
+}
+
 // Render validates settings, agents, skills, MCP declarations and final Markdown budgets.
 func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResult, error) {
+	result, _, err := r.render(input)
+	return result, err
+}
+
+func (r *Renderer) render(input synchronize.RenderInput) (synchronize.RenderResult, *renderedConfig, error) {
 	findings := make([]diagnostic.Diagnostic, 0)
 	settings := parsedSettings{Agents: make(map[harness.PortableID]agentPolicy)}
 	if input.HasSettings {
@@ -41,7 +59,7 @@ func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResu
 		}
 		parsed, settingFindings := parseSettings(input.Settings, settingsPath, declaredAgentSet(input))
 		if len(settingFindings) > 0 {
-			return synchronize.RenderResult{Findings: settingFindings}, nil
+			return synchronize.RenderResult{Findings: settingFindings}, nil, nil
 		}
 		settings = parsed
 	}
@@ -49,7 +67,8 @@ func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResu
 		findings = append(findings, outputFinding(harness.ManifestFileName))
 	}
 	built := make([]builtFile, 0)
-	nativeRoot := filepath.ToSlash(filepath.Join(input.StageRoot, chameleonFolderName, harnessFolderName))
+	outputRoot := input.OutputRoot
+	nativeRoot := filepath.ToSlash(filepath.Join(outputRoot, chameleonFolderName, harnessFolderName))
 	nativeAgents, bound := routeradapter.Renderer{}.BindNativeHarnessRoot(input.AgentsDocument, nativeRoot)
 	if bound {
 		built = append(built, builtFile{
@@ -76,21 +95,34 @@ func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResu
 	built = append(built, renderRules(input.Rules, &findings)...)
 	agentFiles, err := renderAgents(input.Agents, settings, &findings)
 	if err != nil {
-		return synchronize.RenderResult{}, err
+		return synchronize.RenderResult{}, nil, err
 	}
 	built = append(built, agentFiles...)
 	built = append(built, renderSkills(input.Skills, &findings)...)
 	servers, mcpFindings := convertMCPServers(input.MCP, input.HarnessRoot)
 	findings = append(findings, mcpFindings...)
+	var ownershipConfig *renderedConfig
 	if len(mcpFindings) == 0 {
-		built = append(built, builtFile{
-			path: configFileName,
-			data: renderConfigDocument(input.StageRoot, settings, servers),
-		})
+		configData := renderConfigDocument(outputRoot, settings, servers)
+		built = append(built, builtFile{path: configFileName, data: configData})
+		configServers := make([]renderedConfigServer, 0, len(servers))
+		for _, server := range servers {
+			configServers = append(configServers, renderedConfigServer{
+				ID:    server.ID,
+				Value: renderServerValue(server),
+			})
+		}
+		ownershipConfig = &renderedConfig{
+			Filename:         configFileName,
+			Data:             configData,
+			InstructionPath:  harnessPrefix + harness.AgentsFileName,
+			InstructionValue: configInstructionValue(outputRoot),
+			MCPServers:       configServers,
+		}
 	}
 	findings = append(findings, markdownBudgetFindings(input.Manifest.Markdown, built)...)
 	if diagnostic.HasErrors(findings) {
-		return synchronize.RenderResult{Findings: findings}, nil
+		return synchronize.RenderResult{Findings: findings}, nil, nil
 	}
 	sort.SliceStable(built, func(i, j int) bool { return built[i].path < built[j].path })
 	files := make([]synchronize.RenderedFile, 0, len(built))
@@ -101,7 +133,7 @@ func (r *Renderer) Render(input synchronize.RenderInput) (synchronize.RenderResu
 			Executable: file.executable,
 		})
 	}
-	return synchronize.RenderResult{Files: files}, nil
+	return synchronize.RenderResult{Files: files}, ownershipConfig, nil
 }
 
 func declaredAgentSet(input synchronize.RenderInput) map[harness.PortableID]bool {

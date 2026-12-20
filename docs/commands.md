@@ -52,16 +52,16 @@ rollback and does not restore stale preimages.
 ### Offline validation
 
 ```bash
-chameleon check [--root <dir>] [--format text|json]
-chameleon doctor [--root <dir>] [--format text|json]
+chameleon check [--root <dir>] [--config-dir <dir>] [--format text|json]
+chameleon doctor [--root <dir>] [--config-dir <dir>] [--format text|json]
 ```
 
-`check` and `doctor` share one offline read-only validation engine over the
-manifest, declared rule/agent sources, full local and installed remote skill
-payloads, present `AGENTS.md`/`ROUTER.md`, readable adapter settings, MCP
-syntax/environment-name presence and `chameleon.skills.lock.json`, reporting
-lock, metadata, resource and budget findings. They never write, stage, launch
-processes, connect, read `.env`/OAuth stores or resolve credential values.
+`check` and `doctor` share one offline read-only engine. They validate the
+manifest, declared rules/agents, local and installed remote skills, present
+`AGENTS.md`/`ROUTER.md`, readable adapter settings, MCP syntax/env presence and
+the lock, and inspect the selected OpenCode configuration root (`--config-dir`,
+or XDG/home default) read-only: recorded output, receipts, collisions and
+ambiguity report without writing, starting processes or claiming policy.
 `--format` defaults to `text`.
 
 ### Rule sources
@@ -205,21 +205,21 @@ bodies, secrets or profile needs; `enable`/`disable` edit only intent, preserve 
 bytes, no-op exactly and never relock drift. Contracts: [lock](dev/SKILLS_LOCK.md),
 [acquisition](dev/SKILLS_ACQUISITION.md) and [organization](dev/SKILLS_ORGANIZATION.md).
 
-### Offline OpenCode native staging
+### Offline OpenCode staging and apply
 
 ```bash
-chameleon sync [--adapter opencode] [--profile <profile>] [--omit-router-file] [--dry-run] [--format text|json]
+chameleon sync [--adapter opencode] [--profile <profile>] [--omit-router-file] [--dry-run] [--apply] [--config-dir <dir>] [--format text|json]
 ```
 
-`sync` defaults to `opencode`; unknown adapters refuse without effects. It validates all
-sources before one fail-fast plan, reconciles routing and stages `<state>/staging/opencode`:
-`opencode.jsonc`, `agents/<id>.md`, selected `skills/<id>/`, `chameleon/harness/AGENTS.md`,
-file-mode `ROUTER.md` and active guidance. `--profile` selects declared locked payloads without
-relock/latest/write; manifest or persisted `--omit-router-file` mode applies; `--dry-run` writes
-nothing and installed config/OpenCode stay untouched. Manifest `opencode` adapter settings allow
-`$schema` and `agents.<canonical-id>` `mode`/`model`/`permissions`; ordered `mcp.servers` keep
-literals exact, expand only EnvRef `{env:NAME}`, resolve cwd and emit `disabled` and
-`oauth:false` only for headers/none. Budgets/ownership: [OpenCode staging](dev/OPENCODE.md).
+`sync` defaults to `opencode`; unknown adapters refuse without effects. Ordinary sync
+validates selected locked payloads, reconciles routing and stages a fresh view under
+`<state>/staging/opencode` without reading installed OpenCode configuration. Explicit
+`--apply` reconciles one selected OpenCode configuration root (`--config-dir`, nonempty
+`XDG_CONFIG_HOME/opencode`, or `$HOME/.config/opencode`); `--config-dir` requires `--apply`.
+Apply preserves unrelated JSONC comments/values and shared-file mode, refuses collisions and
+changed recorded output, removes only unchanged recorded stale output, and commits a private
+receipt last. Dry-run writes nothing; real apply prints the reload/MCP notice on stderr.
+Configuration details: [OpenCode configuration](dev/OPENCODE.md).
 
 ### Shared mutation and root selection
 

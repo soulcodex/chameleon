@@ -25,7 +25,7 @@ func TestSyncDryRunRealRepeatAndIsolatedNativeView(t *testing.T) {
 	code, stdout, stderr := f.run(testSyncCommand, testDryRunFlag, testRootFlag, syncHarnessDir)
 	require.Equal(t, 0, code, "dry-run exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	require.Empty(t, stderr)
-	assert.Contains(t, stdout, "Dry run: true")
+	assert.Contains(t, stdout, testDryRunText)
 	assert.Contains(t, stdout, "Proposed (")
 	assert.NotContains(t, stdout, syncProposedZero)
 	assert.Equal(t, rootBefore, treeSnapshot(t, f.root), "dry-run changed root tree")
@@ -152,7 +152,7 @@ func TestSyncDryRunRealRepeatAndIsolatedNativeView(t *testing.T) {
 	assert.False(t, containsExpandedToken(stageTree), "expanded environment value leaked to staging")
 	receiptBytes := f.readStage(syncReceiptName)
 	for _, forbidden := range []string{
-		"ARCHITECT_BODY_SENTINEL", "ANTI_SLOP_BODY_SENTINEL", "SYNC_OUTSIDE_",
+		syncArchitectSentinel, "ANTI_SLOP_BODY_SENTINEL", "SYNC_OUTSIDE_",
 		"Bearer", syncExpandedToken, "echo fixture",
 	} {
 		assert.NotContains(t, receiptBytes, forbidden)

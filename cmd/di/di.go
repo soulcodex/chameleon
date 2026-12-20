@@ -11,13 +11,14 @@ import (
 	githubadapter "github.com/soulcodex/chameleon/internal/adapters/github"
 	manifestadapter "github.com/soulcodex/chameleon/internal/adapters/manifest"
 	markdownadapter "github.com/soulcodex/chameleon/internal/adapters/markdown"
-	"github.com/soulcodex/chameleon/internal/adapters/opencode"
+	opencodeadapter "github.com/soulcodex/chameleon/internal/adapters/opencode"
 	"github.com/soulcodex/chameleon/internal/adapters/output"
 	"github.com/soulcodex/chameleon/internal/adapters/presence"
 	routeradapter "github.com/soulcodex/chameleon/internal/adapters/router"
 	"github.com/soulcodex/chameleon/internal/adapters/schema"
 	"github.com/soulcodex/chameleon/internal/application"
 	"github.com/soulcodex/chameleon/internal/application/agent"
+	"github.com/soulcodex/chameleon/internal/application/apply"
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/initialize"
 	"github.com/soulcodex/chameleon/internal/application/mcp"
@@ -48,8 +49,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	environment := presence.New()
 	source := filesystem.New(cwd, validator)
-	checker := check.New(source, environment)
 	mutator := filesystem.NewMutator(cwd, validator)
+	checker := check.New(source, environment, opencodeadapter.NewInspector(mutator, cwd))
 	generator := manifestadapter.NewGenerator(info.SchemaSource, validator)
 	renderer := output.New(stdout)
 	routerRenderer := routeradapter.New()
@@ -72,14 +73,23 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	lockCodec := manifestadapter.NewLockCodec(validator)
 	acquisition := githubadapter.New(nil)
 	skills := skill.NewService(mutator, mutator, skillEditor, lockCodec, acquisition)
+	openCodeRenderer := opencodeadapter.NewRenderer()
+	targetPlanner := opencodeadapter.NewPlanner(mutator, openCodeRenderer, cwd)
 	syncService := synchronize.NewService(
 		mutator,
 		routerPlanner,
 		editor,
-		opencode.NewRenderer(),
+		openCodeRenderer,
 		environment,
 	)
+	applyService := apply.NewService(
+		mutator,
+		routerPlanner,
+		editor,
+		environment,
+		targetPlanner,
+	)
 	identity := application.Identity{Product: application.ProductName, Version: info.Version, Source: info.Source}
-	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, syncService, renderer, stdin, stdout, stderr)
+	cli := cobracli.New(identity, checker, initializer, rules, agents, mcps, mcpList, skills, skills, skills, syncService, applyService, renderer, stdin, stdout, stderr)
 	return cli.Run(ctx, args)
 }

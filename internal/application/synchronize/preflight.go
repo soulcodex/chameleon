@@ -16,10 +16,20 @@ func syncConflict(code, path, message, fix string) diagnostic.Diagnostic {
 }
 
 func baseConflicts(snapshot Snapshot) []diagnostic.Diagnostic {
+	return snapshotBaseConflicts(snapshot, true)
+}
+
+func sourceBaseConflicts(snapshot Snapshot) []diagnostic.Diagnostic {
+	return snapshotBaseConflicts(snapshot, false)
+}
+
+func snapshotBaseConflicts(snapshot Snapshot, includeStage bool) []diagnostic.Diagnostic {
 	conflicts := diagnostic.Errors(snapshot.ManifestFindings)
 	conflicts = append(conflicts, diagnostic.Errors(snapshot.ResourceFindings)...)
 	conflicts = append(conflicts, diagnostic.Errors(snapshot.SkillCategoryFindings)...)
-	conflicts = append(conflicts, diagnostic.Errors(snapshot.Stage.Findings)...)
+	if includeStage {
+		conflicts = append(conflicts, diagnostic.Errors(snapshot.Stage.Findings)...)
+	}
 	if !snapshot.ManifestValid && len(conflicts) == 0 {
 		conflicts = append(conflicts, syncConflict(
 			codeManifestInvalid, manifestName, messageManifestInvalid, fixManifestInvalid,

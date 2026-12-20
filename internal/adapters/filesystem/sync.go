@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/soulcodex/chameleon/internal/application/check"
+	"github.com/soulcodex/chameleon/internal/application/source"
 	syncapp "github.com/soulcodex/chameleon/internal/application/synchronize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -14,10 +15,19 @@ import (
 
 // LoadSync reads the complete confined sync input, selected skill scans and stage preimages.
 func (m *Mutator) LoadSync(ctx context.Context, request syncapp.LoadRequest) (syncapp.Snapshot, error) {
+	return m.loadSourceSnapshot(ctx, request.Selection, true)
+}
+
+// LoadApply reads the confined source input needed for explicit apply without reading staging state.
+func (m *Mutator) LoadApply(ctx context.Context, selection source.RootSelection) (syncapp.Snapshot, error) {
+	return m.loadSourceSnapshot(ctx, selection, false)
+}
+
+func (m *Mutator) loadSourceSnapshot(ctx context.Context, selection source.RootSelection, includeStage bool) (syncapp.Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return syncapp.Snapshot{}, err
 	}
-	rootPath, root, err := openSelectedHarnessRoot(request.Selection, m.cwd)
+	rootPath, root, err := openSelectedHarnessRoot(selection, m.cwd)
 	if err != nil {
 		return syncapp.Snapshot{}, err
 	}
@@ -87,6 +97,9 @@ func (m *Mutator) LoadSync(ctx context.Context, request syncapp.LoadRequest) (sy
 		return syncapp.Snapshot{}, err
 	}
 	snapshot.MCPDirectoryStates = states
+	if !includeStage {
+		return snapshot, nil
+	}
 	stage, err := inspectSyncStage(ctx, root, loaded.Manifest.Locations.State)
 	if err != nil {
 		return syncapp.Snapshot{}, err

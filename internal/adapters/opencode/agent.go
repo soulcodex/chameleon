@@ -1,4 +1,4 @@
-// Package opencode renders capability-checked native OpenCode V2 views.
+// Package opencode renders and reconciles OpenCode configuration views.
 package opencode
 
 import (
@@ -79,9 +79,9 @@ func renderAgentMarkdown(agent synchronize.AgentSource, policy agentPolicy) ([]b
 		return nil, errAgentMarkdownEncode
 	}
 	data := make([]byte, 0, len(encoded)+len(agent.Body)+agentFrontmatterOverhead)
-	data = append(data, "---\n"...)
+	data = append(data, frontmatterDelimiter...)
 	data = append(data, encoded...)
-	data = append(data, "---\n"...)
+	data = append(data, frontmatterDelimiter...)
 	data = append(data, agent.Body...)
 	return data, nil
 }

@@ -14,7 +14,8 @@ import (
 
 // Request is one offline check invocation.
 type Request struct {
-	Root source.RootSelection
+	Root   source.RootSelection
+	Target source.TargetSelection
 }
 
 // ResourceKind classifies one read resource in the current resource set.
@@ -43,6 +44,7 @@ type Resource struct {
 
 // Snapshot is the complete parsed read-only input to the check engine.
 type Snapshot struct {
+	Root               string
 	Manifest           harness.Manifest
 	ManifestValid      bool
 	Resources          []Resource
@@ -68,15 +70,21 @@ type Source interface {
 	Load(ctx context.Context, request Request) (Snapshot, error)
 }
 
-// UseCase runs the single offline check engine shared by check and doctor.
-type UseCase struct {
-	source   Source
-	presence mcpdomain.EnvPresence
+// Inspector is the read-only selected-root inspection capability shared by check and doctor.
+type Inspector interface {
+	Inspect(ctx context.Context, snapshot Snapshot, target source.TargetSelection) ([]diagnostic.Diagnostic, error)
 }
 
-// New constructs a check use case from injected read-only source and presence ports.
-func New(source Source, presence mcpdomain.EnvPresence) UseCase {
-	return UseCase{source: source, presence: presence}
+// UseCase runs the single offline check engine shared by check and doctor.
+type UseCase struct {
+	source    Source
+	presence  mcpdomain.EnvPresence
+	inspector Inspector
+}
+
+// New constructs a check use case from injected read-only source, presence and selected-root ports.
+func New(source Source, presence mcpdomain.EnvPresence, inspector Inspector) UseCase {
+	return UseCase{source: source, presence: presence, inspector: inspector}
 }
 
 // Run loads one read-only snapshot, applies domain checks and builds a report.
@@ -94,6 +102,13 @@ func (u UseCase) Run(ctx context.Context, request Request) (Report, error) {
 	findings := append([]diagnostic.Diagnostic(nil), snapshot.Findings...)
 	if snapshot.ManifestValid {
 		findings = append(findings, domainFindings(snapshot, u.presence)...)
+	}
+	if u.inspector != nil {
+		adapterFindings, err := u.inspector.Inspect(ctx, snapshot, request.Target)
+		if err != nil {
+			return Report{}, err
+		}
+		findings = append(findings, adapterFindings...)
 	}
 	return buildReport(findings), nil
 }

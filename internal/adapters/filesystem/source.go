@@ -43,6 +43,11 @@ func (s *Source) Load(ctx context.Context, request check.Request) (check.Snapsho
 	if err != nil {
 		return check.Snapshot{}, err
 	}
+	normalized, err := filepath.Abs(rootPath)
+	if err != nil {
+		return check.Snapshot{}, safeError("normalize harness root", err)
+	}
+	rootPath = filepath.Clean(normalized)
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
 		return check.Snapshot{}, safeError(messageOpenHarnessRoot, err)
@@ -53,6 +58,7 @@ func (s *Source) Load(ctx context.Context, request check.Request) (check.Snapsho
 		root:      root,
 		validator: s.validator,
 		snapshot: check.Snapshot{
+			Root:      rootPath,
 			Resources: make([]check.Resource, 0),
 			Findings:  make([]diagnostic.Diagnostic, 0),
 		},

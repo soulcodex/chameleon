@@ -98,7 +98,7 @@ func TestSyncSelectedPrunesAddsPreservesAndIsIdempotent(t *testing.T) {
 		testSelectedBody, testPausedBody, testOutsideBody, testRootBodySentinel, testPlainOutside} {
 		assert.NotContains(t, routerText, unwanted)
 	}
-	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}).Run(context.Background(), check.Request{Root: selection})
+	checkReport, err := check.New(filesystem.New(base, validator), testPresence{}, nil).Run(context.Background(), check.Request{Root: selection})
 	require.NoError(t, err)
 	assert.False(t, checkReport.HasErrors())
 	beforeRepeat := treeSnapshot(t, root)

@@ -21,6 +21,9 @@ const (
 
 func runDI(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv(testHomeEnv, home)
+	t.Setenv(testXDGConfigEnv, filepath.Join(home, syncXDGConfigDir))
 	var stdout, stderr bytes.Buffer
 	code := di.Run(context.Background(), args, bytes.NewBuffer(nil), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()

@@ -187,7 +187,7 @@ func (f *fixture) lock(dryRun bool) (change.Report, error) {
 
 func (f *fixture) check() check.Report {
 	f.t.Helper()
-	report, err := check.New(filesystem.New(f.base, f.validator), testPresence{}).Run(
+	report, err := check.New(filesystem.New(f.base, f.validator), testPresence{}, nil).Run(
 		context.Background(), check.Request{Root: f.selection()},
 	)
 	require.NoError(f.t, err)

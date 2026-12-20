@@ -16,6 +16,12 @@ type RootSelection struct {
 	Path     string
 }
 
+// TargetSelection carries explicit selected target root intent for adapter-owned defaults.
+type TargetSelection struct {
+	Explicit bool
+	Path     string
+}
+
 // Category identifies one manifest concept category.
 type Category string
 

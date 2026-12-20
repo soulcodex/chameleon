@@ -142,7 +142,7 @@ func (f *fixture) load() appmcp.Snapshot {
 
 func (f *fixture) check() check.Report {
 	f.t.Helper()
-	report, err := check.New(filesystem.New(f.base, f.validator), f.presence).Run(context.Background(), check.Request{Root: f.selection()})
+	report, err := check.New(filesystem.New(f.base, f.validator), f.presence, nil).Run(context.Background(), check.Request{Root: f.selection()})
 	require.NoError(f.t, err)
 	return report
 }

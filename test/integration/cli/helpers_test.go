@@ -54,6 +54,10 @@ const (
 	testEmptyLockJSON  = "{\"schema_version\":1,\"entries\":[]}\n"
 	testRunArgsFormat  = "run %v: %v"
 	testDoctorName     = "doctor"
+	testHomeEnv        = "HOME"
+	testXDGConfigEnv   = "XDG_CONFIG_HOME"
+	testChangedHarness = "%s changed harness"
+	testChangedTarget  = "%s changed target"
 )
 
 type testCLIIdentity struct {
