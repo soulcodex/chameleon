@@ -40,7 +40,6 @@ func manifestReadable(manifest change.Snapshot) bool {
 	return manifest.Exists && manifest.Regular
 }
 
-// manifestAvailabilityFindings applies manifest validity and regularity policy without mutating input findings.
 func manifestAvailabilityFindings(
 	manifestValid bool,
 	manifest change.Snapshot,
