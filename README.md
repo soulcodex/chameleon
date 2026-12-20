@@ -121,8 +121,8 @@ compiler image without host fallback; see [local quality setup](docs/dev/LOCAL_Q
 ## License
 
 New Chameleon code is Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-Agentic material retained in this repository remains under the MIT License in
-[LICENSE-MIT](LICENSE-MIT).
+Agentic material retained in this repository remains under the MIT License.
+Its historical grant is preserved in [NOTICE](NOTICE).
 
 ## Documentation website
 

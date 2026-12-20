@@ -73,6 +73,6 @@ Follow [docs/dev/QUALITY.md](docs/dev/QUALITY.md). In particular:
 
 New Chameleon code is licensed under Apache-2.0. See [LICENSE](LICENSE) and
 [NOTICE](NOTICE). Agentic material retained in this repository remains under the
-MIT License preserved in [LICENSE-MIT](LICENSE-MIT). By contributing, you agree
-that new Chameleon contributions are provided under the project's Apache-2.0
-license.
+MIT License. Its historical grant is preserved in [NOTICE](NOTICE). By
+contributing, you agree that new Chameleon contributions are provided under the
+project's Apache-2.0 license.
