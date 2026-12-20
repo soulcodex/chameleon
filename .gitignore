@@ -5,6 +5,7 @@ Thumbs.db
 # Local developer tools and build output
 .tools/
 /bin/chameleon
+/dist/
 .rumdl_cache/
 
 # Editor
