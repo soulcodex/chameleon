@@ -20,12 +20,14 @@ that version inventory.
 `github.com/inconshreveable/mousetrap` is a Windows-only Cobra module graph
 dependency. It is not in the supported target closures or released binaries.
 
-The selected release packaging uses stock per-target `go-licenses` v2.0.1
-output for module-level license and sibling `NOTICE` copies. It also stages
-the shared Go `LICENSE` and `PATENTS` texts. That generator does not emit Go
-runtime or standard-library texts, `PATENTS` files, or copyright lines that
-appear only in source headers. This supplement records those items. No
-generated dependency texts or release archives are tracked in this repository.
+Binary redistributions must include the applicable module license and notice
+copies and the shared Go `LICENSE` and `PATENTS` texts. After selecting one
+module license file, stock `go-licenses` v2.0.1 copies that file and sibling
+`NOTICE`, `NOTICE.txt`, or `NOTICE.md` files. It does not collect
+standard-library texts, `PATENTS` files, or copyright lines that appear only
+in source headers. This supplement records those extra attribution items and
+file-scoped terms. No generated dependency texts or release archives are
+tracked in this repository.
 
 ## Module groups
 
