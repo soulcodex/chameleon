@@ -113,7 +113,9 @@ test:
         go mod download
     docker run --rm --pull=never --network=none --read-only --cap-drop=ALL \
         --security-opt=no-new-privileges --pids-limit=384 --memory=3g \
-        --user=65534:65534 --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g,mode=1777 \
+        --user=65534:65534 --sysctl=net.ipv4.ip_unprivileged_port_start=0 \
+        --add-host=api.github.com:127.0.0.1 \
+        --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g,mode=1777 \
         --mount "type=bind,source=$root,target=/src,readonly" \
         --mount "type=bind,source=$cache/gomodcache,target=/modules,readonly" \
         -e HOME=/tmp/home \

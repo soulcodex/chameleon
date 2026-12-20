@@ -98,6 +98,16 @@ then mounts only the source and module cache read-only with container-owned
 HOME/XDG/build/test tmpfs, no network, privileges or host mounts. Docker is a
 test prerequisite. Unavailable Docker refuses without host fallback.
 
+The compiled CLI journey uses a loopback-only HTTPS fixture for the fixed
+`api.github.com` origin. The existing `just test` container therefore adds only
+`--add-host=api.github.com:127.0.0.1` and
+`--sysctl=net.ipv4.ip_unprivileged_port_start=0`: UID 65534 can bind
+`127.0.0.1:443` while the container keeps network none, a read-only rootfs, no
+capabilities and no host mounts. A per-run synthetic CA exists only in the
+container-owned tmpfs and is passed only to compiled child processes through
+`SSL_CERT_FILE`; certificate and hostname verification remain enabled. No
+production transport, endpoint or trust behavior changes.
+
 All Go tests, OpenCode-specific tests, compiled-CLI journeys and OpenCode
 runtime validation execute only in disposable Docker, including inside `just test`.
 Never run those tests on the host with temporary HOME/XDG. OpenCode
