@@ -29,11 +29,11 @@ type Store interface {
 	CommitMulti(ctx context.Context, plan change.MultiPlan) (change.Outcome, error)
 }
 
-// TargetPlanInput carries the portable planning result consumed by one target planner.
+// TargetPlanInput carries the portable rendering view consumed by one target planner.
 type TargetPlanInput struct {
-	Target   source.TargetSelection
-	Snapshot synchronize.Snapshot
-	Prepared synchronize.Prepared
+	Target          source.TargetSelection
+	Render          synchronize.RenderInput
+	SelectedProfile string
 }
 
 // TargetPlan is the read-only target planning result combined with source actions by apply.
@@ -105,9 +105,9 @@ func (s *Service) Apply(ctx context.Context, request Request) (change.Report, er
 		return conflictReport(request.DryRun, conflicts), nil
 	}
 	targetPlan, err := s.targets.PlanTarget(ctx, TargetPlanInput{
-		Target:   request.Target,
-		Snapshot: snapshot,
-		Prepared: prepared,
+		Target:          request.Target,
+		Render:          prepared.RenderInput,
+		SelectedProfile: prepared.SelectedProfile,
 	})
 	if err != nil {
 		return change.Report{}, err

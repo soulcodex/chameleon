@@ -8,8 +8,8 @@ import (
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/source"
-	"github.com/soulcodex/chameleon/internal/application/synchronize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 var errUnexpectedTargetState = errors.New("selected OpenCode configuration path changed during planning")
@@ -129,7 +129,7 @@ func existingSnapshot(reader source.RootReader, path string) (change.Snapshot, e
 }
 
 func buildReceiptActions(
-	snapshot synchronize.Snapshot,
+	stateFolder harness.Folder,
 	layout desiredLayout,
 	desired desiredApply,
 	receipt *ownershipReceipt,
@@ -178,12 +178,12 @@ func buildReceiptActions(
 	}
 	receiptPath := receiptRead.Path
 	if receiptPath == "" {
-		receiptPath = string(ownershipReceiptPath(snapshot.Manifest.Locations.State, identity))
+		receiptPath = string(ownershipReceiptPath(stateFolder, identity))
 	}
 	actions := make([]change.Action, 0)
 	for _, missing := range receiptRead.MissingDirs {
 		var action change.Action
-		if missing == string(snapshot.Manifest.Locations.State) {
+		if missing == string(stateFolder) {
 			action = change.DirectoryAction(missing)
 		} else {
 			action = change.DirectoryActionWithMode(missing, change.DirectoryModePrivate)

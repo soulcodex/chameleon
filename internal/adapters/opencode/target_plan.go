@@ -8,8 +8,8 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/apply"
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/source"
-	"github.com/soulcodex/chameleon/internal/application/synchronize"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 var errMissingRenderedConfig = errors.New("rendered OpenCode configuration is missing")
@@ -40,7 +40,7 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	if err != nil {
 		return apply.TargetPlan{}, err
 	}
-	sourceRoot := filepath.Clean(input.Snapshot.Root)
+	sourceRoot := filepath.Clean(input.Render.HarnessRoot)
 	preflight := make([]diagnostic.Diagnostic, 0)
 	if state.Symlink || state.Exists && !state.Directory || state.ParentConflict {
 		preflight = append(preflight, pathConflictFinding(""))
@@ -49,8 +49,8 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	if len(preflight) > 0 {
 		return apply.TargetPlan{Findings: preflight}, nil
 	}
-	input.Prepared.RenderInput.OutputRoot = targetRoot
-	rendered, config, err := p.renderer.render(input.Prepared.RenderInput)
+	input.Render.OutputRoot = targetRoot
+	rendered, config, err := p.renderer.render(input.Render)
 	if err != nil {
 		return apply.TargetPlan{}, err
 	}
@@ -64,9 +64,10 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	if err != nil {
 		return apply.TargetPlan{}, err
 	}
-	desired := desiredApplyFrom(layout, config, input.Prepared.RenderInput, input.Prepared.SelectedProfile)
+	desired := desiredApplyFrom(layout, config, input.Render, input.SelectedProfile)
 	identity := identitySHA256(sourceRoot, filepath.Clean(targetRoot))
-	receiptRead, err := readReceipt(ctx, p.store, sourceRoot, input.Snapshot.Manifest.Locations.State, identity)
+	stateFolder := input.Render.Manifest.Locations.State
+	receiptRead, err := readReceipt(ctx, p.store, sourceRoot, stateFolder, identity)
 	if err != nil {
 		return apply.TargetPlan{}, err
 	}
@@ -80,7 +81,7 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	return p.planPreparedTarget(ctx, targetPlanState{
 		targetRoot:  targetRoot,
 		state:       state,
-		snapshot:    input.Snapshot,
+		stateFolder: stateFolder,
 		layout:      layout,
 		desired:     desired,
 		config:      config,
@@ -93,7 +94,7 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 type targetPlanState struct {
 	targetRoot  string
 	state       source.TargetRootState
-	snapshot    synchronize.Snapshot
+	stateFolder harness.Folder
 	layout      desiredLayout
 	desired     desiredApply
 	config      *renderedConfig
@@ -167,7 +168,7 @@ func (p *Planner) planPreparedTarget(
 	}
 	findings = append(findings, planFindings...)
 	receiptActions, err := buildReceiptActions(
-		input.snapshot, input.layout, input.desired, input.receipt,
+		input.stateFolder, input.layout, input.desired, input.receipt,
 		input.receiptRead, input.identity, configResult,
 	)
 	if err != nil {
