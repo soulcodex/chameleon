@@ -76,7 +76,14 @@ def bind_unsigned_args(
     return arguments
 
 
-def bind_signed_args(unsigned_dir: Path, signature: Path, output_dir: Path) -> list[str]:
+def bind_signed_args(
+    unsigned_dir: Path,
+    signature: Path,
+    output_dir: Path,
+    *,
+    run_id: int = RUN_ID,
+    run_attempt: int = RUN_ATTEMPT,
+) -> list[str]:
     return [
         "bind-signed",
         "--unsigned-artifact-dir",
@@ -89,6 +96,10 @@ def bind_signed_args(unsigned_dir: Path, signature: Path, output_dir: Path) -> l
         str(UNSIGNED_ARTIFACT_ID),
         "--unsigned-artifact-digest",
         UNSIGNED_ARTIFACT_DIGEST,
+        "--run-id",
+        str(run_id),
+        "--run-attempt",
+        str(run_attempt),
     ]
 
 
@@ -123,12 +134,16 @@ def verify_artifact_args(
 
 
 def make_unsigned(
-    workspace: LaneWorkspace, output_name: str = "unsigned-artifact"
+    workspace: LaneWorkspace,
+    output_name: str = "unsigned-artifact",
+    **overrides: str,
 ) -> tuple[Path, str]:
     dist = workspace.root / "dist"
     write_bundle_files(dist, dist_files())
     unsigned_dir = workspace.root / output_name
-    result, outputs = workspace.invoke(bind_unsigned_args(dist, unsigned_dir), "unsigned-bind.txt")
+    result, outputs = workspace.invoke(
+        bind_unsigned_args(dist, unsigned_dir, **overrides), "unsigned-bind.txt"
+    )
     if result.returncode != 0:
         raise RuntimeError(result.stderr)
     return unsigned_dir, outputs["artifact_name"]

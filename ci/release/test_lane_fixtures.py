@@ -32,11 +32,9 @@ ARTIFACT_DIGEST = "sha256:" + "a" * 64
 UNSIGNED_ARTIFACT_ID = 450
 UNSIGNED_ARTIFACT_DIGEST = "sha256:" + "b" * 64
 RELEASE_CLI = REPO_ROOT / "ci" / "release" / "release_lane.py"
-ARCHIVE_FILES = (
-    "chameleon_0.1.0_darwin_amd64.tar.gz",
-    "chameleon_0.1.0_darwin_arm64.tar.gz",
-    "chameleon_0.1.0_linux_amd64.tar.gz",
-    "chameleon_0.1.0_linux_arm64.tar.gz",
+ARCHIVE_FILES = tuple(
+    f"chameleon_0.1.0_{target}.tar.gz"
+    for target in ("darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64")
 )
 SIGNED_FILES: dict[str, bytes] = {
     **{name: f"fixture archive bytes: {name}\n".encode("ascii") for name in ARCHIVE_FILES},
@@ -290,6 +288,10 @@ def create_signed_artifact(
             str(UNSIGNED_ARTIFACT_ID),
             "--unsigned-artifact-digest",
             UNSIGNED_ARTIFACT_DIGEST,
+            "--run-id",
+            str(RUN_ID),
+            "--run-attempt",
+            str(RUN_ATTEMPT),
         ],
         output_name="bind-signed.txt",
     )

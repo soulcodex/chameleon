@@ -178,6 +178,8 @@ class RecordUploadTests(unittest.TestCase):
             "empty-digest": (str(ARTIFACT_ID), ""),
             "md5-digest": (str(ARTIFACT_ID), "md5:" + "a" * 32),
             "uppercase-digest": (str(ARTIFACT_ID), "sha256:" + "A" * 64),
+            "raw-native-digest": (str(ARTIFACT_ID), "a" * 64),
+            "double-prefix-digest": (str(ARTIFACT_ID), "sha256:sha256:" + "a" * 64),
         }
         for name, (artifact_id, digest) in cases.items():
             with self.subTest(case=name):

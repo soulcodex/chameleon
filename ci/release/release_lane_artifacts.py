@@ -53,6 +53,8 @@ class SignedBindRequest:
     output_dir: Path
     unsigned_artifact_id: int
     unsigned_artifact_digest: str
+    run_id: int
+    run_attempt: int
 
 
 def require_regular(path: Path, label: str) -> None:
@@ -180,10 +182,20 @@ def bind_unsigned(request: UnsignedBindRequest) -> ArtifactIdentity:
     return identity
 
 
-def bind_signed(request: SignedBindRequest) -> ArtifactIdentity:
+def _validate_signed_request(request: SignedBindRequest, unsigned: ArtifactIdentity) -> None:
     validate_positive_int(request.unsigned_artifact_id, "unsigned artifact ID")
     validate_digest(request.unsigned_artifact_digest, "unsigned artifact digest")
+    validate_positive_int(request.run_id, "signing run ID")
+    validate_positive_int(request.run_attempt, "signing run attempt")
+    if request.run_id != unsigned.producer_run_id:
+        fail("signed artifact run ID must match the retained unsigned producer run")
+    if request.run_attempt < unsigned.producer_run_attempt:
+        fail("signed artifact run attempt must not precede the retained unsigned attempt")
+
+
+def bind_signed(request: SignedBindRequest) -> ArtifactIdentity:
     unsigned = load_and_verify_artifact(request.unsigned_artifact_dir, UNSIGNED_STATE)
+    _validate_signed_request(request, unsigned)
     require_regular(request.signature_path, "checksum signature")
     if request.signature_path.stat().st_size == 0:
         fail("checksum signature file is empty")
@@ -205,14 +217,9 @@ def bind_signed(request: SignedBindRequest) -> ArtifactIdentity:
         unsigned.source_sha,
         unsigned.tag,
         unsigned.release_id,
-        unsigned.producer_run_id,
-        unsigned.producer_run_attempt,
-        artifact_name(
-            SIGNED_STATE,
-            unsigned.source_sha,
-            unsigned.producer_run_id,
-            unsigned.producer_run_attempt,
-        ),
+        request.run_id,
+        request.run_attempt,
+        artifact_name(SIGNED_STATE, unsigned.source_sha, request.run_id, request.run_attempt),
         files,
         request.unsigned_artifact_id,
         request.unsigned_artifact_digest,

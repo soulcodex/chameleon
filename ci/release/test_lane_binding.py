@@ -125,8 +125,11 @@ class BindSignedTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return unsigned_dir, outputs["artifact_name"]
 
-    def test_bind_signed_preserves_five_files_and_builds_six_file_bundle(self) -> None:
-        unsigned_dir, _ = make_unsigned(self.workspace)
+    def test_bind_signed_preserves_unsigned_bytes_and_binds_actual_signer_attempt(self) -> None:
+        unsigned_dir, unsigned_name = make_unsigned(
+            self.workspace, "unsigned-attempt1", **{"run-attempt": "1"}
+        )
+        self.assertEqual(unsigned_name, lane_artifact_name("unsigned", attempt=1))
         before = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (unsigned_dir / "bundle").iterdir()
@@ -135,10 +138,12 @@ class BindSignedTests(unittest.TestCase):
         signature.write_bytes(SIGNED_FILES["SHA256SUMS.sig"])
         signed_dir = self.workspace.root / "signed-artifact"
         result, outputs = self.workspace.invoke(
-            bind_signed_args(unsigned_dir, signature, signed_dir), "signed.txt"
+            bind_signed_args(unsigned_dir, signature, signed_dir, run_attempt=2),
+            "signed.txt",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(outputs["artifact_name"], lane_artifact_name("signed"))
+        expected_name = lane_artifact_name("signed", attempt=2)
+        self.assertEqual(outputs["artifact_name"], expected_name)
         after = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (signed_dir / "bundle").iterdir()
@@ -148,7 +153,9 @@ class BindSignedTests(unittest.TestCase):
             self.assertEqual(after[name], digest)
         identity = json.loads((signed_dir / "identity.json").read_text(encoding="utf-8"))
         self.assertEqual(identity["state"], "signed")
-        self.assertEqual(identity["artifact_name"], lane_artifact_name("signed"))
+        self.assertEqual(identity["artifact_name"], expected_name)
+        self.assertEqual(identity["producer_run_id"], RUN_ID)
+        self.assertEqual(identity["producer_run_attempt"], 2)
         self.assertEqual(identity["unsigned_artifact_id"], UNSIGNED_ARTIFACT_ID)
         self.assertEqual(identity["unsigned_artifact_digest"], UNSIGNED_ARTIFACT_DIGEST)
         self.assertEqual(
@@ -157,17 +164,27 @@ class BindSignedTests(unittest.TestCase):
         )
         self.workspace.set_state(base_state())
         verified, verified_outputs = self.workspace.invoke(
-            verify_artifact_args(
-                signed_dir, outputs["artifact_name"], "signed", check_release=True
-            ),
+            verify_artifact_args(signed_dir, expected_name, "signed", check_release=True),
             "verify.txt",
         )
         self.assertEqual(verified.returncode, 0, verified.stderr)
         self.assertEqual(verified_outputs["release_id"], str(RELEASE_ID))
+        stale_args = verify_artifact_args(signed_dir, expected_name, "signed")
+        stale_args[stale_args.index("--producer-run-attempt") + 1] = "1"
+        stale, outputs = self.workspace.invoke(stale_args, "stale.txt")
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertTrue(stale.stderr.strip())
+        self.assertNotIn("Traceback", stale.stderr)
+        self.assertEqual(outputs, {})
 
-    def test_bind_signed_refuses_changed_bytes_empty_signature_and_existing_output(self) -> None:
-        cases: dict[str, tuple[Path, Path, Path]] = {}
-        for name in ("changed-file", "empty-signature", "existing-output"):
+    def test_bind_signed_refuses_defects_and_bad_producer_provenance(self) -> None:
+        for name in (
+            "changed-file",
+            "empty-signature",
+            "existing-output",
+            "wrong-run",
+            "stale-attempt",
+        ):
             unsigned_dir, _ = make_unsigned(self.workspace, f"{name}-unsigned")
             signature = self.workspace.root / f"{name}.sig"
             signature.write_bytes(SIGNED_FILES["SHA256SUMS.sig"])
@@ -176,14 +193,15 @@ class BindSignedTests(unittest.TestCase):
                 (unsigned_dir / "bundle" / "SHA256SUMS").write_bytes(b"changed\n")
             elif name == "empty-signature":
                 signature.write_bytes(b"")
-            else:
+            elif name == "existing-output":
                 output_dir.mkdir()
-            cases[name] = (unsigned_dir, signature, output_dir)
-        for name, (unsigned_dir, signature, output_dir) in cases.items():
+            arguments = bind_signed_args(unsigned_dir, signature, output_dir)
+            if name == "wrong-run":
+                arguments = bind_signed_args(unsigned_dir, signature, output_dir, run_id=RUN_ID + 1)
+            elif name == "stale-attempt":
+                arguments = bind_signed_args(unsigned_dir, signature, output_dir, run_attempt=1)
             with self.subTest(case=name):
-                result, outputs = self.workspace.invoke(
-                    bind_signed_args(unsigned_dir, signature, output_dir), f"{name}.txt"
-                )
+                result, outputs = self.workspace.invoke(arguments, f"{name}.txt")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertTrue(result.stderr.strip())
                 self.assertNotIn("Traceback", result.stderr)

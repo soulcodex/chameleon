@@ -91,6 +91,8 @@ def _add_binding_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
     bind_signed.add_argument("--output-dir", required=True, type=Path)
     bind_signed.add_argument("--unsigned-artifact-id", required=True)
     bind_signed.add_argument("--unsigned-artifact-digest", required=True)
+    bind_signed.add_argument("--run-id", required=True)
+    bind_signed.add_argument("--run-attempt", required=True)
     _add_output_option(bind_signed)
     record = sub.add_parser("record-upload")
     record.add_argument("--artifact-id", required=True)
@@ -204,6 +206,8 @@ def _bind_signed(args: argparse.Namespace) -> dict[str, str]:
         args.output_dir,
         records.parse_positive_int(args.unsigned_artifact_id, "unsigned artifact ID"),
         args.unsigned_artifact_digest,
+        records.parse_positive_int(args.run_id, "signing run ID"),
+        records.parse_positive_int(args.run_attempt, "signing run attempt"),
     )
     identity = artifacts.bind_signed(request)
     return _binding_outputs(args.output_dir, identity)

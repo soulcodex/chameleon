@@ -41,6 +41,35 @@ def _hash_bundle(directory: Path) -> dict[str, str]:
     return {path.name: file_sha256(path) for path in sorted(directory.iterdir())}
 
 
+def _bind_unsigned(
+    work: Path, dist: Path, unsigned_dir: Path, commit: str
+) -> subprocess.CompletedProcess[str]:
+    return _run_lane(
+        work,
+        [
+            "bind-unsigned",
+            "--dist",
+            str(dist),
+            "--output-dir",
+            str(unsigned_dir),
+            "--tag",
+            "v0.1.0",
+            "--sha",
+            commit,
+            "--release-id",
+            "77",
+            "--repository-id",
+            "1169489663",
+            "--run-id",
+            "9001",
+            "--run-attempt",
+            "2",
+            "--outputs",
+            str(work / "unsigned.txt"),
+        ],
+    )
+
+
 class SignedBundlePreservationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -63,30 +92,7 @@ class SignedBundlePreservationTests(unittest.TestCase):
         dist = work / "dist"
         write_bundle(dist, self.project, "0.1.0", source_root=self.synthetic_source)
         unsigned_dir = work / "unsigned-artifact"
-        bind_unsigned = _run_lane(
-            work,
-            [
-                "bind-unsigned",
-                "--dist",
-                str(dist),
-                "--output-dir",
-                str(unsigned_dir),
-                "--tag",
-                "v0.1.0",
-                "--sha",
-                self.project.commit,
-                "--release-id",
-                "77",
-                "--repository-id",
-                "1169489663",
-                "--run-id",
-                "9001",
-                "--run-attempt",
-                "2",
-                "--outputs",
-                str(work / "unsigned.txt"),
-            ],
-        )
+        bind_unsigned = _bind_unsigned(work, dist, unsigned_dir, self.project.commit)
         self.assertEqual(bind_unsigned.returncode, 0, bind_unsigned.stderr)
         unsigned_bundle = unsigned_dir / "bundle"
         before = _hash_bundle(unsigned_bundle)
@@ -113,6 +119,10 @@ class SignedBundlePreservationTests(unittest.TestCase):
                 "450",
                 "--unsigned-artifact-digest",
                 "sha256:" + "b" * 64,
+                "--run-id",
+                "9001",
+                "--run-attempt",
+                "2",
                 "--outputs",
                 str(work / "signed.txt"),
             ],

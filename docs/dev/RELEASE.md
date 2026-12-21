@@ -79,7 +79,10 @@ event, repository identity, `refs/heads/main`, opt-in and exact current main SHA
    fingerprint plus `!`. All five unsigned file bytes must remain unchanged.
    The pinned signed-bundle verifier runs in Docker without the signing home or
    secrets on a mount. A new immutable signed artifact retains the six-file
-   bundle plus identity recording the unsigned artifact ID and digest.
+   bundle plus identity recording the unsigned artifact ID and digest. Its own
+   name and producer bind the actual signing job run ID and attempt, so a
+   failed signing job rerun uses its new attempt without changing the original
+   unsigned identity or five file bytes.
 7. Transfer calls the promotion owner with `publish: false`. It attaches only
    absent verified assets to the same draft, verifies the exact six assets and
    stops while the release is still a draft.
