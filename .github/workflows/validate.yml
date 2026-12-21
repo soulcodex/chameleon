@@ -5,6 +5,26 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Release operation to run
+        required: false
+        default: prepare
+        type: choice
+        options:
+          - prepare
+          - promote
+      source_run_id:
+        description: Original validated run ID for promote
+        required: false
+        default: ''
+        type: string
+      signed_artifact_id:
+        description: Retained signed artifact ID for promote
+        required: false
+        default: ''
+        type: string
 
 permissions: read-all
 
@@ -226,3 +246,23 @@ jobs:
           test "$PYTHON_QUALITY_RESULT" = "skipped"
           test "$SAST_RESULT" = "skipped"
           test "$DOCS_BUILD_RESULT" = "skipped"
+
+  release:
+    name: Release lane
+    needs: validate
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'soulcodex/chameleon' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' && needs.validate.result == 'success' }}
+    concurrency:
+      group: chameleon-release-lane
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      operation: ${{ inputs.operation || 'prepare' }}
+      source_run_id: ${{ inputs.source_run_id || '' }}
+      signed_artifact_id: ${{ inputs.signed_artifact_id || '' }}
+    secrets:
+      CHAMELEON_RELEASE_APP_PRIVATE_KEY: ${{ secrets.CHAMELEON_AUTOMATION_APP_PRIVATE_KEY }}
+      CHAMELEON_GPG_SIGNING_KEY: ${{ secrets.CHAMELEON_GPG_SIGNING_KEY }}
+      CHAMELEON_GPG_PASSPHRASE: ${{ secrets.CHAMELEON_GPG_PASSPHRASE }}

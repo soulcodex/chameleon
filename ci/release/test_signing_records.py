@@ -1,0 +1,132 @@
+"""Synthetic GnuPG colon-record and public fingerprint CLI tests."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import release_signing
+from test_process_fixtures import base_env, run_text_process
+from test_verifier_fixtures import RELEASE_DIR
+
+PRIMARY = "A" * 40
+SIGNING = "B" * 40
+PINNED_PRIMARY = "1781C33D55EEC979A3C5594E2F60D57F220DA3DC"
+PINNED_SIGNING = "30E189024E33B36CA07F2A1D7B89A1C55F72C69D"
+
+
+def _key_record(kind: str, fingerprint: str, capabilities: str, token: str) -> str:
+    fields = [""] * 17
+    fields[0] = kind
+    fields[1] = "-"
+    fields[2] = "255"
+    fields[3] = "22"
+    fields[4] = fingerprint[-16:]
+    fields[5] = "1"
+    fields[6] = "2"
+    fields[11] = capabilities
+    fields[14] = token
+    fields[16] = "ed25519"
+    return ":".join(fields) + "\nfpr" + ":" * 9 + fingerprint + ":\n"
+
+
+def _listing(
+    *,
+    primary_marker: str = "#",
+    primary_caps: str = "scSC",
+    signing_marker: str = "+",
+    signing_caps: str = "s",
+    extra: str = "",
+) -> str:
+    return (
+        _key_record("sec", PRIMARY, primary_caps, primary_marker)
+        + _key_record("ssb", SIGNING, signing_caps, signing_marker)
+        + extra
+    )
+
+
+class SecretRecordTests(unittest.TestCase):
+    def test_accepts_unavailable_primary_and_one_usable_signing_subkey(self) -> None:
+        release_signing.validate_secret_records(_listing(), PRIMARY, SIGNING)
+        release_signing.validate_secret_records(
+            _listing(signing_marker=""), PRIMARY.lower(), SIGNING.lower()
+        )
+
+    def test_rejects_full_primary_missing_intended_and_unrelated_material(self) -> None:
+        extra_usable = _key_record("ssb", "C" * 40, "s", "+")
+        extra_primary = _key_record("sec", "D" * 40, "scSC", "#")
+        cases = {
+            "full-primary": _listing(primary_marker="+"),
+            "missing-primary": _key_record("ssb", SIGNING, "s", "+"),
+            "missing-fingerprint": _key_record("sec", PRIMARY, "scSC", "#").split("\n")[0]
+            + "\n"
+            + _key_record("ssb", SIGNING, "s", "+"),
+            "wrong-primary": _key_record("sec", "E" * 40, "scSC", "#")
+            + _key_record("ssb", SIGNING, "s", "+"),
+            "duplicate-primary": _listing(extra=extra_primary),
+            "missing-subkey": _key_record("sec", PRIMARY, "scSC", "#"),
+            "stub-subkey": _listing(signing_marker="#"),
+            "no-signing-capability": _listing(signing_caps="e"),
+            "extra-usable-subkey": _listing(extra=extra_usable),
+            "empty-listing": "",
+        }
+        for name, output in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaises(release_signing.SigningError):
+                    release_signing.validate_secret_records(output, PRIMARY, SIGNING)
+
+
+class FingerprintCliTests(unittest.TestCase):
+    def test_public_fingerprints_must_match_fixed_pins(self) -> None:
+        workspace = Path(tempfile.mkdtemp(prefix="cv-signing-tests-"))
+        self.addCleanup(shutil.rmtree, workspace, True)
+        env = base_env(workspace)
+        script = str(RELEASE_DIR / "release_signing.py")
+        good: subprocess.CompletedProcess[str] = run_text_process(
+            [
+                sys.executable,
+                "-B",
+                script,
+                "fingerprints",
+                "--primary-fingerprint",
+                PINNED_PRIMARY,
+                "--signing-fingerprint",
+                PINNED_SIGNING,
+            ],
+            env,
+        )
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("fingerprints verified", good.stdout)
+
+        cases = {
+            "wrong-primary": ("F" * 40, PINNED_SIGNING),
+            "wrong-signing": (PINNED_PRIMARY, "F" * 40),
+            "lowercase": (PINNED_PRIMARY.lower(), PINNED_SIGNING),
+            "whitespace": (PINNED_PRIMARY + " ", PINNED_SIGNING),
+        }
+        for name, (primary, signing) in cases.items():
+            with self.subTest(case=name):
+                result = run_text_process(
+                    [
+                        sys.executable,
+                        "-B",
+                        script,
+                        "fingerprints",
+                        "--primary-fingerprint",
+                        primary,
+                        "--signing-fingerprint",
+                        signing,
+                    ],
+                    env,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

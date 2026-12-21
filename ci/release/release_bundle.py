@@ -45,6 +45,13 @@ def verify_snapshot_bundle(bundle: Path, version: str, sha: str) -> None:
     _verify_bundle(bundle, expected_version, sha, signed=False)
 
 
+def verify_unsigned_release_bundle(bundle: Path, tag: str, sha: str) -> None:
+    """Verify an unsigned release-layout bundle against a canonical tag and commit."""
+    validate_commit_sha(sha)
+    version = resolve_release_version(tag)
+    _verify_bundle(bundle, version, sha, signed=False)
+
+
 def verify_signed_bundle(bundle: Path, tag: str, sha: str) -> None:
     """Verify a signed release-layout bundle against a canonical tag and commit."""
     validate_commit_sha(sha)

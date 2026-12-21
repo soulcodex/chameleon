@@ -118,30 +118,30 @@ and all MCPs disabled. Go compiler and OpenCode runtime images have separate rol
 
 ## Release bundle verification
 
-`python3 ci/release/verify.py` verifies a selected local asset bundle without
-network access or archive execution. It requires Python 3.12, GnuPG, and the
-pinned Go toolchain on `PATH`.
+`python3 ci/release/verify.py` verifies a selected local asset bundle without network access or
+archive execution. It requires Python 3.12, GnuPG, and the pinned Go toolchain on `PATH`. See the
+[manual release lane](RELEASE.md) for manual dispatch, retained layout and recovery.
 
 ```bash
 python3 ci/release/verify.py snapshot --bundle DIR --version 0.0.0-SNAPSHOT-<short-sha> --sha <full-sha>
+python3 ci/release/verify.py unsigned --bundle DIR --tag vX.Y.Z --sha <full-sha>
 python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha <full-sha>
 ```
 
-Snapshot mode verifies four `chameleon_<version>_<os>_<arch>.tar.gz` archives and
-`SHA256SUMS`. Bundle mode also requires `SHA256SUMS.sig`, verified by GnuPG in an
-isolated temporary `GNUPGHOME` against the pinned `release/public.asc` primary and
-signing subkey fingerprints. The certificate SHA256 is checked before import. Both
-modes enforce canonical identity inputs, exact asset layout, archive member safety,
-source attribution, build information, and clean Git metadata.
+Snapshot mode verifies four archives and `SHA256SUMS`. Unsigned release mode verifies the same
+five entries against canonical `--tag` and `--sha`. Bundle mode requires `SHA256SUMS.sig`. GnuPG
+checks it in an isolated temporary `GNUPGHOME` against the pinned `release/public.asc` primary
+and signing subkey fingerprints. The certificate SHA256 is checked before import. All modes
+enforce canonical identity inputs, exact asset layout, archive member safety, source attribution,
+build information, and clean Git metadata.
 
-Exit 0 means the selected local checks passed. Diagnostics use stderr. Temporary
-files are removed on success and failure. Verification does not execute the
-binary, use GitHub state, or modify the source tree or trust anchor. Trimpath build
-information omits injected `-ldflags`, so runtime application version still needs
-native version and minimal-harness smoke evidence. Structural attribution presence
-is not legal-completeness evidence, and stock `go-licenses` assembly-inspection
-warnings remain non-fatal limits. CI signing and release activation remain separate
-gates.
+Exit 0 means the selected local checks passed. Diagnostics use stderr. Temporary files are
+removed on success and failure. Verification does not execute the binary, use GitHub state, or
+modify the source tree or trust anchor. Trimpath build information omits injected `-ldflags`, so
+runtime application version still needs native version and minimal-harness smoke evidence.
+Structural attribution presence is not legal-completeness evidence, and stock `go-licenses`
+assembly-inspection warnings remain non-fatal limits. CI signing and release activation stay
+separate gates.
 
 Run the release-verifier tests only inside the pinned Python 3.12 disposable
 Docker image with the pinned Go 1.27.5 toolchain mounted read-only, network
@@ -290,9 +290,9 @@ advisory with non-blocking SARIF upload. `docs-build` strict MkDocs stays ordina
 runs `always()` and rejects failed, cancelled, skipped, missing, or unexpected results.
 
 `release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0, component-free v
-tag, draft, and only `install.sh` generic extra-file. `.release-please-manifest.json` is empty. PR
-can self-forge workflow success, so CODEOWNERS/required-workflow protection and activation stay 18
-gates with no hosted, live, fork, or publisher claim.
+tag, draft, and only `install.sh` generic extra-file. `.release-please-manifest.json` is empty.
+Manual default-off release source is in the [manual release lane](RELEASE.md). PR can forge
+workflow success, so CODEOWNERS/required-workflow protection and activation stay 18 live gates.
 
 ## Setup and recovery
 

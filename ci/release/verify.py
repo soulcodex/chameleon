@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a local Chameleon snapshot or signed release bundle."""
+"""Verify a local Chameleon snapshot, unsigned, or signed release bundle."""
 
 from __future__ import annotations
 
@@ -23,6 +23,13 @@ def _build_parser() -> argparse.ArgumentParser:
     snapshot.add_argument("--bundle", required=True, type=Path)
     snapshot.add_argument("--version", required=True)
     snapshot.add_argument("--sha", required=True)
+    unsigned = subcommands.add_parser(
+        "unsigned",
+        help="verify four unsigned release-layout archives and SHA256SUMS",
+    )
+    unsigned.add_argument("--bundle", required=True, type=Path)
+    unsigned.add_argument("--tag", required=True)
+    unsigned.add_argument("--sha", required=True)
     bundle = subcommands.add_parser(
         "bundle",
         help="verify a tagged release bundle with a detached checksum signature",
@@ -41,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == "snapshot":
             release_bundle.verify_snapshot_bundle(args.bundle, args.version, args.sha)
+        elif args.mode == "unsigned":
+            release_bundle.verify_unsigned_release_bundle(args.bundle, args.tag, args.sha)
         else:
             release_bundle.verify_signed_bundle(args.bundle, args.tag, args.sha)
     except release_manifest.ReleaseVerificationError as error:
