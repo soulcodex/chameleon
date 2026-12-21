@@ -21,7 +21,10 @@ HOMEBREW_FILES = (
     "homebrew_formula.rb.tmpl",
 )
 PRIVATE_DIRS = ("config", "cache", "data", "state", "gnupg")
-PLATFORMS = ("darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64")
+OS_PLATFORMS = (
+    ("macos", "darwin_arm64", "darwin_amd64"),
+    ("linux", "linux_arm64", "linux_amd64"),
+)
 SENTINEL_BYTES = b"keep sentinel\n"
 SENTINEL_MODE = 0o640
 FIXED_MTIME_NS = 1_700_000_000_000_000_000
@@ -125,13 +128,25 @@ def expected_formula_lines(version: str, bundle: Path) -> tuple[str, ...]:
         'assert_predicate repository/"chameleon.yaml", :file?',
         'system bin/"chameleon", "check", "--root", repository',
     ]
-    base = f"https://github.com/soulcodex/chameleon/releases/download/v{version}"
-    for slug in PLATFORMS:
-        archive = f"chameleon_{version}_{slug}.tar.gz"
-        digest = file_sha256(bundle / archive)
-        lines.append(f'url "{base}/{archive}"')
-        lines.append(f'sha256 "{digest}"')
     return tuple(lines)
+
+
+def _expected_condition_block(
+    base: str, version: str, bundle: Path, condition: str, slug: str
+) -> str:
+    archive = f"chameleon_{version}_{slug}.tar.gz"
+    digest = file_sha256(bundle / archive)
+    return f'    {condition} do\n      url "{base}/{archive}"\n      sha256 "{digest}"\n    end'
+
+
+def expected_platform_blocks(version: str, bundle: Path) -> tuple[str, ...]:
+    base = f"https://github.com/soulcodex/chameleon/releases/download/v{version}"
+    blocks: list[str] = []
+    for os_name, arm_slug, intel_slug in OS_PLATFORMS:
+        arm = _expected_condition_block(base, version, bundle, "on_arm", arm_slug)
+        intel = _expected_condition_block(base, version, bundle, "on_intel", intel_slug)
+        blocks.append(f"  on_{os_name} do\n{arm}\n\n{intel}\n  end")
+    return tuple(blocks)
 
 
 class HomebrewFixture:

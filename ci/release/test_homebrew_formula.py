@@ -20,6 +20,7 @@ from test_homebrew_fixtures import (
     copy_homebrew_source,
     create_tap,
     expected_formula_lines,
+    expected_platform_blocks,
     freeze_mtime,
     read_outputs,
     write_file,
@@ -55,6 +56,8 @@ class HomebrewFormulaCommandTests(unittest.TestCase):
     def _assert_formula_contract(self, formula: str, version: str, bundle: Path) -> None:
         for expected in expected_formula_lines(version, bundle):
             self.assertIn(expected, formula)
+        for block in expected_platform_blocks(version, bundle):
+            self.assertIn(block, formula)
         self.assertNotIn("LICENSE-MIT", formula)
         self.assertNotIn("latest", formula)
         self.assertEqual(formula.count('url "'), 4)
