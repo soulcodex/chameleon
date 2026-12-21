@@ -7,10 +7,11 @@ import unittest
 from collections.abc import Mapping
 
 from release_policy_github import GitHubAPI
-from release_policy_types import MAX_BLOB_BYTES, ReleasePolicyError
+from release_policy_types import ReleasePolicyError
 from test_policy_fixtures import (
     AUTH_VALUE,
-    REPO_ID,
+    FIXTURE_OVERSIZED_BLOB_SIZE,
+    FIXTURE_REPOSITORY_ID,
     FakeTransport,
     ResponseValue,
     blob_sha,
@@ -111,8 +112,8 @@ class ReleasePolicyApiTests(unittest.TestCase):
                         "path": "install.sh",
                         "mode": "100644",
                         "type": "blob",
-                        "sha": "g" * 40,
-                        "size": MAX_BLOB_BYTES + 1,
+                        "sha": blob_sha(b"oversized"),
+                        "size": FIXTURE_OVERSIZED_BLOB_SIZE,
                     }
                 ],
             },
@@ -138,7 +139,7 @@ class ReleasePolicyApiTests(unittest.TestCase):
         self.assertEqual(api.get_blob(sha), content)
         base_payload = _blob_payload(sha, content)
         cases: tuple[dict[str, object], ...] = (
-            {**base_payload, "size": MAX_BLOB_BYTES + 1},
+            {**base_payload, "size": FIXTURE_OVERSIZED_BLOB_SIZE},
             {**base_payload, "encoding": "utf-8"},
             {**base_payload, "content": "not-base64!"},
             {**base_payload, "size": len(content) + 1},
@@ -153,14 +154,12 @@ class ReleasePolicyApiTests(unittest.TestCase):
     def test_pull_files_follows_validated_numeric_repository_next_link(self) -> None:
         page1 = _file_records(100)
         page2 = _file_records(1, start=100)
-        next_url = (
-            f"https://api.github.com/repositories/{REPO_ID}/pulls/7/files?per_page=100&page=2"
-        )
+        next_url = f"https://api.github.com/repositories/{FIXTURE_REPOSITORY_ID}/pulls/7/files?per_page=100&page=2"
         responses: dict[str, ResponseValue] = {
             files_url(7, 1): json_response(page1, {"Link": f'<{next_url}>; rel="next"'}),
             next_url: json_response(page2),
         }
-        files = self._api(responses).list_pull_files(7, REPO_ID)
+        files = self._api(responses).list_pull_files(7, FIXTURE_REPOSITORY_ID)
         self.assertEqual(len(files), 101)
         self.assertEqual(files[-1].filename, "src/100.go")
 
@@ -186,7 +185,7 @@ class ReleasePolicyApiTests(unittest.TestCase):
                     files_url(7, 1): json_response(page1, {"Link": link})
                 }
                 with self.assertRaises(ReleasePolicyError):
-                    self._api(responses).list_pull_files(7, REPO_ID)
+                    self._api(responses).list_pull_files(7, FIXTURE_REPOSITORY_ID)
 
     def test_pull_files_rejects_incomplete_and_oversized_pages(self) -> None:
         next_url = files_url(7, 2)
@@ -195,10 +194,10 @@ class ReleasePolicyApiTests(unittest.TestCase):
             files_url(7, 1): json_response(_file_records(1), link)
         }
         with self.assertRaises(ReleasePolicyError):
-            self._api(responses).list_pull_files(7, REPO_ID)
+            self._api(responses).list_pull_files(7, FIXTURE_REPOSITORY_ID)
         oversized: dict[str, ResponseValue] = {files_url(7, 1): json_response(_file_records(101))}
         with self.assertRaises(ReleasePolicyError):
-            self._api(oversized).list_pull_files(7, REPO_ID)
+            self._api(oversized).list_pull_files(7, FIXTURE_REPOSITORY_ID)
 
 
 if __name__ == "__main__":

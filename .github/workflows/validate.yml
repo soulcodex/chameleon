@@ -189,34 +189,40 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Require valid policy selection and results
+      - name: Require valid policy selection
         env:
           POLICY_RESULT: ${{ needs.policy.result }}
           POLICY_HEAD: ${{ needs.policy.outputs.head_sha }}
           METADATA_ONLY: ${{ needs.policy.outputs.metadata_only }}
           EVENT_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$POLICY_RESULT" = "success"
+          test -n "$EVENT_HEAD"
+          test "$POLICY_HEAD" = "$EVENT_HEAD"
+          test "$METADATA_ONLY" = "true" || test "$METADATA_ONLY" = "false"
+
+      - name: Require full validation successes
+        if: ${{ needs.policy.outputs.metadata_only == 'false' }}
+        env:
           CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
           PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
           SAST_RESULT: ${{ needs.sast.result }}
           DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
         run: |
-          test "$POLICY_RESULT" = "success"
-          test -n "$EVENT_HEAD"
-          test "$POLICY_HEAD" = "$EVENT_HEAD"
-          case "$METADATA_ONLY" in
-            true)
-              test "$CORE_QUALITY_RESULT" = "skipped"
-              test "$PYTHON_QUALITY_RESULT" = "skipped"
-              test "$SAST_RESULT" = "skipped"
-              test "$DOCS_BUILD_RESULT" = "skipped"
-              ;;
-            false)
-              test "$CORE_QUALITY_RESULT" = "success"
-              test "$PYTHON_QUALITY_RESULT" = "success"
-              test "$SAST_RESULT" = "success"
-              test "$DOCS_BUILD_RESULT" = "success"
-              ;;
-            *)
-              exit 1
-              ;;
-          esac
+          test "$CORE_QUALITY_RESULT" = "success"
+          test "$PYTHON_QUALITY_RESULT" = "success"
+          test "$SAST_RESULT" = "success"
+          test "$DOCS_BUILD_RESULT" = "success"
+
+      - name: Require metadata validation skips
+        if: ${{ needs.policy.outputs.metadata_only == 'true' }}
+        env:
+          CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
+          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
+          DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
+        run: |
+          test "$CORE_QUALITY_RESULT" = "skipped"
+          test "$PYTHON_QUALITY_RESULT" = "skipped"
+          test "$SAST_RESULT" = "skipped"
+          test "$DOCS_BUILD_RESULT" = "skipped"

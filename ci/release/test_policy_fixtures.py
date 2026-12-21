@@ -1,4 +1,4 @@
-"""Synthetic consumed GitHub API responses and identity fixtures."""
+"""Synthetic consumed GitHub API responses and independent fixture identity."""
 
 from __future__ import annotations
 
@@ -8,19 +8,25 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from release_policy_http import HttpRequest, HttpResponse
-from release_policy_types import (
-    API_BASE_URL,
-    EXPECTED_BOT_ID,
-    EXPECTED_BOT_LOGIN,
-    EXPECTED_BOT_TYPE,
-    EXPECTED_REPOSITORY,
-)
+
+FIXTURE_BOT_ID = 369084751
+FIXTURE_BOT_LOGIN = "chameleon-s-automation[bot]"
+FIXTURE_BOT_TYPE = "Bot"
+FIXTURE_REPOSITORY = "soulcodex/chameleon"
+FIXTURE_REPOSITORY_ID = 99
+FIXTURE_BASE_REF = "main"
+FIXTURE_METADATA_REF = "release-please--branches--main"
+FIXTURE_MANIFEST_PATH = ".release-please-manifest.json"
+FIXTURE_CHANGELOG_PATH = "CHANGELOG.md"
+FIXTURE_INSTALLER_PATH = "install.sh"
+FIXTURE_API_BASE = "https://api.github.com"
+FIXTURE_PER_PAGE = 100
+FIXTURE_OVERSIZED_BLOB_SIZE = 8 * 1024 * 1024
+AUTH_VALUE = "fixture-auth-value"
 
 FileSpec = tuple[bytes, str]
 FileMap = dict[str, FileSpec]
 JsonPayload = dict[str, object] | list[dict[str, object]]
-REPO_ID = 99
-AUTH_VALUE = "fixture-auth-value"
 
 
 def digest_hex(value: bytes) -> str:
@@ -50,15 +56,11 @@ def installer_bytes(version: str) -> bytes:
     ).encode()
 
 
-def changelog_bytes(version: str) -> bytes:
-    return f"# Changelog\n\n## {version}\n".encode()
-
-
 @dataclass(frozen=True)
 class IdentitySpec:
-    numeric_id: int = EXPECTED_BOT_ID
-    login: str = EXPECTED_BOT_LOGIN
-    account_type: str = EXPECTED_BOT_TYPE
+    numeric_id: int = FIXTURE_BOT_ID
+    login: str = FIXTURE_BOT_LOGIN
+    account_type: str = FIXTURE_BOT_TYPE
 
     def payload(self) -> dict[str, object]:
         return {"id": self.numeric_id, "login": self.login, "type": self.account_type}
@@ -114,25 +116,26 @@ class FakeTransport:
 
 
 def pull_url(number: int) -> str:
-    return f"{API_BASE_URL}/repos/{EXPECTED_REPOSITORY}/pulls/{number}"
+    return f"{FIXTURE_API_BASE}/repos/{FIXTURE_REPOSITORY}/pulls/{number}"
 
 
 def files_url(number: int, page: int = 1) -> str:
     return (
-        f"{API_BASE_URL}/repos/{EXPECTED_REPOSITORY}/pulls/{number}/files?per_page=100&page={page}"
+        f"{FIXTURE_API_BASE}/repos/{FIXTURE_REPOSITORY}/pulls/{number}/files"
+        f"?per_page={FIXTURE_PER_PAGE}&page={page}"
     )
 
 
 def commit_url(sha: str) -> str:
-    return f"{API_BASE_URL}/repos/{EXPECTED_REPOSITORY}/git/commits/{sha}"
+    return f"{FIXTURE_API_BASE}/repos/{FIXTURE_REPOSITORY}/git/commits/{sha}"
 
 
 def tree_url(sha: str) -> str:
-    return f"{API_BASE_URL}/repos/{EXPECTED_REPOSITORY}/git/trees/{sha}?recursive=1"
+    return f"{FIXTURE_API_BASE}/repos/{FIXTURE_REPOSITORY}/git/trees/{sha}?recursive=1"
 
 
 def blob_url(sha: str) -> str:
-    return f"{API_BASE_URL}/repos/{EXPECTED_REPOSITORY}/git/blobs/{sha}"
+    return f"{FIXTURE_API_BASE}/repos/{FIXTURE_REPOSITORY}/git/blobs/{sha}"
 
 
 def file_record(

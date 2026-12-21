@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 from release_policy_classify import classify_policy  # noqa: E402
 from release_policy_event import parse_event  # noqa: E402
 from release_policy_github import GitHubAPI  # noqa: E402
+from release_policy_http import HttpTransport  # noqa: E402
 from release_policy_types import ReleasePolicyError  # noqa: E402
 
 
@@ -56,19 +57,18 @@ def _run(arguments: argparse.Namespace, api: GitHubAPI) -> int:
     return 0
 
 
-def run_cli(argv: Sequence[str], api: GitHubAPI) -> int:
-    arguments = _build_parser().parse_args(list(argv))
-    return _run(arguments, api)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    transport: HttpTransport | None = None,
+) -> int:
     arguments = _build_parser().parse_args(None if argv is None else list(argv))
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
         print("release_policy: GITHUB_TOKEN is required", file=sys.stderr)
         return 1
     try:
-        api = GitHubAPI(token)
+        api = GitHubAPI(token, transport)
     except ReleasePolicyError as error:
         print(f"release_policy: {error}", file=sys.stderr)
         return 1

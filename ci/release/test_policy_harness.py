@@ -5,22 +5,22 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
+from unittest import mock
 
-from release_policy import run_cli
-from release_policy_github import GitHubAPI
-from release_policy_types import (
-    CHANGELOG_PATH,
-    EXPECTED_BASE_REF,
-    EXPECTED_REPOSITORY,
-    INSTALLER_PATH,
-    MANIFEST_PATH,
-    METADATA_HEAD_REF,
-)
+from release_policy import main
 from test_policy_fixtures import (
     AUTH_VALUE,
+    FIXTURE_BASE_REF,
+    FIXTURE_CHANGELOG_PATH,
+    FIXTURE_INSTALLER_PATH,
+    FIXTURE_MANIFEST_PATH,
+    FIXTURE_METADATA_REF,
+    FIXTURE_REPOSITORY,
+    FIXTURE_REPOSITORY_ID,
     FakeTransport,
     FileMap,
     IdentitySpec,
@@ -38,8 +38,6 @@ from test_policy_fixtures import (
     spec,
     tree_url,
 )
-
-REPO_ID = 99
 
 
 def _tree_entries(files: FileMap) -> tuple[str, list[dict[str, object]], dict[str, bytes]]:
@@ -103,15 +101,15 @@ class PolicyFixture:
         self.base_files = base_files
         self.head_files = head_files
         self.changed = _derive_changed(base_files, head_files) if changed is None else changed
-        self.repository_id = REPO_ID
-        self.repository_name = EXPECTED_REPOSITORY
+        self.repository_id = FIXTURE_REPOSITORY_ID
+        self.repository_name = FIXTURE_REPOSITORY
         self.author = IdentitySpec()
         self.sender = IdentitySpec()
         self.api_author = None
         self.number = 7
         self.state = "open"
-        self.base_ref = EXPECTED_BASE_REF
-        self.head_ref = METADATA_HEAD_REF
+        self.base_ref = FIXTURE_BASE_REF
+        self.head_ref = FIXTURE_METADATA_REF
         self.head_repo_id = None
         self.head_repo_name = None
         self.changed_files = None
@@ -197,27 +195,27 @@ class PolicyFixture:
 
 def first_release_fixture() -> PolicyFixture:
     base = {
-        MANIFEST_PATH: spec(manifest_bytes(None)),
-        INSTALLER_PATH: spec(installer_bytes("0.1.0")),
+        FIXTURE_MANIFEST_PATH: spec(manifest_bytes(None)),
+        FIXTURE_INSTALLER_PATH: spec(installer_bytes("0.1.0")),
     }
     head = {
-        MANIFEST_PATH: spec(manifest_bytes("0.1.0")),
-        INSTALLER_PATH: spec(installer_bytes("0.1.0")),
-        CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n"),
+        FIXTURE_MANIFEST_PATH: spec(manifest_bytes("0.1.0")),
+        FIXTURE_INSTALLER_PATH: spec(installer_bytes("0.1.0")),
+        FIXTURE_CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n"),
     }
     return PolicyFixture(base, head)
 
 
 def later_release_fixture() -> PolicyFixture:
     base = {
-        MANIFEST_PATH: spec(manifest_bytes("0.1.0")),
-        INSTALLER_PATH: spec(installer_bytes("0.1.0")),
-        CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n"),
+        FIXTURE_MANIFEST_PATH: spec(manifest_bytes("0.1.0")),
+        FIXTURE_INSTALLER_PATH: spec(installer_bytes("0.1.0")),
+        FIXTURE_CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n"),
     }
     head = {
-        MANIFEST_PATH: spec(manifest_bytes("0.1.1")),
-        INSTALLER_PATH: spec(installer_bytes("0.1.1")),
-        CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n\n## 0.1.1\n"),
+        FIXTURE_MANIFEST_PATH: spec(manifest_bytes("0.1.1")),
+        FIXTURE_INSTALLER_PATH: spec(installer_bytes("0.1.1")),
+        FIXTURE_CHANGELOG_PATH: spec(b"# Changelog\n\n## 0.1.0\n\n## 0.1.1\n"),
     }
     return PolicyFixture(base, head)
 
@@ -239,7 +237,7 @@ class PolicyInvoker:
     def __init__(self, fixture: PolicyFixture, tmp_dir: Path) -> None:
         self.fixture = fixture
         self.tmp_dir = tmp_dir
-        self.repository = EXPECTED_REPOSITORY
+        self.repository = FIXTURE_REPOSITORY
         self.event_name = "pull_request"
         self.event_payload = None
         self.responses = None
@@ -252,11 +250,14 @@ class PolicyInvoker:
         payload = self.event_payload or self.fixture.event_payload()
         event_path.write_bytes(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
         mapping = self.responses if self.responses is not None else self.fixture.responses()
-        api = GitHubAPI(AUTH_VALUE, FakeTransport(mapping))
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            returncode = run_cli(
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": AUTH_VALUE}),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            returncode = main(
                 [
                     "--event",
                     str(event_path),
@@ -267,7 +268,7 @@ class PolicyInvoker:
                     "--output",
                     str(output_path),
                 ],
-                api,
+                transport=FakeTransport(mapping),
             )
         output = output_path.read_text(encoding="utf-8") if output_path.exists() else ""
         return PolicyResult(returncode, stdout.getvalue(), stderr.getvalue(), output)

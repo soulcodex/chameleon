@@ -11,15 +11,13 @@ from pathlib import Path
 from unittest import mock
 
 from release_policy import main
-from release_policy_types import (
-    CHANGELOG_PATH,
-    EXPECTED_BOT_ID,
-    EXPECTED_BOT_LOGIN,
-    INSTALLER_PATH,
-    MANIFEST_PATH,
-)
 from test_policy_fixtures import (
     AUTH_VALUE,
+    FIXTURE_BOT_ID,
+    FIXTURE_BOT_LOGIN,
+    FIXTURE_CHANGELOG_PATH,
+    FIXTURE_INSTALLER_PATH,
+    FIXTURE_MANIFEST_PATH,
     IdentitySpec,
     file_record,
     installer_bytes,
@@ -86,9 +84,9 @@ class ReleasePolicyClassifierTests(unittest.TestCase):
                     fixture.head_repo_id = 100
                     fixture.head_repo_name = "fork/chameleon"
                 elif case == "sender-spoof":
-                    fixture.sender = IdentitySpec(123, EXPECTED_BOT_LOGIN, "Bot")
+                    fixture.sender = IdentitySpec(123, FIXTURE_BOT_LOGIN, "Bot")
                 elif case == "author-spoof":
-                    fixture.author = IdentitySpec(EXPECTED_BOT_ID, "other[bot]", "Bot")
+                    fixture.author = IdentitySpec(FIXTURE_BOT_ID, "other[bot]", "Bot")
                 elif case == "wrong-base-branch":
                     fixture.base_ref = "develop"
                 elif case == "wrong-head-branch":
@@ -158,25 +156,37 @@ class ReleasePolicyClassifierTests(unittest.TestCase):
         self._assert_decision(fixture, "false")
         fixture = first_release_fixture()
         fixture.changed[1] = file_record(
-            CHANGELOG_PATH, "renamed", fixture.head_files[CHANGELOG_PATH][0], "OLD.md"
+            FIXTURE_CHANGELOG_PATH,
+            "renamed",
+            fixture.head_files[FIXTURE_CHANGELOG_PATH][0],
+            "OLD.md",
         )
         self._assert_decision(fixture, "false")
         base = {
-            MANIFEST_PATH: (b"{}\n", "100644"),
-            INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
+            FIXTURE_MANIFEST_PATH: (b"{}\n", "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
         }
         normal = {
-            MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
-            INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
-            CHANGELOG_PATH: (b"# Changelog\n", "100644"),
+            FIXTURE_MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
+            FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "100644"),
         }
         cases = (
-            ("manifest-mode", {**normal, MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100755")}),
-            ("changelog-mode", {**normal, CHANGELOG_PATH: (b"# Changelog\n", "100755")}),
-            ("changelog-link", {**normal, CHANGELOG_PATH: (b"# Changelog\n", "120000")}),
-            ("install-mode", {**normal, INSTALLER_PATH: (installer_bytes("0.1.0"), "100755")}),
-            ("install-link", {**normal, INSTALLER_PATH: (installer_bytes("0.1.0"), "120000")}),
-            ("install-submodule", {**normal, INSTALLER_PATH: (installer_bytes("0.1.0"), "160000")}),
+            ("manifest-mode", {**normal, FIXTURE_MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100755")}),
+            ("changelog-mode", {**normal, FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "100755")}),
+            ("changelog-link", {**normal, FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "120000")}),
+            (
+                "install-mode",
+                {**normal, FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100755")},
+            ),
+            (
+                "install-link",
+                {**normal, FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "120000")},
+            ),
+            (
+                "install-submodule",
+                {**normal, FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "160000")},
+            ),
         )
         for name, head in cases:
             with self.subTest(case=name):
@@ -184,18 +194,18 @@ class ReleasePolicyClassifierTests(unittest.TestCase):
 
     def test_installer_and_manifest_content_shortcuts_return_full_selection(self) -> None:
         base = {
-            MANIFEST_PATH: (b"{}\n", "100644"),
-            INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
+            FIXTURE_MANIFEST_PATH: (b"{}\n", "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
         }
         head = {
-            MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
-            INSTALLER_PATH: (installer_bytes("0.1.0") + b"# drift\n", "100644"),
-            CHANGELOG_PATH: (b"# Changelog\n", "100644"),
+            FIXTURE_MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0") + b"# drift\n", "100644"),
+            FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "100644"),
         }
         self._assert_decision(PolicyFixture(base, head), "false")
         wrong_literal = {
             **head,
-            INSTALLER_PATH: (installer_bytes("0.0.9"), "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.0.9"), "100644"),
         }
         self._assert_decision(PolicyFixture(base, wrong_literal), "false")
         cases = (
@@ -208,30 +218,30 @@ class ReleasePolicyClassifierTests(unittest.TestCase):
             with self.subTest(manifest=manifest):
                 head_case = {
                     **head,
-                    MANIFEST_PATH: (manifest, "100644"),
-                    INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
+                    FIXTURE_MANIFEST_PATH: (manifest, "100644"),
+                    FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
                 }
                 self._assert_decision(PolicyFixture(base, head_case), "false")
         later_base = {
-            MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
-            INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
+            FIXTURE_MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.1.0"), "100644"),
         }
         later_head = {
-            MANIFEST_PATH: (b'{".": "0.0.9"}\n', "100644"),
-            INSTALLER_PATH: (installer_bytes("0.0.9"), "100644"),
-            CHANGELOG_PATH: (b"# Changelog\n", "100644"),
+            FIXTURE_MANIFEST_PATH: (b'{".": "0.0.9"}\n', "100644"),
+            FIXTURE_INSTALLER_PATH: (installer_bytes("0.0.9"), "100644"),
+            FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "100644"),
         }
         self._assert_decision(PolicyFixture(later_base, later_head), "false")
 
     def test_hidden_tree_change_without_file_record_fails_closed(self) -> None:
         base = {
-            MANIFEST_PATH: (b"{}\n", "100644"),
+            FIXTURE_MANIFEST_PATH: (b"{}\n", "100644"),
             "install.sh": (installer_bytes("0.1.0"), "100644"),
         }
         head = {
-            MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
+            FIXTURE_MANIFEST_PATH: (b'{".": "0.1.0"}\n', "100644"),
             "install.sh": (installer_bytes("0.1.0"), "100644"),
-            CHANGELOG_PATH: (b"# Changelog\n", "100644"),
+            FIXTURE_CHANGELOG_PATH: (b"# Changelog\n", "100644"),
             "internal/x.go": (b"package x\n", "100644"),
         }
         fixture = PolicyFixture(base, head)
@@ -240,7 +250,12 @@ class ReleasePolicyClassifierTests(unittest.TestCase):
         ]
         self._assert_policy_failure(self._run(fixture), "commit trees")
 
-    def test_cli_rejects_missing_token_and_malformed_event(self) -> None:
+    def test_cli_help_missing_token_and_malformed_event(self) -> None:
+        help_stdout = io.StringIO()
+        with mock.patch("sys.stdout", help_stdout), self.assertRaises(SystemExit) as help_exit:
+            main(["--help"])
+        self.assertEqual(help_exit.exception.code, 0)
+        self.assertIn("usage: release_policy.py", help_stdout.getvalue())
         event_path = self.tmp_dir / "event.json"
         event_path.write_text("{}", encoding="utf-8")
         output_path = self.tmp_dir / "missing-token-output.txt"
