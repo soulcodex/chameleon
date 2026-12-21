@@ -272,7 +272,7 @@ class PublishUseCaseTests(unittest.TestCase):
         r = _failure(self.request, StubSource(SNAP), tap)
         self.assertEqual((r["result"], r["tag"], r["source_sha"]), ("failed", TAG, SOURCE_SHA))
         self.assertEqual(_files(root), tampered)
-        self._root()
+        root = self._root()
         (self.request.candidate_tap / rec.FORMULA_PATH).chmod(0o600)
         before = _files(root)
         tap = StubTap(FIRST_TAP)
