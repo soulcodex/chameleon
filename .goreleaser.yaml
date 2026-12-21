@@ -58,6 +58,22 @@ archives:
 checksum:
   name_template: SHA256SUMS
 
+signs:
+  - id: checksum
+    artifacts: checksum
+    cmd: gpg
+    signature: "${artifact}.sig"
+    args:
+      - --batch
+      - --no-tty
+      - --yes
+      - --local-user
+      - "{{ .Env.CHAMELEON_GPG_SIGNING_FINGERPRINT }}!"
+      - --output
+      - "${signature}"
+      - --detach-sign
+      - "${artifact}"
+
 changelog:
   disable: true
 

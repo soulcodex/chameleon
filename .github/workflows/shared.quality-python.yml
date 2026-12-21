@@ -1,0 +1,129 @@
+name: Python quality
+
+on:
+  workflow_call:
+    inputs:
+      selected:
+        description: Whether Python quality is selected for this pull request
+        required: true
+        type: boolean
+      python_version:
+        description: Python version supplied by the caller
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  python-quality:
+    name: Python quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Report unselected Python quality no-op
+        if: ${{ !inputs.selected }}
+        run: echo "Python quality not selected for this pull request"
+
+      - name: Check out repository
+        if: ${{ inputs.selected }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ inputs.python_version }}
+        if: ${{ inputs.selected }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Set up uv 0.13.9
+        if: ${{ inputs.selected }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.9'
+
+      - name: Synchronize locked Python quality environment
+        if: ${{ inputs.selected }}
+        env:
+          PYTHON_VERSION: ${{ inputs.python_version }}
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: uv sync --locked --no-build --project ci --python "$PYTHON_VERSION"
+
+      - name: Verify Python quality toolchain
+        if: ${{ inputs.selected }}
+        env:
+          PYTHON_VERSION: ${{ inputs.python_version }}
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: |
+          python3 -c 'import os, sys; value = os.environ["PYTHON_VERSION"]; parts = value.split("."); assert len(parts) in (2, 3) and all(part.isdigit() for part in parts), value; expected = tuple(int(part) for part in parts); assert sys.version_info[:len(expected)] == expected, sys.version'
+          test "$(uv --version | cut -d' ' -f2)" = "0.13.9"
+          test "$("$UV_PROJECT_ENVIRONMENT/bin/ruff" --version)" = "ruff 0.17.7"
+          "$UV_PROJECT_ENVIRONMENT/bin/pymaxlines" --version > "$RUNNER_TEMP/pymaxlines-version.txt"
+          test "$(cat "$RUNNER_TEMP/pymaxlines-version.txt")" = "pymaxlines 0.7.0"
+          test "$("$UV_PROJECT_ENVIRONMENT/bin/pylint" --version | head -n1)" = "pylint 4.2.0"
+
+      - name: Verify Python discovery
+        if: ${{ inputs.selected }}
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: |
+          "$UV_PROJECT_ENVIRONMENT/bin/ruff" check --no-cache --config ci/pyproject.toml \
+            --show-files ci . > "$RUNNER_TEMP/ruff-files.txt"
+          grep -q '/ci/' "$RUNNER_TEMP/ruff-files.txt"
+          "$UV_PROJECT_ENVIRONMENT/bin/pymaxlines" --config ci/pyproject.toml \
+            --show-sizes ci . > "$RUNNER_TEMP/pymaxlines-sizes.txt"
+          grep -q '^ci/' "$RUNNER_TEMP/pymaxlines-sizes.txt"
+
+      - name: Check Python formatting
+        if: ${{ inputs.selected }}
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: >-
+          "$UV_PROJECT_ENVIRONMENT/bin/ruff" format --check
+          --config ci/pyproject.toml ci .
+
+      - name: Lint Python
+        if: ${{ inputs.selected }}
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: >-
+          "$UV_PROJECT_ENVIRONMENT/bin/ruff" check --no-cache
+          --config ci/pyproject.toml ci .
+
+      - name: Check Python file and function sizes
+        if: ${{ inputs.selected }}
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+        run: >-
+          "$UV_PROJECT_ENVIRONMENT/bin/pymaxlines"
+          --config ci/pyproject.toml ci .
+
+      - name: Check Python import, resource, and encoding rules
+        if: ${{ inputs.selected }}
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
+          PYTHONPATH: ${{ github.workspace }}/ci/release
+        run: >-
+          "$UV_PROJECT_ENVIRONMENT/bin/pylint"
+          --rcfile ci/pyproject.toml
+          --recursive=y ci/release
+
+      - name: Prepare Pyrefly 1.5.3
+        if: ${{ inputs.selected }}
+        run: |
+          archive="$RUNNER_TEMP/pyrefly-linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$archive" \
+            "https://github.com/pyrefly-org/pyrefly/releases/download/1.5.3/pyrefly-linux-x86_64.tar.gz"
+          echo "249cd42414923d4bf3df7db7f2f1d6bb7b2fd4d101389a1bf50844b10bd21f4f  $archive" | sha256sum --check --status
+          tar -xOzf "$archive" pyrefly > "$RUNNER_TEMP/pyrefly"
+          chmod 755 "$RUNNER_TEMP/pyrefly"
+          test "$("$RUNNER_TEMP/pyrefly" --version)" = "pyrefly 1.5.3"
+
+      - name: Check Python code with Pyrefly
+        if: ${{ inputs.selected }}
+        run: |
+          "$RUNNER_TEMP/pyrefly" check --config ci/pyproject.toml

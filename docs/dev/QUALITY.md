@@ -116,6 +116,75 @@ Never run those tests on the host with temporary HOME/XDG. OpenCode
 compatibility uses the exact verified 2.6.4 image with container-owned HOME/XDG
 and all MCPs disabled. Go compiler and OpenCode runtime images have separate roles.
 
+## Release bundle verification
+
+`python3 ci/release/verify.py` verifies a selected local asset bundle without
+network access or archive execution. It requires Python 3.12, GnuPG, and the
+pinned Go toolchain on `PATH`.
+
+```bash
+python3 ci/release/verify.py snapshot --bundle DIR --version 0.0.0-SNAPSHOT-<short-sha> --sha <full-sha>
+python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha <full-sha>
+```
+
+Snapshot mode verifies four `chameleon_<version>_<os>_<arch>.tar.gz` archives and
+`SHA256SUMS`. Bundle mode also requires `SHA256SUMS.sig`, verified by GnuPG in an
+isolated temporary `GNUPGHOME` against the pinned `release/public.asc` primary and
+signing subkey fingerprints. The certificate SHA256 is checked before import. Both
+modes enforce canonical identity inputs, exact asset layout, archive member safety,
+source attribution, build information, and clean Git metadata.
+
+Exit 0 means the selected local checks passed. Diagnostics use stderr. Temporary
+files are removed on success and failure. Verification does not execute the
+binary, use GitHub state, or modify the source tree or trust anchor. Trimpath build
+information omits injected `-ldflags`, so runtime application version still needs
+native version and minimal-harness smoke evidence. Structural attribution presence
+is not legal-completeness evidence, and stock `go-licenses` assembly-inspection
+warnings remain non-fatal limits. CI signing and release activation remain separate
+gates.
+
+Run the release-verifier tests only inside the pinned Python 3.12 disposable
+Docker image with the pinned Go 1.27.5 toolchain mounted read-only, network
+disabled, a read-only source mount, UID 65534, and container-owned temporary
+directories:
+
+```bash
+python3 -B -m unittest discover -s ci/release -p 'test_*.py' -v
+```
+
+## Python helper quality
+
+`ci/release` helpers use the same development-only Python gates as the verified
+shared workflow. Python 3.12, uv 0.13.9, Ruff 0.17.7, Pylint 4.2.0,
+Pymaxlines 0.7.0, and native Pyrefly 1.5.3 are pinned in `ci/pyproject.toml`,
+`ci/uv.lock`, and `.github/workflows/shared.quality-python.yml`. They do not
+enter the Go module, runtime, or release archives. `setup.sh` and `just` do not
+prepare these helpers. Prepare the locked environment with uv 0.13.9 and the
+official Pyrefly 1.5.3 archive separately, or use the shared CI workflow.
+
+With `UV_PROJECT_ENVIRONMENT` set to a separately prepared Python 3.12 environment:
+
+```bash
+uv sync --locked --no-build --project ci --python 3.12
+"$UV_PROJECT_ENVIRONMENT/bin/ruff" format --check --config ci/pyproject.toml ci .
+"$UV_PROJECT_ENVIRONMENT/bin/ruff" check --no-cache --config ci/pyproject.toml ci .
+"$UV_PROJECT_ENVIRONMENT/bin/pymaxlines" --config ci/pyproject.toml ci .
+PYTHONPATH="$PWD/ci/release" "$UV_PROJECT_ENVIRONMENT/bin/pylint" --rcfile ci/pyproject.toml --recursive=y ci/release
+pyrefly check --config ci/pyproject.toml
+```
+
+Ruff uses 100-column formatting and E/F/I/ANN/B/C90/PLR/S/PERF rules with
+complexity 10, five arguments, ten branches, 40 statements, and six returns.
+Pymaxlines limits every maintained production and test file to 300 physical
+lines, production functions to 40 lines, and test functions to 80 lines, counting
+blanks, comments, and docstrings. Pylint enforces cyclic-import,
+consider-using-with, and unspecified-encoding. Pyrefly uses the strict preset
+with the configured error rules and `search-path` `.` and `release`. Native
+discovery over `ci .` includes all helpers and tests; there are no added
+exclusions or broad ignores. Normal validation calls the shared Python quality
+workflow and fails the validate job when that job fails, cancels, or has no
+successful result.
+
 ## Project Markdown
 
 Pinned rumdl 0.4.2 uses `.rumdl.toml`. Run:
@@ -177,7 +246,9 @@ Normal code and main validation uses the same pinned versions: setup-go 1.27.5,
 golangci-lint 2.16.0 through its pinned action (configuration verify and run),
 just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go formatting
 over `cmd internal schemas test`, vet, build, tests, and Markdown gates fail the
-job on error with no `continue-on-error`. SAST security checks and the website
+job on error with no `continue-on-error`. Normal validation also calls
+`.github/workflows/shared.quality-python.yml` with Python 3.12 and requires its
+success before the validate job can pass. SAST security checks and the website
 docs publisher are owned separately from these CLI gates.
 
 ## Setup and recovery

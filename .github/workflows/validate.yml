@@ -9,11 +9,24 @@ on:
 permissions: read-all
 
 jobs:
+  python-quality:
+    uses: ./.github/workflows/shared.quality-python.yml
+    with:
+      selected: true
+      python_version: '3.12'
+
   validate:
+    needs: python-quality
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
+      - name: Require Python quality success
+        env:
+          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+        run: test "$PYTHON_QUALITY_RESULT" = "success"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go

@@ -1,0 +1,79 @@
+# Python tool configuration only. Chameleon is not a distributable Python package.
+
+[project]
+name = "chameleon-python-quality"
+version = "0.0.0"
+description = "Locked development-only Python quality tools for Chameleon support code."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pylint==4.2.0",
+  "pymaxlines==0.7.0",
+  "ruff==0.17.7",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+include = ["*.py", "*.pyi"]
+extend-exclude = ["migrations", "generated", "**/migrations/**", "**/generated/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "ANN", "B", "C90", "PLR", "S", "PERF"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 10
+max-statements = 40
+max-returns = 6
+
+[tool.pylint.main]
+py-version = "3.12"
+
+[tool.pylint.messages_control]
+disable = ["all"]
+enable = [
+  "cyclic-import",
+  "consider-using-with",
+  "unspecified-encoding",
+]
+
+[tool.pymaxlines]
+max-lines = 300
+max-lines-test = 300
+max-lines-per-function = 40
+max-lines-per-function-test = 80
+skip-blank-lines = false
+skip-comments = false
+skip-docstrings = false
+report-unused-disable-directives = true
+force-exclude = true
+exclude = ["migrations", "generated"]
+
+[tool.pyrefly]
+preset = "strict"
+infer-with-first-use = false
+python-version = "3.12"
+python-platform = ["linux", "darwin"]
+required-version = "==1.5.3"
+skip-interpreter-query = true
+disable-project-excludes-heuristics = true
+project-excludes = ["**/node_modules/**", "**/__pycache__/**", "**/.venv/**", "**/.venv-quality/**"]
+project-includes = ["./**/*.py"]
+search-path = [".", "release"]
+min-severity = "warn"
+
+[tool.pyrefly.errors]
+no-any-return = "error"
+unknown-attribute-access = "error"
+unknown-attribute-type = "error"
+unknown-from-error = "error"
+unknown-variable-type = "error"
+unknown-return-type = "error"
+unknown-argument-type = "error"
+missing-override-decorator = "ignore"
