@@ -16,13 +16,41 @@ readonly SCRIPT_DIR ROOT_DIR
 readonly TOOLS_DIR="$ROOT_DIR/.tools"
 readonly TOOLS_BIN="$TOOLS_DIR/bin"
 readonly TOOLS_TREE="$TOOLS_DIR/tools"
-readonly TOOL_ORDER="go golangci-lint rumdl shellcheck just"
+readonly GO_STATE_DIR="$TOOLS_DIR/go-state"
+readonly GO_STATE_SUBDIRS=(home xdg-config xdg-cache xdg-data xdg-state gopath gocache gomodcache tmp)
+readonly TOOL_ORDER="go golangci-lint rumdl shellcheck just deadcode"
 readonly TOOL_MARKER_NAME=".chameleon-tool"
 readonly GO_VERSION="1.27.5"
 readonly GOLANGCI_VERSION="2.16.0"
 readonly RUMDL_VERSION="0.4.2"
 readonly SHELLCHECK_VERSION="0.12.0"
 readonly JUST_VERSION="1.59.0"
+readonly DEADCODE_VERSION="0.54.0"
+readonly DEADCODE_MODULE="golang.org/x/tools"
+readonly DEADCODE_MODULE_VERSION="v0.54.0"
+readonly DEADCODE_PACKAGE="golang.org/x/tools/cmd/deadcode"
+readonly DEADCODE_MODULE_SUM="h1:tT+OZzQ57B3lzu8qJEP7Wuw9EENlPGHJp/r5wQk2JYY="
+
+GO_STATE_ENV=(
+  env -i
+  "PATH=$TOOLS_BIN:/usr/bin:/bin"
+  "HOME=$GO_STATE_DIR/home"
+  "XDG_CONFIG_HOME=$GO_STATE_DIR/xdg-config"
+  "XDG_CACHE_HOME=$GO_STATE_DIR/xdg-cache"
+  "XDG_DATA_HOME=$GO_STATE_DIR/xdg-data"
+  "XDG_STATE_HOME=$GO_STATE_DIR/xdg-state"
+  "TMPDIR=$GO_STATE_DIR/tmp"
+  "GOPATH=$GO_STATE_DIR/gopath"
+  "GOCACHE=$GO_STATE_DIR/gocache"
+  "GOMODCACHE=$GO_STATE_DIR/gomodcache"
+  "GOTMPDIR=$GO_STATE_DIR/tmp"
+  GOENV=off
+  GOTOOLCHAIN=local
+  GOWORK=off
+  GO111MODULE=on
+  CGO_ENABLED=0
+  LC_ALL=C
+)
 
 asset_spec() {
   case "$1" in
@@ -138,6 +166,7 @@ SHA256_KIND=""
 SHA256_BIN=""
 SCRATCH=""
 MODE=""
+GO_STATE_BOOTSTRAP_ATTEMPTED=0
 
 # ---------------------------------------------------------------------------
 # Usage and diagnostics
@@ -205,6 +234,9 @@ tool_version() {
     just)
       printf '%s\n' "$JUST_VERSION"
       ;;
+    deadcode)
+      printf '%s\n' "$DEADCODE_VERSION"
+      ;;
   esac
 }
 
@@ -216,7 +248,7 @@ tool_layout() {
     golangci-lint|shellcheck)
       printf '1|%s\n' "$1"
       ;;
-    rumdl|just)
+    rumdl|just|deadcode)
       printf '0|%s\n' "$1"
       ;;
   esac
@@ -227,20 +259,182 @@ tool_links() {
     go)
       printf 'go|bin/go\ngofmt|bin/gofmt\n'
       ;;
-    golangci-lint|shellcheck|rumdl|just)
+    golangci-lint|shellcheck|rumdl|just|deadcode)
       printf '%s|%s\n' "$1" "$1"
       ;;
   esac
+}
+
+tool_provenance() {
+  local tool="$1"
+  local spec
+
+  if [[ "$tool" == "deadcode" ]]; then
+    printf 'source:%s@%s:%s\n' "$DEADCODE_MODULE" "$DEADCODE_MODULE_VERSION" "$DEADCODE_MODULE_SUM"
+    return 0
+  fi
+  spec="$(asset_spec "$HOST_ID:$tool")"
+  printf '%s\n' "${spec#* }"
+}
+
+go_state_mode_file() {
+  case "$HOST_ID" in
+    darwin-*)
+      printf '%s\n' "$GO_STATE_DIR/home/Library/Application Support/go/telemetry/mode"
+      ;;
+    linux-*)
+      printf '%s\n' "$GO_STATE_DIR/xdg-config/go/telemetry/mode"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+go_state_mode_valid() {
+  local mode_file content
+
+  mode_file="$(go_state_mode_file)" || return 1
+  if [[ -L "$mode_file" || ! -f "$mode_file" || ! -r "$mode_file" ]]; then
+    return 1
+  fi
+  content="$(cat "$mode_file" 2>/dev/null)" || return 1
+  [[ "$content" =~ ^off(\ [0-9]{4}-[0-9]{2}-[0-9]{2})?$ ]]
+}
+
+go_state_ready() {
+  local sub path
+
+  if [[ -L "$GO_STATE_DIR" || ! -d "$GO_STATE_DIR" ]]; then
+    return 1
+  fi
+  for sub in "${GO_STATE_SUBDIRS[@]}"; do
+    path="$GO_STATE_DIR/$sub"
+    if [[ -L "$path" || ! -d "$path" ]]; then
+      return 1
+    fi
+  done
+  go_state_mode_valid
+}
+
+ensure_go_state_dirs() {
+  local sub path mode_file
+
+  if [[ -L "$GO_STATE_DIR" || ( -e "$GO_STATE_DIR" && ! -d "$GO_STATE_DIR" ) ]]; then
+    err "incompatible .tools path: $GO_STATE_DIR"
+    return 1
+  fi
+  if ! mkdir -p "$GO_STATE_DIR"; then
+    err "failed to create Go state: $GO_STATE_DIR"
+    return 1
+  fi
+  for sub in "${GO_STATE_SUBDIRS[@]}"; do
+    path="$GO_STATE_DIR/$sub"
+    if [[ -L "$path" || ( -e "$path" && ! -d "$path" ) ]]; then
+      err "incompatible Go state path: $path"
+      return 1
+    fi
+    if ! mkdir -p "$path"; then
+      err "failed to create Go state path: $path"
+      return 1
+    fi
+  done
+  mode_file="$(go_state_mode_file)" || return 1
+  if [[ -L "$mode_file" || ( -e "$mode_file" && ! -f "$mode_file" ) ]]; then
+    err "incompatible Go telemetry mode path: $mode_file"
+    return 1
+  fi
+}
+
+go_state_init() {
+  local go_bin="$1"
+  shift
+
+  "${GO_STATE_ENV[@]}" "$go_bin" "$@"
+}
+
+go_state_probe() {
+  local go_bin="$1"
+  shift
+
+  if ! go_state_ready; then
+    err 'owned Go telemetry off state is not ready'
+    return 1
+  fi
+  "${GO_STATE_ENV[@]}" GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly "$go_bin" "$@"
+}
+
+go_state_install() {
+  local go_bin="$1"
+  local gobin="$2"
+  shift 2
+
+  "${GO_STATE_ENV[@]}" GOBIN="$gobin" GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org \
+    "$go_bin" "$@"
+}
+
+prepare_go_state() {
+  local go_bin="$1"
+
+  if [[ ! -f "$go_bin" || ! -x "$go_bin" ]]; then
+    err "Go executable unavailable for owned telemetry state: $go_bin"
+    return 1
+  fi
+  if go_state_ready; then
+    return 0
+  fi
+  ensure_go_state_dirs || return 1
+  if ! go_state_init "$go_bin" telemetry off; then
+    err 'failed to prepare owned Go telemetry off state'
+    return 1
+  fi
+  if ! go_state_mode_valid; then
+    err "owned Go telemetry mode is not off: $(go_state_mode_file)"
+    return 1
+  fi
+}
+
+resolve_go_bin() {
+  local managed_dir="$TOOLS_TREE/go-$GO_VERSION"
+  local managed="$managed_dir/bin/go"
+  local marker="$managed_dir/$TOOL_MARKER_NAME"
+  local spec expected m_version="" m_host="" m_sha=""
+
+  if [[ -e "$managed_dir" || -L "$managed_dir" ]]; then
+    if [[ -L "$managed_dir" || ! -d "$managed_dir" || ! -f "$marker" ]]; then
+      return 1
+    fi
+    spec="$(asset_spec "$HOST_ID:go")"
+    expected="${spec#* }"
+    if [[ -z "$expected" || "$expected" == "$spec" ]]; then
+      return 1
+    fi
+    IFS=' ' read -r m_version m_host m_sha < "$marker" || true
+    if [[ "$m_version" != "$GO_VERSION" || "$m_host" != "$HOST_ID" || "$m_sha" != "$expected" ]]; then
+      return 1
+    fi
+    if [[ ! -f "$managed" || ! -x "$managed" ]]; then
+      return 1
+    fi
+    printf '%s\n' "$managed"
+    return 0
+  fi
+  if command -v go >/dev/null 2>&1; then
+    command -v go
+    return 0
+  fi
+  return 1
 }
 
 verify_tool() {
   local tool="$1"
   local bin="$2"
   local out=""
+  local go_bin goos goarch expected_line
 
   case "$tool" in
     go)
-      out="$(GOTOOLCHAIN=local GOENV=off GOTELEMETRY=off "$bin" version 2>/dev/null)" || return 1
+      out="$(go_state_probe "$bin" version 2>/dev/null)" || return 1
       [[ "$out" == "go version go${GO_VERSION} "* ]]
       ;;
     golangci-lint)
@@ -258,6 +452,31 @@ verify_tool() {
     just)
       out="$("$bin" --version 2>/dev/null)" || return 1
       [[ "$out" == "just ${JUST_VERSION}" ]]
+      ;;
+    deadcode)
+      go_bin="$(resolve_go_bin)" || return 1
+      out="$(go_state_probe "$go_bin" version -m "$bin" 2>/dev/null)" || return 1
+      case "$HOST_ID" in
+        darwin-*) goos="darwin" ;;
+        linux-*) goos="linux" ;;
+        *) return 1 ;;
+      esac
+      case "$HOST_ID" in
+        *-amd64) goarch="amd64" ;;
+        *-arm64) goarch="arm64" ;;
+        *) return 1 ;;
+      esac
+      [[ "$out" == *": go${GO_VERSION}"$'\n'* ]] || return 1
+      expected_line=$'\n\tpath\t'"$DEADCODE_PACKAGE"$'\n'
+      [[ "$out" == *"$expected_line"* ]] || return 1
+      expected_line=$'\n\tmod\t'"$DEADCODE_MODULE"$'\t'"$DEADCODE_MODULE_VERSION"$'\t'"$DEADCODE_MODULE_SUM"$'\n'
+      [[ "$out" == *"$expected_line"* ]] || return 1
+      expected_line=$'\n\tbuild\tCGO_ENABLED=0\n'
+      [[ "$out" == *"$expected_line"* ]] || return 1
+      expected_line=$'\n\tbuild\tGOOS='"$goos"$'\n'
+      [[ "$out" == *"$expected_line"* ]] || return 1
+      expected_line=$'\n\tbuild\tGOARCH='"$goarch"$'\n'
+      [[ "$out" == *"$expected_line"* ]]
       ;;
   esac
 }
@@ -342,7 +561,7 @@ preflight_host() {
 }
 
 check_tools_root() {
-  local path
+  local path sub
 
   if [[ -e "$TOOLS_DIR" || -L "$TOOLS_DIR" ]]; then
     if [[ -L "$TOOLS_DIR" || ! -d "$TOOLS_DIR" ]]; then
@@ -350,7 +569,7 @@ check_tools_root() {
       exit 1
     fi
   fi
-  for path in "$TOOLS_BIN" "$TOOLS_TREE"; do
+  for path in "$TOOLS_BIN" "$TOOLS_TREE" "$GO_STATE_DIR"; do
     if [[ -e "$path" || -L "$path" ]]; then
       if [[ -L "$path" || ! -d "$path" ]]; then
         err "incompatible .tools path: $path"
@@ -358,6 +577,17 @@ check_tools_root() {
       fi
     fi
   done
+  if [[ -d "$GO_STATE_DIR" ]]; then
+    for sub in "${GO_STATE_SUBDIRS[@]}"; do
+      path="$GO_STATE_DIR/$sub"
+      if [[ -e "$path" || -L "$path" ]]; then
+        if [[ -L "$path" || ! -d "$path" ]]; then
+          err "incompatible .tools path: $path"
+          exit 1
+        fi
+      fi
+    done
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -366,7 +596,7 @@ check_tools_root() {
 
 classify_tool() {
   local tool="$1"
-  local version layout bin_rel dir spec sha marker
+  local version layout bin_rel dir provenance marker
   local m_version="" m_host="" m_sha=""
   local links link_name link_rel link target
   local dir_exists=0 links_any=0 links_all_present=1 ext=""
@@ -375,8 +605,11 @@ classify_tool() {
   layout="$(tool_layout "$tool")"
   bin_rel="${layout#*|}"
   dir="$TOOLS_TREE/$tool-$version"
-  spec="$(asset_spec "$HOST_ID:$tool")"
-  sha="${spec#* }"
+  provenance="$(tool_provenance "$tool")"
+  if [[ -z "$provenance" ]]; then
+    printf 'conflict missing expected provenance: %s\n' "$tool"
+    return 0
+  fi
   if [[ -e "$dir" || -L "$dir" ]]; then
     dir_exists=1
   fi
@@ -402,10 +635,20 @@ classify_tool() {
     fi
   done <<< "$links"
   if [[ "$dir_exists" -eq 0 && "$links_any" -eq 0 ]]; then
-    if [[ "$tool" != "just" ]]; then
-      if ext="$(command -v "$tool" 2>/dev/null)" && [[ -n "$ext" ]] && verify_tool "$tool" "$ext"; then
-        printf 'external %s\n' "$ext"
-        return 0
+    if [[ "$tool" != "just" && "$tool" != "deadcode" ]]; then
+      if ext="$(command -v "$tool" 2>/dev/null)" && [[ -n "$ext" ]]; then
+        if [[ "$tool" == "go" ]] && ! go_state_ready; then
+          if [[ "$MODE" == "install" && "${GO_STATE_BOOTSTRAP_ATTEMPTED:-0}" == "1" ]]; then
+            printf 'missing pinned %s not found\n' "$version"
+            return 0
+          fi
+          printf 'state missing owned Go telemetry off state\n'
+          return 0
+        fi
+        if verify_tool "$tool" "$ext"; then
+          printf 'external %s\n' "$ext"
+          return 0
+        fi
       fi
     fi
     printf 'missing pinned %s not found\n' "$version"
@@ -422,8 +665,18 @@ classify_tool() {
       return 0
     fi
     IFS=' ' read -r m_version m_host m_sha < "$marker" || true
-    if [[ "$m_version" != "$version" || "$m_host" != "$HOST_ID" || "$m_sha" != "$sha" ]]; then
+    if [[ "$m_version" != "$version" || "$m_host" != "$HOST_ID" || "$m_sha" != "$provenance" ]]; then
       printf 'conflict mismatched tool state marker: %s\n' "$dir"
+      return 0
+    fi
+    if [[ "$tool" == "go" || "$tool" == "deadcode" ]]; then
+      if ! go_state_ready; then
+        printf 'state missing owned Go telemetry off state\n'
+        return 0
+      fi
+    fi
+    if [[ "$tool" == "deadcode" ]] && ! resolve_go_bin >/dev/null 2>&1; then
+      printf 'conflict cannot verify deadcode without prepared Go\n'
       return 0
     fi
     if [[ ! -f "$dir/$bin_rel" || ! -x "$dir/$bin_rel" ]] || ! verify_tool "$tool" "$dir/$bin_rel"; then
@@ -473,7 +726,7 @@ run_check() {
         printf 'missing  %-14s %s (%s)\n' "$tool" "$version" "$detail"
         failed=1
         ;;
-      conflict)
+      conflict|state)
         printf 'conflict %-14s %s (%s)\n' "$tool" "$version" "$detail"
         failed=1
         ;;
@@ -560,6 +813,10 @@ install_tool() {
       return 1
     fi
   fi
+  if [[ "$tool" == "go" ]] && ! prepare_go_state "$extract/$bin_rel"; then
+    err "failed to prepare Go telemetry state for $tool"
+    return 1
+  fi
   if [[ ! -f "$extract/$bin_rel" ]] || ! verify_tool "$tool" "$extract/$bin_rel"; then
     err "extracted $tool does not match pinned version $version"
     return 1
@@ -575,8 +832,82 @@ install_tool() {
   ensure_links "$tool" "$version"
 }
 
+install_deadcode() {
+  local scratch="$1"
+  local version layout bin_rel dir provenance go_bin extract gobin
+
+  version="$(tool_version deadcode)"
+  layout="$(tool_layout deadcode)"
+  bin_rel="${layout#*|}"
+  dir="$TOOLS_TREE/deadcode-$version"
+  provenance="$(tool_provenance deadcode)"
+  if ! go_bin="$(resolve_go_bin)"; then
+    err 'pinned Go is not prepared for deadcode'
+    return 1
+  fi
+  if [[ ! -f "$go_bin" || ! -x "$go_bin" ]]; then
+    err 'pinned Go is not prepared for deadcode'
+    return 1
+  fi
+  if ! go_state_ready; then
+    err 'owned Go telemetry off state is not ready for deadcode'
+    return 1
+  fi
+  extract="$scratch/extract-deadcode"
+  gobin="$scratch/gobin-deadcode"
+  if ! mkdir -p "$extract" "$gobin"; then
+    err 'failed to create deadcode build scratch'
+    return 1
+  fi
+  printf 'build    %-14s %s\n' "deadcode" "$version"
+  if ! go_state_install "$go_bin" "$gobin" install "$DEADCODE_PACKAGE@$DEADCODE_MODULE_VERSION"; then
+    err 'deadcode source build failed'
+    return 1
+  fi
+  if [[ ! -f "$gobin/deadcode" || ! -x "$gobin/deadcode" ]]; then
+    err 'deadcode source build produced no binary'
+    return 1
+  fi
+  if ! mv "$gobin/deadcode" "$extract/$bin_rel"; then
+    err 'failed to stage deadcode binary'
+    return 1
+  fi
+  if ! verify_tool deadcode "$extract/$bin_rel"; then
+    err 'built deadcode does not match pinned identity'
+    return 1
+  fi
+  if ! printf '%s %s %s\n' "$version" "$HOST_ID" "$provenance" > "$extract/$TOOL_MARKER_NAME"; then
+    err 'failed to write tool state for deadcode'
+    return 1
+  fi
+  if ! mv "$extract" "$dir"; then
+    err 'failed to install deadcode'
+    return 1
+  fi
+  ensure_links deadcode "$version"
+}
+
+bootstrap_go_state() {
+  local candidate=""
+
+  if go_state_ready; then
+    return 0
+  fi
+  if candidate="$(resolve_go_bin 2>/dev/null)" && [[ -n "$candidate" ]]; then
+    if [[ "$candidate" == "$TOOLS_TREE/go-$GO_VERSION/bin/go" ]]; then
+      prepare_go_state "$candidate"
+      return $?
+    fi
+    GO_STATE_BOOTSTRAP_ATTEMPTED=1
+    if ! prepare_go_state "$candidate" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 0
+}
+
 run_install() {
-  local plan="" tool status detail version prepared="" needs_write=0
+  local plan="" tool status detail version prepared="" needs_write=0 needs_state=0
 
   if ! plan="$(plan_tools)"; then
     err 'incompatible .tools state. No changes were made.'
@@ -586,10 +917,33 @@ run_install() {
     if [[ -z "$tool" ]]; then
       continue
     fi
-    if [[ "$status" == "missing" || "$status" == "repair" ]]; then
-      needs_write=1
-    fi
+    case "$status" in
+      missing|repair) needs_write=1 ;;
+      state) needs_state=1 ;;
+    esac
   done <<< "$plan"
+  if [[ "$needs_state" -eq 1 ]]; then
+    if ! bootstrap_go_state; then
+      return 1
+    fi
+    if ! plan="$(plan_tools)"; then
+      err 'incompatible .tools state.'
+      return 1
+    fi
+    needs_write=0
+    while IFS='|' read -r tool status detail; do
+      if [[ -z "$tool" ]]; then
+        continue
+      fi
+      case "$status" in
+        missing|repair) needs_write=1 ;;
+        state)
+          err 'owned Go telemetry off state could not be prepared'
+          return 1
+          ;;
+      esac
+    done <<< "$plan"
+  fi
   if [[ "$needs_write" -eq 0 ]]; then
     while IFS='|' read -r tool status detail; do
       if [[ -z "$tool" ]]; then
@@ -625,12 +979,22 @@ run_install() {
         fi
         ;;
       missing)
-        if ( set -euo pipefail; install_tool "$tool" "$SCRATCH" ); then
-          prepared="${prepared:+$prepared, }$tool"
-          printf 'installed %-13s %s\n' "$tool" "$version"
+        if [[ "$tool" == "deadcode" ]]; then
+          if ( set -euo pipefail; install_deadcode "$SCRATCH" ); then
+            prepared="${prepared:+$prepared, }$tool"
+            printf 'installed %-13s %s\n' "$tool" "$version"
+          else
+            report_failure "$tool" "$prepared"
+            return 1
+          fi
         else
-          report_failure "$tool" "$prepared"
-          return 1
+          if ( set -euo pipefail; install_tool "$tool" "$SCRATCH" ); then
+            prepared="${prepared:+$prepared, }$tool"
+            printf 'installed %-13s %s\n' "$tool" "$version"
+          else
+            report_failure "$tool" "$prepared"
+            return 1
+          fi
         fi
         ;;
     esac

@@ -132,6 +132,59 @@ jobs:
       - name: Run Go tests
         run: just test
 
+      - name: Prepare pinned deadcode
+        run: |
+          root="$GITHUB_WORKSPACE"
+          state="$root/.tools/go-state"
+          mkdir -p "$root/.tools/bin" "$state"/{home,xdg-config,xdg-cache,xdg-data,xdg-state,gopath,gocache,gomodcache,tmp}
+          go_bin="$(command -v go)"
+          go_dir="${go_bin%/*}"
+          env -i \
+            PATH="$go_dir:/usr/bin:/bin" \
+            HOME="$state/home" \
+            XDG_CONFIG_HOME="$state/xdg-config" \
+            XDG_CACHE_HOME="$state/xdg-cache" \
+            XDG_DATA_HOME="$state/xdg-data" \
+            XDG_STATE_HOME="$state/xdg-state" \
+            TMPDIR="$state/tmp" \
+            GOPATH="$state/gopath" \
+            GOCACHE="$state/gocache" \
+            GOMODCACHE="$state/gomodcache" \
+            GOTMPDIR="$state/tmp" \
+            GOENV=off \
+            GOTOOLCHAIN=local \
+            GOWORK=off \
+            GO111MODULE=on \
+            CGO_ENABLED=0 \
+            LC_ALL=C \
+            "$go_bin" telemetry off
+          grep -Eq '^off( [0-9]{4}-[0-9]{2}-[0-9]{2})?$' "$state/xdg-config/go/telemetry/mode"
+          env -i \
+            PATH="$go_dir:/usr/bin:/bin" \
+            HOME="$state/home" \
+            XDG_CONFIG_HOME="$state/xdg-config" \
+            XDG_CACHE_HOME="$state/xdg-cache" \
+            XDG_DATA_HOME="$state/xdg-data" \
+            XDG_STATE_HOME="$state/xdg-state" \
+            TMPDIR="$state/tmp" \
+            GOPATH="$state/gopath" \
+            GOCACHE="$state/gocache" \
+            GOMODCACHE="$state/gomodcache" \
+            GOTMPDIR="$state/tmp" \
+            GOBIN="$root/.tools/bin" \
+            GOENV=off \
+            GOTOOLCHAIN=local \
+            GOWORK=off \
+            GO111MODULE=on \
+            CGO_ENABLED=0 \
+            GOPROXY=https://proxy.golang.org \
+            GOSUMDB=sum.golang.org \
+            LC_ALL=C \
+            "$go_bin" install golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      - name: Check Go deadcode reachability
+        run: just lint-deadcode
+
       - name: Lint Markdown
         run: just lint-markdown
 
@@ -166,7 +219,8 @@ jobs:
           mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$GNUPGHOME"
           chmod 700 "$HOME" "$GNUPGHOME"
           sh -n install.sh
-          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v'
+          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v
+          python3 -B -m unittest discover -s ci/quality -t ci -p "test_*.py" -v'
 
   sast:
     needs: policy

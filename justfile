@@ -145,7 +145,7 @@ lint:
     @just lint-go
     @just lint-markdown
 
-# Run Go formatting, vet and golangci-lint checks
+# Run Go formatting, vet, golangci-lint and deadcode reachability checks
 lint-go:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -157,6 +157,13 @@ lint-go:
     go vet ./...
     golangci-lint config verify
     golangci-lint run ./...
+    just lint-deadcode
+
+# Run production deadcode reachability gate across support release targets
+lint-deadcode:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    "{{LIBRARY_ROOT}}/ci/quality/deadcode.sh"
 
 # Check Markdown format, lint, and the 300 physical-line project cap
 lint-markdown:

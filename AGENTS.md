@@ -31,8 +31,14 @@ quality, or setup entrypoints.
   Docker. Unavailable Docker blocks tests with no host fallback, and all
   OpenCode-specific tests, compiled-CLI journeys and OpenCode runtime validation are
   Docker-only. `just lint-go` owns gofmt check, `go vet ./...`,
-  `golangci-lint config verify`, and `golangci-lint run ./...`. Normal CI uses
-  matching pinned versions and configuration with no `continue-on-error`.
+  `golangci-lint config verify`, `golangci-lint run ./...`, and
+  `just lint-deadcode`. The pinned deadcode 0.54.0 gate runs
+  `ci/quality/deadcode.sh` over production `./...` for CGO0 darwin/linux
+  amd64/arm64, requires prepared `.tools`, public modules and off telemetry
+  mode, and fails on first-party findings or analyzer errors even though
+  upstream deadcode exits zero. Local and ordinary CI call the same gate.
+  Normal CI uses matching pinned versions and configuration with no
+  `continue-on-error`.
 - Go target is 300 physical lines and the native hard cap is 330 in
   `.golangci.yml` (`revive` `file-length-limit`, comments and blank lines
   counted). Authored tests and maintained examples are in scope. Do not fake
@@ -93,7 +99,8 @@ just setup          # offline check. Pass --install to prepare .tools/
 just build          # build bin/chameleon
 just test           # full Go suite in pinned disposable Docker
 just lint           # Go and Markdown quality gates
-just lint-go        # gofmt, go vet, golangci-lint verify and run
+just lint-go        # gofmt, go vet, golangci-lint verify/run, deadcode gate
+just lint-deadcode  # four-target first-party production deadcode gate
 just lint-markdown  # rumdl plus direct 300-line cap and exclusions
 just fmt-markdown   # format Chameleon Markdown with rumdl
 ```

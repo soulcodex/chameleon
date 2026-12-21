@@ -104,11 +104,11 @@ jobs:
         if: ${{ inputs.selected }}
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
-          PYTHONPATH: ${{ github.workspace }}/ci/release
+          PYTHONPATH: ${{ github.workspace }}/ci/release:${{ github.workspace }}/ci
         run: >-
           "$UV_PROJECT_ENVIRONMENT/bin/pylint"
           --rcfile ci/pyproject.toml
-          --recursive=y ci/release
+          --recursive=y ci
 
       - name: Prepare Pyrefly 1.5.3
         if: ${{ inputs.selected }}
