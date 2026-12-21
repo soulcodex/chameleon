@@ -47,6 +47,7 @@ MAX_RELEASE_PAGES = 100
 
 def _parse_release_payload(
     data: bytes,
+    source_sha: str,
     *,
     expected_tag: str | None = None,
     expected_release_id: int | None = None,
@@ -62,7 +63,7 @@ def _parse_release_payload(
         release_id,
         tag,
         tag[1:],
-        validate_sha(expect_string(obj, "target_commitish", "release"), "release target_commitish"),
+        validate_sha(source_sha, "release source SHA"),
         expect_bool(obj, "draft", "release"),
         expect_bool(obj, "prerelease", "release"),
         expect_bool(obj, "immutable", "release"),
@@ -76,7 +77,7 @@ def _parse_source_commit(data: bytes, expected_sha: str) -> str:
     obj = expect_object(decode_json(data, "source commit"), "source commit")
     sha = validate_sha(expect_string(obj, "sha", "source commit"), "source commit SHA")
     if sha != expected_sha:
-        fail("source commit does not match the release target commit")
+        fail("source commit does not match the release tag commit")
     return sha
 
 
@@ -118,14 +119,20 @@ class SourceReleaseClient:
         endpoint = f"repos/{EXPECTED_REPOSITORY}"
         return parse_repository(self._gh.read_json("GET", endpoint))
 
-    def _release_by_tag(self, tag: str) -> PublishedRelease:
+    def _release_by_tag(self, tag: str, source_sha: str) -> PublishedRelease:
         endpoint = f"repos/{EXPECTED_REPOSITORY}/releases/tags/{tag}"
-        return _parse_release_payload(self._gh.read_json("GET", endpoint), expected_tag=tag)
+        return _parse_release_payload(
+            self._gh.read_json("GET", endpoint),
+            source_sha,
+            expected_tag=tag,
+        )
 
-    def _release_by_id(self, release_id: int) -> PublishedRelease:
+    def _release_by_id(self, release_id: int, source_sha: str) -> PublishedRelease:
         endpoint = f"repos/{EXPECTED_REPOSITORY}/releases/{release_id}"
         return _parse_release_payload(
-            self._gh.read_json("GET", endpoint), expected_release_id=release_id
+            self._gh.read_json("GET", endpoint),
+            source_sha,
+            expected_release_id=release_id,
         )
 
     def _source_commit(self, source_sha: str) -> str:
@@ -135,6 +142,12 @@ class SourceReleaseClient:
     def _tag_ref(self, tag: str) -> RefRecord:
         endpoint = f"repos/{EXPECTED_REPOSITORY}/git/ref/tags/{tag}"
         return parse_ref(self._gh.read_json("GET", endpoint), f"refs/tags/{tag}")
+
+    def _tag_source_sha(self, tag: str) -> str:
+        tag_ref = self._tag_ref(tag)
+        source_sha = validate_sha(tag_ref.sha, "release tag source SHA")
+        validate_lightweight_tag(tag_ref, tag, source_sha)
+        return source_sha
 
     def _release_assets(self, release_id: int) -> tuple[AssetRecord, ...]:
         endpoint = (
@@ -161,13 +174,12 @@ class SourceReleaseClient:
         """Read and validate one complete published stable source release snapshot."""
         validate_tag(tag)
         repository = self._repository()
-        release = self._release_by_tag(tag)
-        by_id = self._release_by_id(release.release_id)
+        source_sha = self._tag_source_sha(tag)
+        self._source_commit(source_sha)
+        release = self._release_by_tag(tag, source_sha)
+        by_id = self._release_by_id(release.release_id, source_sha)
         if release != by_id:
             fail("selected release identity differs between tag and ID reads")
-        self._source_commit(release.source_sha)
-        tag_ref = self._tag_ref(tag)
-        validate_lightweight_tag(tag_ref, tag, release.source_sha)
         assets = validate_release_assets(self._release_assets(release.release_id), release.version)
         validate_release_currency(release, self._listed_releases())
         return ReleaseSnapshot(
