@@ -261,14 +261,32 @@ Native lint probes are disposable and do not belong in the repository.
 
 ## CI mapping
 
-Normal code and main validation uses the same pinned versions: setup-go 1.27.5,
-golangci-lint 2.16.0 through its pinned action (configuration verify and run),
-just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go formatting
-over `cmd internal schemas test`, vet, build, tests, and Markdown gates fail the
-job on error with no `continue-on-error`. Normal validation also calls
-`.github/workflows/shared.quality-python.yml` with Python 3.12 and requires its
-success before the validate job can pass. SAST security checks and the website
-docs publisher are owned separately from these CLI gates.
+Unfiltered PR and main triggers call one shared Python quality workflow with
+Python 3.12 and one `core-quality` job. `core-quality` runs pinned setup-go
+1.27.5, golangci-lint 2.16.0 through its pinned action (configuration verify and
+run), just 1.59.0, and rumdl 0.4.2 followed by `just lint-markdown`. Go
+formatting over `cmd internal schemas test`, vet, build, uncached race tests,
+and Markdown gates fail on error with no `continue-on-error`. It also runs the
+existing `ci/release` unittest suite and `sh -n install.sh` once in the pinned
+Python 3.12 Docker image with the read-only Go 1.27.5 toolchain, network none,
+UID 65534, a read-only source mount, dropped capabilities,
+no-new-privileges, and container-owned temporary HOME/XDG/GPG/cache
+directories. `docs-build` remains an ordinary validation job. The final
+`validate` job needs `core-quality`, `python-quality`, `sast`, and `docs-build`,
+runs with `always()`, and fails unless every result is `success` (including
+cancelled, skipped, or missing results).
+
+`sast` is one reusable security/static owner called once by `validate` and also
+scheduled weekly. Its blocking `static-quality` job runs direct ShellCheck
+0.12.0 at style severity with external sources over tracked `*.sh` files and
+actionlint 1.7.12 over all workflows. Its blocking `go-advisory` job installs
+govulncheck 1.11.0 into a runner-temporary `GOBIN` with Go 1.27.5 and runs the
+default text/symbol scan on `./...`. `semgrep` (1.117.0) and `trivy`
+(action-pinned 0.36.0, secret-only) remain advisory report jobs; findings do not
+fail them, scanner or setup errors still do, and advisory SARIF uploads are
+non-blocking so forks still scan when write permission is unavailable, with no
+`checks: write` or `pull-requests: write`. The website publisher remains
+separate in `docs.yml`.
 
 ## Setup and recovery
 

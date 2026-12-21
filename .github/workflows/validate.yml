@@ -15,19 +15,15 @@ jobs:
       selected: true
       python_version: '3.12'
 
-  validate:
-    needs: python-quality
-    if: ${{ always() }}
+  core-quality:
+    name: Core quality
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Require Python quality success
-        env:
-          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
-        run: test "$PYTHON_QUALITY_RESULT" = "success"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -69,12 +65,53 @@ jobs:
       - name: Lint Markdown
         run: just lint-markdown
 
+      - name: Pull pinned Python 3.12 test image
+        run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
+
+      - name: Run verifier and installer tests in disposable Docker
+        run: |
+          root="$(go env GOROOT)"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e GNUPGHOME=/tmp/gnupg \
+            -e TMPDIR=/tmp \
+            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
+            -e GOROOT=/opt/go \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$root,target=/opt/go,readonly" \
+            --workdir /src \
+            --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$GNUPGHOME"
+          chmod 700 "$HOME" "$GNUPGHOME"
+          sh -n install.sh
+          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v'
+
+  sast:
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/sast.yml
+
   docs-build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -85,3 +122,26 @@ jobs:
 
       - name: Build docs (strict)
         run: cd docs/.mkdocs && mkdocs build --strict
+
+  validate:
+    needs:
+      - core-quality
+      - python-quality
+      - sast
+      - docs-build
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require all validation results
+        env:
+          CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
+          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
+          DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
+        run: |
+          test "$CORE_QUALITY_RESULT" = "success"
+          test "$PYTHON_QUALITY_RESULT" = "success"
+          test "$SAST_RESULT" = "success"
+          test "$DOCS_BUILD_RESULT" = "success"
