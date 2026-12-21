@@ -230,11 +230,30 @@ The direct line-count check still includes this file.
 
 ## Shell and workflow checks
 
-Maintained shell scripts, including `scripts/setup.sh`, must pass:
+Maintained shell scripts, including `scripts/setup.sh` and `install.sh`, must
+pass ShellCheck 0.12.0 at style severity with external sources and zero
+suppressions:
 
 ```bash
+shellcheck --version
 shellcheck --severity=style --external-sources scripts/setup.sh
+shellcheck --severity=style --external-sources install.sh
+sh -n install.sh
 ```
+
+Installer command tests use fixed local curl/uname fixtures and real tar, SHA,
+and GnuPG tools. Run them only in the pinned Python 3.12 disposable Docker image
+with the pinned Go 1.27.5 toolchain mounted read-only, network disabled, a
+read-only source mount, UID 65534, and container-owned temporary directories:
+
+```bash
+python3 -B -m unittest discover -s ci/release -p 'test_install*.py' -v
+```
+
+Fixture binaries and synthetic transport tags prove installer behavior only.
+They do not prove a published release, release-tag/version agreement, or native
+runtime behavior; final release verification still checks the actual snapshot
+and native smoke path.
 
 ShellCheck suppressions are forbidden. GitHub Actions workflow changes are
 checked with `actionlint`. No test asserts workflow or lint-config source shape.

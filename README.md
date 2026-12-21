@@ -19,6 +19,34 @@ scripts/setup.sh --install
 writes. Setup prepares Go 1.27.5, golangci-lint 2.16.0, rumdl 0.4.2,
 ShellCheck 0.12.0, and just 1.59.0 under ignored `.tools/`.
 
+## Install a release binary
+
+The standalone root `install.sh` installs a versioned release binary without
+checkout helper files, Python, Go, sudo, or shell-startup edits. It requires
+POSIX `sh`, `curl`, `tar`, standard file utilities, and a SHA-256 utility.
+
+```sh
+sh install.sh --version v0.1.0
+sh install.sh --version v0.1.0 --strict-signature
+sh install.sh --uninstall
+```
+
+The default destination is `$HOME/.local/bin/chameleon`; pass a clean
+caller-writable `--bin-dir DIR` to select another directory. `--version`
+defaults to the pinned `v0.1.0` tag and overrides it explicitly.
+`--strict-signature` verifies `SHA256SUMS.sig` with the pinned release
+certificate and full fingerprints before installing. Default checksum-only mode
+detects corruption, but same-origin checksums do not authenticate the
+publisher. Run `sh install.sh --help` for options and the pinned primary
+fingerprint.
+
+Upgrades require a regular single-link binary and matching receipt under
+`.chameleon-install`. The installer stages verified bytes, retains the previous
+binary and receipt before replacement, and refuses unmanaged, package-manager,
+symlink, hardlink, modified, or unknown state. It does not use `--force` or
+automatic rollback. `--uninstall` works offline and removes only proved owned
+files while preserving unknown data and personal configuration.
+
 ## Commands
 
 ```bash
