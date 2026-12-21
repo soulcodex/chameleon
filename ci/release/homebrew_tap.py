@@ -16,12 +16,10 @@ sys.dont_write_bytecode = True
 import homebrew_formula  # noqa: E402
 import release_bundle  # noqa: E402
 from release_manifest import (  # noqa: E402
-    CHECKSUM_FILE,
     ReleaseVerificationError,
-    expected_archives,
     fail,
-    parse_manifest,
     resolve_release_version,
+    validate_commit_sha,
 )
 
 FORMULA_PARENT_NAME = "Formula"
@@ -124,9 +122,9 @@ def _write_outputs(path: Path, values: tuple[tuple[str, str], ...]) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
-    release_bundle.verify_signed_bundle(args.bundle, args.tag, args.sha)
+    validate_commit_sha(args.sha)
+    manifest = release_bundle.verify_signed_family(args.bundle, args.tag)
     version = resolve_release_version(args.tag)
-    manifest = parse_manifest(args.bundle / CHECKSUM_FILE, set(expected_archives(version)))
     template = _read_template()
     parent = _formula_parent(args.tap_root)
     existing = _read_existing_formula(parent)

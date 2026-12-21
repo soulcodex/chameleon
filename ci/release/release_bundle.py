@@ -11,6 +11,7 @@ import release_gpg
 from release_manifest import (
     CHECKSUM_FILE,
     SIGNATURE_FILE,
+    ArchiveTarget,
     expected_archives,
     expected_entries,
     parse_manifest,
@@ -22,7 +23,9 @@ from release_manifest import (
 )
 
 
-def _verify_bundle(bundle: Path, version: str, sha: str, signed: bool) -> None:
+def _verify_family_integrity(
+    bundle: Path, version: str, signed: bool
+) -> tuple[dict[str, ArchiveTarget], dict[str, str]]:
     archives = expected_archives(version)
     validate_bundle_entries(bundle, expected_entries(version, signed))
     manifest_path = bundle / CHECKSUM_FILE
@@ -31,11 +34,23 @@ def _verify_bundle(bundle: Path, version: str, sha: str, signed: bool) -> None:
     manifest = parse_manifest(manifest_path, set(archives))
     for name, digest in manifest.items():
         verify_archive_digest(bundle / name, digest)
+    return archives, manifest
+
+
+def _verify_bundle(bundle: Path, version: str, sha: str, signed: bool) -> None:
+    archives, _ = _verify_family_integrity(bundle, version, signed)
     with tempfile.TemporaryDirectory(prefix="cv-bundle-") as temporary:
         scratch = Path(temporary)
         tool = release_buildinfo.resolve_go_tool(scratch)
         for name, target in archives.items():
             release_archive.verify_archive(bundle / name, target, sha, tool, scratch)
+
+
+def verify_signed_family(bundle: Path, tag: str) -> dict[str, str]:
+    """Verify signed release-family integrity and return verified manifest digests."""
+    version = resolve_release_version(tag)
+    _, manifest = _verify_family_integrity(bundle, version, signed=True)
+    return manifest
 
 
 def verify_snapshot_bundle(bundle: Path, version: str, sha: str) -> None:
