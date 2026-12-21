@@ -159,7 +159,7 @@ lint-go:
     golangci-lint run ./...
     just lint-deadcode
 
-# Run production deadcode reachability gate across support release targets
+# Run production deadcode reachability gate across supported release targets
 lint-deadcode:
     #!/usr/bin/env bash
     set -euo pipefail
