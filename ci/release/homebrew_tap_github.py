@@ -150,7 +150,7 @@ class HomebrewTapClient:
         for page in range(1, MAX_PAGES + 1):
             endpoint = (
                 f"repos/{TAP_REPOSITORY}/pulls?state=all&head={TAP_OWNER}:{branch}"
-                f"&base={TAP_DEFAULT_BRANCH}&per_page={PAGE_SIZE}&page={page}"
+                f"&per_page={PAGE_SIZE}&page={page}"
             )
             items = parse_pull_request_list(self._gh.read_json("GET", endpoint))
             entries.extend(items)

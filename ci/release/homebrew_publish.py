@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ from release_manifest import ReleaseVerificationError  # noqa: E402
 
 TEMPLATE_PATH = Path(__file__).with_name("homebrew_formula.rb.tmpl")
 TAP_MAIN_REF = f"refs/heads/{rec.TAP_DEFAULT_BRANCH}"
+CANDIDATE_MODE = 0o644
 PROGRESS = "tag version release_id source_sha branch pr_number head_sha merge_sha run_url".split()
 Progress = dict[str, str]
 Outputs = dict[str, str]
@@ -95,6 +97,8 @@ def _load_context(req: PublishRequest, source: Source, tap: TapPort, progress: P
     require_real_dir(root / rec.FORMULA_DIR, "candidate Formula directory")
     path = root / rec.FORMULA_PATH
     require_regular(path, "candidate formula")
+    if stat.S_IMODE(path.lstat().st_mode) != CANDIDATE_MODE:
+        fail("candidate formula mode must be 0644")
     try:
         cand = path.read_bytes()
     except OSError as error:
