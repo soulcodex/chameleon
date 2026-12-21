@@ -5,13 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlencode
 
-from github_cli import (
-    API_VERSION,
-    DIAGNOSTIC_LIMIT,
-    GITHUB_HOST,
-    MAX_RESPONSE_BYTES,
-    NativeGhTransport,
-)
+from github_cli import NativeGhTransport
 from release_lane_api_records import (
     ArtifactRecord,
     AssetRecord,
@@ -34,14 +28,6 @@ from release_lane_records import (
 )
 
 UPLOAD_BASE = f"https://uploads.github.com/repos/{EXPECTED_REPOSITORY}/releases"
-__all__ = (
-    "API_VERSION",
-    "DIAGNOSTIC_LIMIT",
-    "GITHUB_HOST",
-    "MAX_RESPONSE_BYTES",
-    "GhClient",
-    "UPLOAD_BASE",
-)
 
 
 class GhClient:
