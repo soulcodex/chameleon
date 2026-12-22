@@ -25,6 +25,7 @@ def _add_output_option(parser: argparse.ArgumentParser) -> None:
 def _add_context_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     parser = sub.add_parser("context")
     parser.add_argument("--event", required=True, type=Path)
+    parser.add_argument("--captures", required=True, type=Path)
     parser.add_argument("--event-name", required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--ref", required=True)
@@ -140,7 +141,7 @@ def _context(args: argparse.Namespace) -> dict[str, str]:
         args.source_run_id,
         args.signed_artifact_id,
     )
-    return selection.run_context(event_bytes, inputs)
+    return selection.run_context(event_bytes, inputs, args.captures)
 
 
 def _select_release(args: argparse.Namespace) -> dict[str, str]:

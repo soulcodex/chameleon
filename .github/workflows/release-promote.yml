@@ -82,12 +82,31 @@ jobs:
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
         run: install -d -m 700 "$GH_CONFIG_DIR"
 
-      - name: Validate reusable promotion context
-        id: context
+      - name: Capture fixed release context
         env:
           GH_TOKEN: ${{ github.token }}
           GH_HOST: github.com
           GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/context-captures
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+
+      - name: Validate reusable promotion context
+        id: context
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/context-captures
           EVENT_NAME: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref }}
@@ -97,6 +116,7 @@ jobs:
           SIGNED_ARTIFACT_ID: ${{ inputs.signed_artifact_id }}
         run: |
           python3 -B ci/release/release_lane.py context \
+            --captures "$CAPTURE_DIR" \
             --event "$GITHUB_EVENT_PATH" \
             --event-name "$EVENT_NAME" \
             --repository "$REPOSITORY" \

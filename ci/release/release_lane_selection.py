@@ -15,6 +15,7 @@ from release_lane_api_records import (
     validate_release_reference,
 )
 from release_lane_artifacts import load_and_verify_artifact
+from release_lane_captures import validate_context_captures
 from release_lane_gh import GhClient
 from release_lane_records import (
     ARTIFACT_STATES,
@@ -117,11 +118,9 @@ def parse_context(event_bytes: bytes, inputs: ContextInput) -> ContextDecision:
     return _context_operation(inputs, source_sha)
 
 
-def run_context(event_bytes: bytes, inputs: ContextInput) -> dict[str, str]:
+def run_context(event_bytes: bytes, inputs: ContextInput, captures: Path) -> dict[str, str]:
     decision = parse_context(event_bytes, inputs)
-    gh = GhClient()
-    gh.get_repository()
-    validate_main_ref(gh.get_main_ref(), decision.source_sha)
+    validate_context_captures(captures, decision.source_sha)
     values = {"source_sha": decision.source_sha}
     if decision.operation is not None:
         values["operation"] = decision.operation

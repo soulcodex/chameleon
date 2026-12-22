@@ -47,9 +47,12 @@ cancelling normal CI.
 
 `prepare` rejects nonempty promote IDs. `promote` rejects malformed or missing
 IDs and never runs App, build or sign jobs during promotion. Both operations
-recheck dispatch event, repository identity, `refs/heads/main`, opt-in and exact
-current main SHA. The reusable promotion workflow exports validated `published`,
-`noop`, `release_id`, `tag` and `source_sha` outputs.
+first capture the fixed repository and current main ref with explicit native
+`gh api` GETs into job-local `RUNNER_TEMP` files, then validate the dispatch
+event, repository identity, `refs/heads/main`, opt-in and exact current main SHA
+from those captures. The Python context validator reads only local captures and
+needs no provider credentials. The reusable promotion workflow exports validated
+`published`, `noop`, `release_id`, `tag` and `source_sha` outputs.
 
 ## Prepare
 
@@ -101,8 +104,9 @@ current main SHA. The reusable promotion workflow exports validated `published`,
 ## Promote
 
 Explicit `promote` requires original `source_run_id` and `signed_artifact_id`
-from a retained signed artifact. The promotion context rechecks the dispatch
-and current main SHA. The promote job then:
+from a retained signed artifact. The promotion context captures the fixed
+repository and current main ref, then validates the dispatch and compares
+current main SHA with the retained source. The promote job then:
 
 1. Reads the signed artifact by ID and its original attempt-specific run. It
    requires an unexpired artifact with non-null digest, exact artifact name
@@ -133,23 +137,25 @@ and current main SHA. The promote job then:
 
 The promotion job remains App-free and signing-free. After a successful
 `promote` with `published=true`, including a verified `noop=true` retry, a
-separate source-App job rechecks the trusted current dispatch context before
-minting a source-repository-only `actions:write` token. It dispatches
-`homebrew-tap.yml` at `main` with the validated tag through API `2026-03-10`
-and consumes the returned positive `workflow_run_id`. It never searches for a
-run. A separate `GITHUB_TOKEN` step with `actions:read` and `checks:read` runs
-pinned `gh 2.108.0` `run watch --exit-status` on that exact ID. The waiting job
-has a bounded timeout and fails on a failed, cancelled, skipped or timed-out
-update.
+separate source-App job captures and rechecks the trusted current dispatch
+context before minting a source-repository-only `actions:write` token. It
+dispatches `homebrew-tap.yml` at `main` with the validated tag through API
+`2026-03-10` and consumes the returned positive `workflow_run_id`. It never
+searches for a run. A separate `GITHUB_TOKEN` step with `actions:read` and
+`checks:read` runs pinned `gh 2.108.0` `run watch --exit-status` on that exact
+ID. The waiting job has a bounded timeout and fails on a failed, cancelled,
+skipped or timed-out update.
 
 `Homebrew tap` is `workflow_dispatch` with only required `tag`. It reuses the
 default-off variable and fixed repository, `refs/heads/main` and trusted helper
-context with `release_lane.py context --operation prepare`. A non-cancelling
-Chameleon-only concurrency group serializes formula work across tags without
-blocking other repositories or shared tap formulas. The no-App context job
-validates the current main SHA. The update job checks out that exact trusted
-helper commit with `persist-credentials: false` and never checks out tag code.
-It keeps the trusted helper commit distinct from the fetched release source SHA.
+context. After its fixed-context guard it captures the repository and current
+main ref. It then validates dispatch context with
+`release_lane.py context --operation prepare`. A non-cancelling Chameleon-only
+concurrency group serializes formula work across tags without blocking other
+repositories or shared tap formulas. The no-App context job validates the
+current main SHA. The update job checks out that exact trusted helper commit
+with `persist-credentials: false` and never checks out tag code. It keeps the
+trusted helper commit distinct from the fetched release source SHA.
 
 The update job fetches the retained published release family with source
 `GITHUB_TOKEN`, renders one formula from the verified signed family, then runs
