@@ -169,12 +169,13 @@ current main SHA with the retained source. The promote job then:
 In both transfer and promote, `release_lane.py publish` delegates to
 `release_lane_transitions.py`. It owns ID-bound missing-only uploads, immediate
 source/tag/draft refresh, existing-asset preservation, readback and the
-retained-byte no-op plus public partial failure identifiers. Fixed upload or
-`PATCH` commands cannot preserve existing assets, avoid tag-addressed or
-clobbered uploads, or implement missing-only retry. The surviving release and
-Homebrew adapters use `github_cli.py` as their shared transport for scrubbed
-tokens, fixed host/API, bounded JSON or binary streaming and incomplete-file
-cleanup. It is not a separate workflow entrypoint.
+retained-byte no-op plus public partial failure identifiers. A fixed independent
+upload or `PATCH` call cannot select the missing set or enforce retained-byte,
+refresh and readback agreement. The native `gh` transport can still preserve
+existing assets and avoid tag-addressed or clobbered uploads. The surviving
+release and Homebrew adapters use `github_cli.py` as their shared transport for
+scrubbed tokens, fixed host/API, bounded JSON or binary streaming and
+incomplete-file cleanup. It is not a separate workflow entrypoint.
 
 ## Homebrew completion
 
@@ -229,8 +230,8 @@ agreement, retained-byte receipt, incomplete-download cleanup, private staging
 and one rename. Fixed download steps cannot enforce that acquisition contract.
 `homebrew_publish.py` with `homebrew_tap_github.py` owns branch/PR recovery,
 original-run identity, unrelated-main preservation, exact-head squash and
-readback, and public partial IDs. Fixed Git, PR or merge commands cannot
-reconcile observed run or branch state without unsafe clobber or rollback.
+readback, and public partial IDs. A fixed independent Git, PR or merge call
+lacks original-run/branch recovery and unrelated-main reconciliation.
 
 ## Retained layout and verification
 
