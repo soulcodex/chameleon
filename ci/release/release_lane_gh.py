@@ -7,18 +7,14 @@ from urllib.parse import urlencode
 
 from github_cli import NativeGhTransport
 from release_lane_api_records import (
-    ArtifactRecord,
     AssetRecord,
     RefRecord,
     ReleaseRecord,
     RepositoryRecord,
-    RunAttemptRecord,
-    parse_artifact,
     parse_assets,
     parse_ref,
     parse_release,
     parse_repository,
-    parse_run_attempt,
 )
 from release_lane_records import (
     EXPECTED_REPOSITORY,
@@ -60,17 +56,6 @@ class GhClient:
         validate_positive_int(release_id, "release ID")
         endpoint = f"repos/{EXPECTED_REPOSITORY}/releases/{release_id}/assets?per_page=100&page=1"
         return parse_assets(self._transport.read_json("GET", endpoint))
-
-    def get_artifact(self, artifact_id: int) -> ArtifactRecord:
-        validate_positive_int(artifact_id, "artifact ID")
-        endpoint = f"repos/{EXPECTED_REPOSITORY}/actions/artifacts/{artifact_id}"
-        return parse_artifact(self._transport.read_json("GET", endpoint))
-
-    def get_run_attempt(self, run_id: int, attempt: int) -> RunAttemptRecord:
-        validate_positive_int(run_id, "run ID")
-        validate_positive_int(attempt, "run attempt")
-        endpoint = f"repos/{EXPECTED_REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}"
-        return parse_run_attempt(self._transport.read_json("GET", endpoint))
 
     def patch_release_draft(self, release_id: int) -> None:
         validate_positive_int(release_id, "release ID")

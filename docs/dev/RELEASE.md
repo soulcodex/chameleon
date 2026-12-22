@@ -86,16 +86,25 @@ needs no provider credentials. The reusable promotion workflow exports validated
    producer run and attempt. Upload uses `overwrite: false` and records the
    returned artifact ID and SHA-256 digest.
 5. The signing job runs in environment `release` with `deployment: false` and
-   only `contents: read` plus `actions: read`. It fetches the exact unsigned
-   artifact ID, run and repository, checks producer metadata, run attempt,
-   identity and digest, and verifies the unsigned bundle before import. It
-   requires the exact pinned primary and signing fingerprints from public
-   environment variables. The isolated `GNUPGHOME` import accepts only the
-   configured signing subkey export and sets all Git configuration inputs false.
-   Hardened native GnuPG captures the isolated secret-key colon listing into
-   `RUNNER_TEMP` without logging it, and a separate Python step validates that
-   capture for unavailable primary private material, one usable intended signing
-   subkey and no unrelated usable private material.
+   only `contents: read` plus `actions: read`. It captures the exact unsigned
+   artifact metadata by recorded artifact ID with a pinned native `gh api` GET
+   into private job-local `RUNNER_TEMP` captures using the source read-only
+   `GITHUB_TOKEN`. Metadata-only `select-artifact` validates stage, canonical
+   name, source, run, repository, branch, expiry and digest without provider
+   credentials, then emits only the positive producer attempt and source run
+   ID. A second native GET captures that exact producer attempt. Final
+   `select-artifact` consumes both captures and repeats artifact admission plus
+   trusted validate `workflow_dispatch` event, path, source, repository and
+   attempt predicates without requiring producer success. It fetches the exact
+   unsigned artifact ID, run and repository, checks identity and digest, and
+   verifies the unsigned bundle before import. It requires the exact pinned
+   primary and signing fingerprints from public environment variables. The
+   isolated `GNUPGHOME` import accepts only the configured signing subkey export
+   and sets all Git configuration inputs false. Hardened native GnuPG captures
+   the isolated secret-key colon listing into `RUNNER_TEMP` without logging it,
+   and a separate Python step validates that capture for unavailable primary
+   private material, one usable intended signing subkey and no unrelated usable
+   private material.
 6. Only retained `SHA256SUMS` is signed with the pinned signing subkey
    fingerprint plus `!`. All five unsigned file bytes must remain unchanged.
    The pinned signed-bundle verifier runs in Docker without the signing home or
@@ -115,11 +124,16 @@ from a retained signed artifact. The promotion context captures the fixed
 repository and current main ref, then validates the dispatch and compares
 current main SHA with the retained source. The promote job then:
 
-1. Reads the signed artifact by ID and its original attempt-specific run. It
-   requires an unexpired artifact with non-null digest, exact artifact name
-   binding, source, repository IDs, `main` branch, trusted
-   `.github/workflows/validate.yml` path and `workflow_dispatch` event. Producer
-   run success is not required so recovery works after a partial attachment.
+1. Captures the signed artifact metadata by validated artifact ID and a second
+   exact producer run-attempt read with pinned native `gh api` GETs into private
+   job-local `RUNNER_TEMP` captures using the source read-only `GITHUB_TOKEN`.
+   Metadata-only `select-artifact` validates stage, name, source, run,
+   repository, branch, expiry and digest without provider credentials, then
+   emits only positive attempt selectors. Final `select-artifact` consumes both
+   captures, repeats artifact admission and requires the trusted
+   `.github/workflows/validate.yml` path, `workflow_dispatch` event, source,
+   repository IDs and exact producer attempt. Producer run success is not
+   required so recovery works after a partial attachment.
 2. Downloads exactly that artifact ID from that run and repository with digest
    mismatch set to error. It verifies local identity, exact bundle layout,
    current source agreement, lightweight tag and release ID. The signed-bundle

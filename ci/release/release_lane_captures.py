@@ -6,10 +6,14 @@ from pathlib import Path
 
 from github_cli import MAX_RESPONSE_BYTES
 from release_lane_api_records import (
+    ArtifactRecord,
+    RunAttemptRecord,
+    parse_artifact,
     parse_assets,
     parse_ref,
     parse_release,
     parse_repository,
+    parse_run_attempt,
     validate_lightweight_tag,
     validate_main_ref,
     validate_release_draft,
@@ -22,6 +26,8 @@ MAIN_REF_CAPTURE = "main-ref.json"
 RELEASE_CAPTURE = "release.json"
 ASSETS_CAPTURE = "assets.json"
 TAG_REF_CAPTURE = "tag-ref.json"
+ARTIFACT_CAPTURE = "artifact.json"
+RUN_ATTEMPT_CAPTURE = "run-attempt.json"
 
 
 def _read_capture(directory: Path, name: str) -> bytes:
@@ -53,3 +59,11 @@ def validate_release_captures(directory: Path, candidate: MetadataCandidate) -> 
         fail("selected draft release must have zero assets before build")
     tag_ref = parse_ref(_read_capture(directory, TAG_REF_CAPTURE), f"refs/tags/{candidate.tag}")
     validate_lightweight_tag(tag_ref, candidate.tag, candidate.source_sha)
+
+
+def read_artifact_capture(directory: Path) -> ArtifactRecord:
+    return parse_artifact(_read_capture(directory, ARTIFACT_CAPTURE))
+
+
+def read_run_attempt_capture(directory: Path) -> RunAttemptRecord:
+    return parse_run_attempt(_read_capture(directory, RUN_ATTEMPT_CAPTURE))

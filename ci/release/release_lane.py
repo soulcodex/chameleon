@@ -61,6 +61,8 @@ def _add_selection_parsers(sub: argparse._SubParsersAction[argparse.ArgumentPars
     select_artifact.add_argument("--source-run-id", required=True)
     select_artifact.add_argument("--source-sha", required=True)
     select_artifact.add_argument("--expected-digest", default="")
+    select_artifact.add_argument("--captures", required=True, type=Path)
+    select_artifact.add_argument("--metadata-only", action="store_true")
     _add_output_option(select_artifact)
 
 
@@ -172,7 +174,7 @@ def _select_artifact(args: argparse.Namespace) -> dict[str, str]:
         args.source_sha,
         expected,
     )
-    return selection.select_artifact(request)
+    return selection.select_artifact(request, args.captures, metadata_only=args.metadata_only)
 
 
 def _verify_artifact(args: argparse.Namespace) -> dict[str, str]:

@@ -15,7 +15,12 @@ from release_lane_api_records import (
     validate_release_reference,
 )
 from release_lane_artifacts import load_and_verify_artifact
-from release_lane_captures import validate_context_captures, validate_release_captures
+from release_lane_captures import (
+    read_artifact_capture,
+    read_run_attempt_capture,
+    validate_context_captures,
+    validate_release_captures,
+)
 from release_lane_gh import GhClient
 from release_lane_records import (
     ARTIFACT_STATES,
@@ -216,7 +221,12 @@ def _validate_run_attempt(
         fail(f"producer run repository ID does not match: artifact_id={request.artifact_id}")
 
 
-def select_artifact(request: SelectArtifactRequest) -> dict[str, str]:
+def select_artifact(
+    request: SelectArtifactRequest,
+    captures: Path,
+    *,
+    metadata_only: bool = False,
+) -> dict[str, str]:
     if request.stage not in ARTIFACT_STATES:
         fail("artifact stage must be unsigned or signed")
     validate_sha(request.source_sha)
@@ -224,10 +234,14 @@ def select_artifact(request: SelectArtifactRequest) -> dict[str, str]:
     validate_positive_int(request.source_run_id, "source run ID")
     if request.expected_digest is not None and request.expected_digest != "":
         validate_digest(request.expected_digest, "expected artifact digest")
-    gh = GhClient()
-    artifact = gh.get_artifact(request.artifact_id)
+    artifact = read_artifact_capture(captures)
     attempt, digest = _validate_artifact(artifact, request)
-    _validate_run_attempt(gh.get_run_attempt(request.source_run_id, attempt), request, attempt)
+    if metadata_only:
+        return {
+            "producer_run_attempt": str(attempt),
+            "source_run_id": str(request.source_run_id),
+        }
+    _validate_run_attempt(read_run_attempt_capture(captures), request, attempt)
     return {
         "artifact_name": artifact.name,
         "artifact_digest": digest,
