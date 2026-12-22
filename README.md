@@ -6,19 +6,23 @@ harness. It keeps rules, agents, MCP definitions, and skills in one
 
 ## Install
 
-Build from a source checkout on macOS 13+ or Linux on amd64/arm64. Host
-prerequisites and pinned tools are described in
-[local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md).
+Chameleon runs on macOS and Linux on amd64 and arm64. Install with cURL + Bash:
 
-```bash
-scripts/setup.sh --install
-CHAMELEON_SCHEMA_SOURCE_REF="$(git rev-parse HEAD)" .tools/bin/just build
-./bin/chameleon --help
+```sh
+curl -fsSL https://raw.githubusercontent.com/soulcodex/chameleon/v0.1.0/install.sh | bash
 ```
 
-The schema source identifies the immutable checked-out schemas used for
-generated YAML. Without it, `just build` still builds the CLI, but `init`
-cannot write a generated manifest.
+Or install with Homebrew:
+
+```sh
+brew install soulcodex/tap/chameleon
+```
+
+The installer checks the selected archive against the release `SHA256SUMS`,
+which detects corruption but does not authenticate the publisher. For
+signature verification, download and inspect the script, then run
+`sh install.sh --strict-signature`. The script and pinned key fingerprint are
+the trust root.
 
 ## Quick start
 
@@ -26,11 +30,11 @@ Preview and initialize a fresh harness, check it offline, then preview and
 stage ordinary OpenCode output:
 
 ```bash
-./bin/chameleon init my-harness --dry-run
-./bin/chameleon init my-harness
-./bin/chameleon --root my-harness check
-./bin/chameleon --root my-harness sync --dry-run
-./bin/chameleon --root my-harness sync
+chameleon init my-harness --dry-run
+chameleon init my-harness
+chameleon --root my-harness check
+chameleon --root my-harness sync --dry-run
+chameleon --root my-harness sync
 ```
 
 Ordinary `sync` validates and stages output under the harness state folder
