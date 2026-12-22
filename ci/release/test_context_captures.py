@@ -126,25 +126,17 @@ def _oversized_document(payload: object) -> bytes:
     return data + b" " * (CAPTURE_LIMIT + 1 - len(data))
 
 
-def _cleanup_workspace(root: Path) -> None:
-    shutil.rmtree(root, ignore_errors=True)
-
-
 class ContextTests(unittest.TestCase):
     def setUp(self) -> None:
         root = Path(tempfile.mkdtemp(prefix="cv-context-captures-"))
-        self.addCleanup(_cleanup_workspace, root)
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         self.workspace = ContextWorkspace(root)
 
-    def _assert_refusal(
-        self, result: subprocess.CompletedProcess[str], outputs: dict[str, str]
-    ) -> None:
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(result.stderr.strip())
-        self.assertNotIn("Traceback", result.stderr)
-        self.assertEqual(outputs, {})
-
     def test_context_accepts_exact_prepare_promote_and_reusable_call(self) -> None:
+        repository_path = self.workspace.captures / "repository.json"
+        main_ref_path = self.workspace.captures / "main-ref.json"
+        repository_bytes = repository_path.read_bytes()
+        main_ref_bytes = main_ref_path.read_bytes()
         prepare, outputs = self.workspace.invoke(_context_args(self.workspace))
         self.assertEqual(prepare.returncode, 0, prepare.stderr)
         self.assertEqual(outputs, {"operation": "prepare", "source_sha": SOURCE_SHA})
@@ -181,15 +173,6 @@ class ContextTests(unittest.TestCase):
                 "signed_artifact_id": "3400",
             },
         )
-
-    def test_context_works_without_path_credentials_and_preserves_captures(self) -> None:
-        repository_path = self.workspace.captures / "repository.json"
-        main_ref_path = self.workspace.captures / "main-ref.json"
-        repository_bytes = repository_path.read_bytes()
-        main_ref_bytes = main_ref_path.read_bytes()
-        result, outputs = self.workspace.invoke(_context_args(self.workspace))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(outputs, {"operation": "prepare", "source_sha": SOURCE_SHA})
         self.assertEqual(repository_path.read_bytes(), repository_bytes)
         self.assertEqual(main_ref_path.read_bytes(), main_ref_bytes)
 
@@ -228,7 +211,10 @@ class ContextTests(unittest.TestCase):
                     event.update(event_overrides)
                 self.workspace.write_event(event)
                 result, outputs = self.workspace.invoke(arguments)
-                self._assert_refusal(result, outputs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(outputs, {})
 
     def test_context_refuses_capture_identity_and_main_drift(self) -> None:
         cases: dict[str, tuple[dict[str, object] | None, dict[str, object] | None]] = {
@@ -241,7 +227,10 @@ class ContextTests(unittest.TestCase):
                 self.workspace.write_event(_event_payload())
                 self.workspace.write_captures(repository=repository, main_ref=main_ref)
                 result, outputs = self.workspace.invoke(_context_args(self.workspace))
-                self._assert_refusal(result, outputs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(outputs, {})
 
     def test_context_refuses_missing_and_unreadable_captures(self) -> None:
         for name in ("repository.json", "main-ref.json"):
@@ -249,19 +238,28 @@ class ContextTests(unittest.TestCase):
                 self.workspace.write_captures()
                 (self.workspace.captures / name).unlink()
                 result, outputs = self.workspace.invoke(_context_args(self.workspace))
-                self._assert_refusal(result, outputs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(outputs, {})
         self.workspace.write_captures()
         self.workspace.write_event(_event_payload())
         result, outputs = self.workspace.invoke(
             _context_args(self.workspace, captures=str(self.workspace.root / "absent"))
         )
-        self._assert_refusal(result, outputs)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
         self.workspace.write_captures()
         unreadable = self.workspace.captures / "repository.json"
         unreadable.unlink()
         unreadable.mkdir()
         result, outputs = self.workspace.invoke(_context_args(self.workspace))
-        self._assert_refusal(result, outputs)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
 
     def test_context_refuses_malformed_and_oversized_captures(self) -> None:
         malformed = (
@@ -273,7 +271,10 @@ class ContextTests(unittest.TestCase):
                 self.workspace.write_captures()
                 (self.workspace.captures / name).write_bytes(content)
                 result, outputs = self.workspace.invoke(_context_args(self.workspace))
-                self._assert_refusal(result, outputs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(outputs, {})
         oversized = (
             ("repository.json", _oversized_document(_repository_payload())),
             ("main-ref.json", _oversized_document(_main_ref_payload())),
@@ -283,7 +284,10 @@ class ContextTests(unittest.TestCase):
                 self.workspace.write_captures()
                 (self.workspace.captures / name).write_bytes(content)
                 result, outputs = self.workspace.invoke(_context_args(self.workspace))
-                self._assert_refusal(result, outputs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(outputs, {})
 
 
 if __name__ == "__main__":
