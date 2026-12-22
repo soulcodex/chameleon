@@ -28,26 +28,25 @@ func ignoredOpenCodeDirectory(name string) bool {
 	}
 }
 
-func followedInfo(reader source.RootReader, rel string) (source.FileInfo, error) {
-	info, err := reader.Lstat(rel)
-	if err != nil {
-		return source.FileInfo{}, err
-	}
-	if !info.Exists || !info.IsSymlink {
-		return info, nil
-	}
-	return reader.Stat(rel)
-}
-
 type agentScanner struct {
 	ctx         context.Context
 	reader      source.RootReader
+	skip        skipMatcher
 	occurrences []occurrence
 	findings    []diagnostic.Diagnostic
 }
 
-func scanAgentOccurrences(ctx context.Context, reader source.RootReader) ([]occurrence, []diagnostic.Diagnostic, error) {
-	scanner := agentScanner{ctx: ctx, reader: reader, occurrences: make([]occurrence, 0), findings: make([]diagnostic.Diagnostic, 0)}
+func (s *agentScanner) conflict(rel string) {
+	s.findings = append(s.findings, targetError(
+		codePathConflict, rel, messagePathConflict, fixPathConflict,
+	))
+}
+
+func scanAgentOccurrences(ctx context.Context, reader source.RootReader, skip skipMatcher) ([]occurrence, []diagnostic.Diagnostic, error) {
+	scanner := agentScanner{
+		ctx: ctx, reader: reader, skip: skip,
+		occurrences: make([]occurrence, 0), findings: make([]diagnostic.Diagnostic, 0),
+	}
 	for _, root := range []string{"agent", "agents"} {
 		if err := scanner.scanRecursive(root, 0); err != nil {
 			return nil, nil, err
@@ -65,15 +64,13 @@ func (s *agentScanner) scanRecursive(rel string, depth int) error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	if depth > maxAgentAliasDepth {
+	if depth > maxAgentAliasDepth || s.skip.skip(rel) {
 		return nil
 	}
-	info, err := followedInfo(s.reader, rel)
+	info, err := s.reader.Lstat(rel)
 	if err != nil {
 		if errors.Is(err, source.ErrPathEscape) {
-			s.findings = append(s.findings, targetError(
-				codePathConflict, rel, messagePathConflict, fixPathConflict,
-			))
+			s.conflict(rel)
 			return nil
 		}
 		if errors.Is(err, source.ErrNotFound) {
@@ -81,7 +78,10 @@ func (s *agentScanner) scanRecursive(rel string, depth int) error {
 		}
 		return err
 	}
-	if !info.Exists || !info.IsDir {
+	if !info.Exists || info.IsSymlink || !info.IsDir {
+		if info.Exists && info.IsSymlink {
+			s.conflict(rel)
+		}
 		return nil
 	}
 	return s.walkAgentDir(rel, depth)
@@ -91,9 +91,7 @@ func (s *agentScanner) walkAgentDir(rel string, depth int) error {
 	names, err := s.reader.ReadDir(rel)
 	if err != nil {
 		if errors.Is(err, source.ErrPathEscape) {
-			s.findings = append(s.findings, targetError(
-				codePathConflict, rel, messagePathConflict, fixPathConflict,
-			))
+			s.conflict(rel)
 			return nil
 		}
 		if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrNotDirectory) {
@@ -110,12 +108,13 @@ func (s *agentScanner) walkAgentDir(rel string, depth int) error {
 			continue
 		}
 		child := rel + "/" + name
-		info, err := followedInfo(s.reader, child)
+		if s.skip.skip(child) {
+			continue
+		}
+		info, err := s.reader.Lstat(child)
 		if err != nil {
 			if errors.Is(err, source.ErrPathEscape) {
-				s.findings = append(s.findings, targetError(
-					codePathConflict, child, messagePathConflict, fixPathConflict,
-				))
+				s.conflict(child)
 				continue
 			}
 			if errors.Is(err, source.ErrNotFound) {
@@ -124,6 +123,10 @@ func (s *agentScanner) walkAgentDir(rel string, depth int) error {
 			return err
 		}
 		if !info.Exists {
+			continue
+		}
+		if info.IsSymlink {
+			s.conflict(child)
 			continue
 		}
 		if info.IsDir {
@@ -145,12 +148,13 @@ func (s *agentScanner) scanFlat(root string) error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	info, err := followedInfo(s.reader, root)
+	if s.skip.skip(root) {
+		return nil
+	}
+	info, err := s.reader.Lstat(root)
 	if err != nil {
 		if errors.Is(err, source.ErrPathEscape) {
-			s.findings = append(s.findings, targetError(
-				codePathConflict, root, messagePathConflict, fixPathConflict,
-			))
+			s.conflict(root)
 			return nil
 		}
 		if errors.Is(err, source.ErrNotFound) {
@@ -158,15 +162,16 @@ func (s *agentScanner) scanFlat(root string) error {
 		}
 		return err
 	}
-	if !info.Exists || !info.IsDir {
+	if !info.Exists || info.IsSymlink || !info.IsDir {
+		if info.Exists && info.IsSymlink {
+			s.conflict(root)
+		}
 		return nil
 	}
 	names, err := s.reader.ReadDir(root)
 	if err != nil {
 		if errors.Is(err, source.ErrPathEscape) {
-			s.findings = append(s.findings, targetError(
-				codePathConflict, root, messagePathConflict, fixPathConflict,
-			))
+			s.conflict(root)
 			return nil
 		}
 		if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrNotDirectory) {
@@ -180,12 +185,13 @@ func (s *agentScanner) scanFlat(root string) error {
 			continue
 		}
 		child := root + "/" + name
-		childInfo, err := followedInfo(s.reader, child)
+		if s.skip.skip(child) {
+			continue
+		}
+		childInfo, err := s.reader.Lstat(child)
 		if err != nil {
 			if errors.Is(err, source.ErrPathEscape) {
-				s.findings = append(s.findings, targetError(
-					codePathConflict, child, messagePathConflict, fixPathConflict,
-				))
+				s.conflict(child)
 				continue
 			}
 			if errors.Is(err, source.ErrNotFound) {
@@ -193,7 +199,14 @@ func (s *agentScanner) scanFlat(root string) error {
 			}
 			return err
 		}
-		if childInfo.Exists && childInfo.IsRegular {
+		if !childInfo.Exists {
+			continue
+		}
+		if childInfo.IsSymlink {
+			s.conflict(child)
+			continue
+		}
+		if childInfo.IsRegular {
 			if err := s.addAgent(child); err != nil {
 				return err
 			}
@@ -206,9 +219,7 @@ func (s *agentScanner) addAgent(rel string) error {
 	data, err := s.reader.ReadFile(rel)
 	if err != nil {
 		if errors.Is(err, source.ErrPathEscape) || errors.Is(err, source.ErrNotRegular) {
-			s.findings = append(s.findings, targetError(
-				codePathConflict, rel, messagePathConflict, fixPathConflict,
-			))
+			s.conflict(rel)
 			return nil
 		}
 		if errors.Is(err, source.ErrNotFound) {

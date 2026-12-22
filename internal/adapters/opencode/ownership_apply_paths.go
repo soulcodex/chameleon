@@ -50,11 +50,6 @@ func validateApplyPaths(
 		return nil, err
 	}
 	findings = append(findings, treeFindings...)
-	agentFindings, err := validateManagedAgentLinks(ctx, reader, allowedLinks)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, agentFindings...)
 	return dedupeFindings(findings), nil
 }
 

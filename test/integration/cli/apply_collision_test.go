@@ -50,11 +50,11 @@ func TestApplyRefusesUnmanagedCollisionsAndDoesNotAdoptReceiptlessOutput(t *test
 		{testDoctorName, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget},
 	} {
 		code, stdout, stderr = clean.run(args...)
-		require.Equal(t, 1, code, "%v exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		require.Equal(t, 1, code, applyLoopExitFormat, args, code, stdout, stderr)
 		assert.Contains(t, stdout, applyPathConflictFinding)
 		assert.Contains(t, stdout, applyArchitectDiagnosticPath)
 		assert.Equal(t, beforeRoot, treeSnapshot(t, clean.root), "%v changed harness", args)
-		assert.Equal(t, beforeTarget, rawTreeSnapshot(t, cleanTarget), "%v changed target", args)
+		assert.Equal(t, beforeTarget, rawTreeSnapshot(t, cleanTarget), applyLoopChangedTarget, args)
 	}
 	code, stdout, stderr = clean.run(
 		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget,

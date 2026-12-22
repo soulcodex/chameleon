@@ -31,7 +31,6 @@ type FileInfo struct {
 type RootReader interface {
 	ReadDir(rel string) ([]string, error)
 	Lstat(rel string) (FileInfo, error)
-	Stat(rel string) (FileInfo, error)
 	Readlink(rel string) (string, error)
 	ReadFile(rel string) ([]byte, error)
 	Close() error

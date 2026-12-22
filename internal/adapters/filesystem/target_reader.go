@@ -46,17 +46,6 @@ func (r *confinedRootReader) Lstat(rel string) (source.FileInfo, error) {
 	return fileInfoFromOS(info), nil
 }
 
-func (r *confinedRootReader) Stat(rel string) (source.FileInfo, error) {
-	info, err := r.root.Lstat(directoryOpenPath(rel))
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-			return source.FileInfo{}, nil
-		}
-		return source.FileInfo{}, r.mapError(err, "inspect selected target entry")
-	}
-	return fileInfoFromOS(info), nil
-}
-
 func (r *confinedRootReader) Readlink(rel string) (string, error) {
 	target, err := r.root.Readlink(directoryOpenPath(rel))
 	if err != nil {

@@ -103,10 +103,10 @@ func TestCheckAndApplyRefuseOwnedTargetLinkAndBackingDriftWithoutRepair(t *testi
 				{testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
 			} {
 				code, stdout, stderr = f.run(args...)
-				require.Equal(t, 1, code, "%v exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+				require.Equal(t, 1, code, applyLoopExitFormat, args, code, stdout, stderr)
 				assert.Contains(t, stdout, testCase.code)
 				assert.Contains(t, stdout, testCase.path)
-				assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), "%v changed target", args)
+				assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), applyLoopChangedTarget, args)
 				assert.Equal(t, beforeRoot, rawTreeSnapshot(t, f.root), "%v changed root", args)
 				assert.Equal(t, beforeExternal, readFile(t, external), "%v changed external target", args)
 			}
@@ -158,4 +158,62 @@ func TestApplyRefusesUnmanagedNativeLinkAndUnownedBackingTree(t *testing.T) {
 	assert.True(t, os.IsNotExist(err), "unowned backing apply created target root")
 	_, err = os.Lstat(pairRoot)
 	require.NoError(t, err)
+}
+
+func TestCheckDoctorAndApplyRefuseUnknownDiscoveryLinks(t *testing.T) {
+	const (
+		discoveryExternal = "discovery-external-target.txt"
+		discoveryContent  = "---\nname: architect\ndescription: DISCOVERY_LINK_SENTINEL\n---\nDISCOVERY_LINK_BODY\n"
+	)
+	cases := []struct {
+		name string
+		rel  string
+	}{
+		{name: "legacy recursive agent", rel: "agent/architect.md"},
+		{name: "flat legacy mode", rel: "mode/architect.md"},
+		{name: "nested skill SKILL", rel: "skills/legacy/shared-tool/SKILL.md"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newSyncFixture(t)
+			targetRel := "discovery-target"
+			target := filepath.Join(f.work, targetRel)
+			code, stdout, stderr := f.run(
+				testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
+			)
+			require.Equal(t, 0, code, applyInitialExitFormat, code, stdout, stderr)
+			code, stdout, stderr = f.run(testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel)
+			require.Equal(t, 0, code, "owned discovery check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			code, stdout, stderr = f.run(
+				testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
+			)
+			require.Equal(t, 0, code, "owned discovery repeat exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			assert.Contains(t, stdout, syncProposedZero)
+
+			external := filepath.Join(f.work, discoveryExternal)
+			writeFile(t, external, discoveryContent)
+			linkPath := filepath.Join(target, filepath.FromSlash(testCase.rel))
+			require.NoError(t, os.MkdirAll(filepath.Dir(linkPath), 0o755))
+			require.NoError(t, os.Symlink(external, linkPath))
+			expectedPath := applyLogicalNamespace + "/" + testCase.rel
+			beforeRoot := rawTreeSnapshot(t, f.root)
+			beforeTarget := rawTreeSnapshot(t, target)
+			commands := [][]string{
+				{testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+				{testDoctorName, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+				{testSyncCommand, applyFlag, testDryRunFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+				{testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+			}
+			for _, args := range commands {
+				code, stdout, stderr = f.run(args...)
+				require.Equal(t, 1, code, applyLoopExitFormat, args, code, stdout, stderr)
+				assert.Contains(t, stdout, applyPathConflictFinding)
+				assert.Contains(t, stdout, expectedPath)
+				assert.Equal(t, beforeRoot, rawTreeSnapshot(t, f.root), "%v changed root", args)
+				assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), applyLoopChangedTarget, args)
+				assert.Equal(t, external, symlinkTarget(t, linkPath), "%v changed raw link target", args)
+				assert.Equal(t, discoveryContent, readFile(t, external), "%v changed external sentinel", args)
+			}
+		})
+	}
 }

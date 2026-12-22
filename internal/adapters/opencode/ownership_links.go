@@ -2,9 +2,7 @@ package opencode
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
@@ -12,8 +10,6 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
-
-const agentLinkScanDepth = 64
 
 type verifiedOwnership struct {
 	TargetFiles map[string]change.Snapshot
@@ -196,98 +192,6 @@ func parentPathConflict(reader source.RootReader, path string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-func validateManagedAgentLinks(
-	ctx context.Context,
-	reader source.RootReader,
-	allowedLinks map[string]string,
-) ([]diagnostic.Diagnostic, error) {
-	info, err := reader.Lstat(ownedAgentsRoot)
-	if err != nil {
-		if isEscape(err) {
-			return []diagnostic.Diagnostic{pathConflictFinding(ownedAgentsRoot)}, nil
-		}
-		return nil, err
-	}
-	if !info.Exists {
-		return nil, nil
-	}
-	if info.IsSymlink || !info.IsDir {
-		return []diagnostic.Diagnostic{pathConflictFinding(ownedAgentsRoot)}, nil
-	}
-	findings := make([]diagnostic.Diagnostic, 0)
-	if err := walkAgentLinks(ctx, reader, ownedAgentsRoot, allowedLinks, 0, &findings); err != nil {
-		return nil, err
-	}
-	return findings, nil
-}
-
-func walkAgentLinks(
-	ctx context.Context,
-	reader source.RootReader,
-	rel string,
-	allowedLinks map[string]string,
-	depth int,
-	findings *[]diagnostic.Diagnostic,
-) error {
-	if depth > agentLinkScanDepth {
-		return nil
-	}
-	names, err := reader.ReadDir(rel)
-	if err != nil {
-		if isEscape(err) {
-			*findings = append(*findings, pathConflictFinding(rel))
-			return nil
-		}
-		if errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrNotDirectory) {
-			return nil
-		}
-		return err
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		child := joinOpenCodePath(rel, name)
-		info, err := reader.Lstat(child)
-		if err != nil {
-			if isEscape(err) {
-				*findings = append(*findings, pathConflictFinding(child))
-				continue
-			}
-			return err
-		}
-		if !info.Exists {
-			continue
-		}
-		if info.IsSymlink {
-			expected, allowed := allowedLinks[child]
-			if !allowed {
-				*findings = append(*findings, pathConflictFinding(child))
-				continue
-			}
-			target, err := reader.Readlink(child)
-			if err != nil {
-				if isEscape(err) {
-					*findings = append(*findings, pathConflictFinding(child))
-					continue
-				}
-				return err
-			}
-			if target != expected {
-				*findings = append(*findings, pathConflictFinding(child))
-			}
-			continue
-		}
-		if info.IsDir {
-			if err := walkAgentLinks(ctx, reader, child, allowedLinks, depth+1, findings); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func cleanAbsolutePath(base, rel string) string {

@@ -43,6 +43,8 @@ const (
 	applySymlinkIntegrationBlock = "integration:\n  mode: symlink\n"
 	applyReceiptInvalidFinding   = "[opencode.receipt_invalid]"
 	applyBearerMarker            = "Bearer"
+	applyLoopExitFormat          = "%v exit=%d stdout=%q stderr=%q"
+	applyLoopChangedTarget       = "%v changed target"
 	applyConfigUnsupportedCode   = "opencode.config_unsupported"
 	applyOwnedMissingCode        = "opencode.owned_missing"
 	applyOwnedModifiedFinding    = "[opencode.owned_modified]"

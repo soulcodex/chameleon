@@ -21,11 +21,11 @@ type skillQueueItem struct {
 	depth int
 }
 
-func scanImplicitSkillOccurrences(ctx context.Context, reader source.RootReader) ([]occurrence, []diagnostic.Diagnostic, error) {
+func scanImplicitSkillOccurrences(ctx context.Context, reader source.RootReader, skip skipMatcher) ([]occurrence, []diagnostic.Diagnostic, error) {
 	occurrences := make([]occurrence, 0)
 	findings := make([]diagnostic.Diagnostic, 0)
 	for _, root := range []string{"skill", fieldSkills} {
-		occs, rootFindings, err := scanSkillRoot(ctx, reader, root, root)
+		occs, rootFindings, err := scanSkillRoot(ctx, reader, root, root, skip)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -40,6 +40,7 @@ func scanSkillRoot(
 	reader source.RootReader,
 	rootRel string,
 	targetRoot string,
+	skip skipMatcher,
 ) ([]occurrence, []diagnostic.Diagnostic, error) {
 	queue := []skillQueueItem{{rel: rootRel, depth: 0}}
 	occurrences := make([]occurrence, 0)
@@ -50,6 +51,44 @@ func scanSkillRoot(
 		}
 		item := queue[0]
 		queue = queue[1:]
+		if skip.skip(item.rel) {
+			continue
+		}
+		conflict, err := parentPathConflict(reader, item.rel)
+		if err != nil {
+			return nil, nil, err
+		}
+		if conflict {
+			findings = append(findings, targetError(
+				codePathConflict, item.rel, messagePathConflict, fixPathConflict,
+			))
+			continue
+		}
+		rootInfo, err := reader.Lstat(item.rel)
+		if err != nil {
+			if errors.Is(err, source.ErrPathEscape) {
+				findings = append(findings, targetError(
+					codePathConflict, item.rel, messagePathConflict, fixPathConflict,
+				))
+				continue
+			}
+			if errors.Is(err, source.ErrNotFound) {
+				continue
+			}
+			return nil, nil, err
+		}
+		if !rootInfo.Exists {
+			continue
+		}
+		if rootInfo.IsSymlink {
+			findings = append(findings, targetError(
+				codePathConflict, item.rel, messagePathConflict, fixPathConflict,
+			))
+			continue
+		}
+		if !rootInfo.IsDir {
+			continue
+		}
 		names, err := reader.ReadDir(item.rel)
 		if err != nil {
 			if errors.Is(err, source.ErrPathEscape) {
@@ -70,7 +109,10 @@ func scanSkillRoot(
 				continue
 			}
 			childRel := joinRel(item.rel, name)
-			info, err := followedInfo(reader, childRel)
+			if skip.skip(childRel) {
+				continue
+			}
+			info, err := reader.Lstat(childRel)
 			if err != nil {
 				if errors.Is(err, source.ErrPathEscape) {
 					findings = append(findings, targetError(
@@ -84,6 +126,12 @@ func scanSkillRoot(
 				return nil, nil, err
 			}
 			if !info.Exists {
+				continue
+			}
+			if info.IsSymlink {
+				findings = append(findings, targetError(
+					codePathConflict, childRel, messagePathConflict, fixPathConflict,
+				))
 				continue
 			}
 			children = append(children, skillChild{name: name, rel: childRel, isDir: info.IsDir, isFile: info.IsRegular})
@@ -148,6 +196,7 @@ func scanExtraSkillOccurrences(
 	reader source.RootReader,
 	targetRoot string,
 	config *configFile,
+	skip skipMatcher,
 ) ([]occurrence, bool, []diagnostic.Diagnostic, error) {
 	sources, malformed := extraSkillSourceStrings(config)
 	occurrences := make([]occurrence, 0)
@@ -167,7 +216,7 @@ func scanExtraSkillOccurrences(
 			unvisited = true
 			continue
 		}
-		occs, rootFindings, err := scanSkillRoot(ctx, reader, rel, targetRoot)
+		occs, rootFindings, err := scanSkillRoot(ctx, reader, rel, targetRoot, skip)
 		if err != nil {
 			return nil, false, nil, err
 		}

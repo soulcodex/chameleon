@@ -58,7 +58,7 @@ func scanCollisions(
 		seen[key] = true
 		findings = append(findings, finding)
 	}
-	agentOccurrences, agentFindings, err := scanAgentOccurrences(ctx, reader)
+	agentOccurrences, agentFindings, err := scanAgentOccurrences(ctx, reader, filter.skip)
 	if err != nil {
 		return nil, err
 	}
@@ -75,11 +75,11 @@ func scanCollisions(
 	}
 	appendCollisions(aliasOccurrences, filter.agentIDs, skipMatcher{}, add)
 
-	skillOccurrences, skillFindings, err := scanImplicitSkillOccurrences(ctx, reader)
+	skillOccurrences, skillFindings, err := scanImplicitSkillOccurrences(ctx, reader, filter.skip)
 	if err != nil {
 		return nil, err
 	}
-	extraOccurrences, unvisited, extraFindings, err := scanExtraSkillOccurrences(ctx, reader, targetRoot, config)
+	extraOccurrences, unvisited, extraFindings, err := scanExtraSkillOccurrences(ctx, reader, targetRoot, config, filter.skip)
 	if err != nil {
 		return nil, err
 	}

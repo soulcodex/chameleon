@@ -85,6 +85,11 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	if len(receiptFindings) > 0 {
 		return apply.TargetPlan{Findings: receiptFindings}, nil
 	}
+	if receipt != nil {
+		skipFiles, skipDirs := receiptPaths(*receipt)
+		desired.SkipFiles = append(desired.SkipFiles, skipFiles...)
+		desired.SkipDirs = append(desired.SkipDirs, skipDirs...)
+	}
 	return p.planPreparedTarget(ctx, targetPlanState{
 		targetRoot:  targetRoot,
 		sourceRoot:  sourceRoot,

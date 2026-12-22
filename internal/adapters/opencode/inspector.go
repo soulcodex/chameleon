@@ -146,11 +146,6 @@ func (i *Inspector) inspectReceipt(
 		return nil, err
 	}
 	findings = append(findings, treeFindings...)
-	agentFindings, err := validateManagedAgentLinks(ctx, reader, allowedLinks)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, agentFindings...)
 	skipFiles, skipDirs := receiptPaths(receipt)
 	adapterFindings, err := i.reconciler.inspect(ctx, inspectInput{
 		TargetRoot:       targetRoot,
@@ -179,11 +174,6 @@ func (i *Inspector) inspectDesired(
 		return nil, err
 	}
 	findings = append(findings, desiredFindings...)
-	agentFindings, err := validateManagedAgentLinks(ctx, reader, nil)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, agentFindings...)
 	adapterFindings, err := i.reconciler.inspect(ctx, inspectInput{
 		TargetRoot: targetRoot,
 		Reader:     reader,
