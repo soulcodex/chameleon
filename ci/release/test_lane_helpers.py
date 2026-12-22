@@ -10,6 +10,8 @@ from typing import cast
 from test_lane_fixtures import (
     ARTIFACT_DIGEST,
     ARTIFACT_ID,
+    RELEASE_ID,
+    REPOSITORY,
     REPOSITORY_ID,
     RUN_ATTEMPT,
     RUN_ID,
@@ -109,7 +111,7 @@ def verify_artifact_args(
     stage: str,
     *,
     source_sha: str = SOURCE_SHA,
-    check_release: bool = False,
+    release_captures: Path | None = None,
 ) -> list[str]:
     arguments = [
         "verify-artifact",
@@ -128,9 +130,57 @@ def verify_artifact_args(
         "--source-sha",
         source_sha,
     ]
-    if check_release:
-        arguments.append("--check-release")
+    if release_captures is not None:
+        arguments.extend(["--release-captures", str(release_captures)])
     return arguments
+
+
+def repository_capture_payload(
+    *,
+    repository_id: int = REPOSITORY_ID,
+    full_name: str = REPOSITORY,
+) -> dict[str, object]:
+    return {"id": repository_id, "full_name": full_name}
+
+
+def ref_capture_payload(
+    ref: str, *, sha: str = SOURCE_SHA, object_type: str = "commit"
+) -> dict[str, object]:
+    return {"ref": ref, "object": {"type": object_type, "sha": sha}}
+
+
+def release_capture_payload(
+    *,
+    release_id: int = RELEASE_ID,
+    tag: str = TAG,
+    draft: bool = True,
+    prerelease: bool = False,
+    published_at: str | None = None,
+) -> dict[str, object]:
+    return {
+        "id": release_id,
+        "tag_name": tag,
+        "draft": draft,
+        "prerelease": prerelease,
+        "published_at": published_at,
+    }
+
+
+def write_retained_release_captures(
+    directory: Path,
+    overrides: dict[str, dict[str, object]] | None = None,
+) -> None:
+    documents = {
+        "repository.json": repository_capture_payload(),
+        "main-ref.json": ref_capture_payload("refs/heads/main"),
+        "tag-ref.json": ref_capture_payload(f"refs/tags/{TAG}"),
+        "release.json": release_capture_payload(),
+    }
+    if overrides:
+        documents.update(overrides)
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, payload in documents.items():
+        (directory / name).write_text(json.dumps(payload) + "\n", encoding="utf-8")
 
 
 def make_unsigned(

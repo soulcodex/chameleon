@@ -10,11 +10,9 @@ from release_lane_api_records import (
     AssetRecord,
     RefRecord,
     ReleaseRecord,
-    RepositoryRecord,
     parse_assets,
     parse_ref,
     parse_release,
-    parse_repository,
 )
 from release_lane_records import (
     EXPECTED_REPOSITORY,
@@ -35,10 +33,6 @@ class GhClient:
     def _get_ref(self, suffix: str, expected_ref: str) -> RefRecord:
         endpoint = f"repos/{EXPECTED_REPOSITORY}/git/ref/{suffix}"
         return parse_ref(self._transport.read_json("GET", endpoint), expected_ref)
-
-    def get_repository(self) -> RepositoryRecord:
-        endpoint = f"repos/{EXPECTED_REPOSITORY}"
-        return parse_repository(self._transport.read_json("GET", endpoint))
 
     def get_main_ref(self) -> RefRecord:
         return self._get_ref("heads/main", "refs/heads/main")

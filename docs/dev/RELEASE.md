@@ -135,8 +135,20 @@ current main SHA with the retained source. The promote job then:
    repository IDs and exact producer attempt. Producer run success is not
    required so recovery works after a partial attachment.
 2. Downloads exactly that artifact ID from that run and repository with digest
-   mismatch set to error. It verifies local identity, exact bundle layout,
-   current source agreement, lightweight tag and release ID. The signed-bundle
+   mismatch set to error. Local validation first verifies retained signed
+   identity, exact bundle layout, file digests, source agreement, artifact name
+   and producer run and attempt without release captures, emitting the
+   validated positive release ID, canonical tag, version and source; those
+   values may select native endpoints but do not authorize publication. A fresh
+   private native capture step then reads the fixed
+   repository, current main ref, that tag ref and that release ID from
+   `github.com` with API `2026-03-10` and the source read token. The final
+   `verify-artifact` step revalidates local retained identity and consumes those
+   captures, requiring exact repository, current-main, lightweight tag at
+   source, release tag and ID, non-prerelease state and either a stable draft
+   with null publication time or a published release with non-null publication
+   time. Python validation needs no provider credentials or process and emits
+   the original release ID, tag, version and source outputs. The signed-bundle
    verifier runs in isolated Docker. No rebuild, re-sign, App token, private key
    or alternate bundle is available in this job.
 3. Reads the same release ID and explicit asset list. Existing assets must be a

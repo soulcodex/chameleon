@@ -75,7 +75,7 @@ def _add_verify_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     verify.add_argument("--source-run-id", required=True)
     verify.add_argument("--producer-run-attempt", required=True)
     verify.add_argument("--source-sha", required=True)
-    verify.add_argument("--check-release", action="store_true")
+    verify.add_argument("--release-captures", default=None, type=Path)
     _add_output_option(verify)
 
 
@@ -186,7 +186,7 @@ def _verify_artifact(args: argparse.Namespace) -> dict[str, str]:
         records.parse_positive_int(args.source_run_id, "source run ID"),
         records.parse_positive_int(args.producer_run_attempt, "producer run attempt"),
         args.source_sha,
-        args.check_release,
+        args.release_captures,
     )
     return selection.verify_artifact(request)
 

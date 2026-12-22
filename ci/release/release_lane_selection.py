@@ -5,23 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from release_lane_api_records import (
-    ArtifactRecord,
-    RunAttemptRecord,
-    validate_lightweight_tag,
-    validate_main_ref,
-    validate_release_draft,
-    validate_release_published,
-    validate_release_reference,
-)
+from release_lane_api_records import ArtifactRecord, RunAttemptRecord
 from release_lane_artifacts import load_and_verify_artifact
 from release_lane_captures import (
     read_artifact_capture,
     read_run_attempt_capture,
     validate_context_captures,
     validate_release_captures,
+    validate_retained_release_captures,
 )
-from release_lane_gh import GhClient
 from release_lane_records import (
     ARTIFACT_STATES,
     EXPECTED_BASE_REF,
@@ -83,7 +75,7 @@ class VerifyArtifactRequest:
     source_run_id: int
     producer_run_attempt: int
     source_sha: str
-    check_release: bool
+    release_captures: Path | None
 
 
 def _context_operation(inputs: ContextInput, source_sha: str) -> ContextDecision:
@@ -250,19 +242,6 @@ def select_artifact(
     }
 
 
-def _check_release_binding(identity_release_id: int, tag: str, source_sha: str) -> None:
-    gh = GhClient()
-    gh.get_repository()
-    validate_main_ref(gh.get_main_ref(), source_sha)
-    validate_lightweight_tag(gh.get_tag_ref(tag), tag, source_sha)
-    release = gh.get_release(identity_release_id)
-    validate_release_reference(release, identity_release_id, tag)
-    if release.draft:
-        validate_release_draft(release)
-    else:
-        validate_release_published(release)
-
-
 def verify_artifact(request: VerifyArtifactRequest) -> dict[str, str]:
     if request.stage not in ARTIFACT_STATES:
         fail("artifact stage must be unsigned or signed")
@@ -282,8 +261,13 @@ def verify_artifact(request: VerifyArtifactRequest) -> dict[str, str]:
         or identity.producer_run_attempt != request.producer_run_attempt
     ):
         fail("artifact identity producer run does not match the selected artifact")
-    if request.check_release:
-        _check_release_binding(identity.release_id, identity.tag, request.source_sha)
+    if request.release_captures is not None:
+        validate_retained_release_captures(
+            request.release_captures,
+            identity.release_id,
+            identity.tag,
+            request.source_sha,
+        )
     return {
         "tag": identity.tag,
         "release_id": str(identity.release_id),

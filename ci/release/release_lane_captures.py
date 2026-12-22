@@ -1,4 +1,4 @@
-"""Bounded local release-context capture validation."""
+"""Bounded local release-context and retained-release capture validation."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from release_lane_api_records import (
     validate_lightweight_tag,
     validate_main_ref,
     validate_release_draft,
+    validate_release_published,
     validate_release_reference,
 )
 from release_lane_records import EXPECTED_REF, MetadataCandidate, fail
@@ -59,6 +60,20 @@ def validate_release_captures(directory: Path, candidate: MetadataCandidate) -> 
         fail("selected draft release must have zero assets before build")
     tag_ref = parse_ref(_read_capture(directory, TAG_REF_CAPTURE), f"refs/tags/{candidate.tag}")
     validate_lightweight_tag(tag_ref, candidate.tag, candidate.source_sha)
+
+
+def validate_retained_release_captures(
+    directory: Path, release_id: int, tag: str, source_sha: str
+) -> None:
+    validate_context_captures(directory, source_sha)
+    tag_ref = parse_ref(_read_capture(directory, TAG_REF_CAPTURE), f"refs/tags/{tag}")
+    validate_lightweight_tag(tag_ref, tag, source_sha)
+    release = parse_release(_read_capture(directory, RELEASE_CAPTURE))
+    validate_release_reference(release, release_id, tag)
+    if release.draft:
+        validate_release_draft(release)
+    else:
+        validate_release_published(release)
 
 
 def read_artifact_capture(directory: Path) -> ArtifactRecord:

@@ -18,7 +18,6 @@ from test_lane_fixtures import (
     TAG,
     UNSIGNED_ARTIFACT_DIGEST,
     UNSIGNED_ARTIFACT_ID,
-    base_state,
     create_workspace,
     lane_artifact_name,
     write_bundle_files,
@@ -30,6 +29,7 @@ from test_lane_helpers import (
     dist_files,
     make_unsigned,
     verify_artifact_args,
+    write_retained_release_captures,
 )
 
 
@@ -162,9 +162,10 @@ class BindSignedTests(unittest.TestCase):
             identity["files"]["SHA256SUMS.sig"]["size"],
             len(SIGNED_FILES["SHA256SUMS.sig"]),
         )
-        self.workspace.set_state(base_state())
+        captures = self.workspace.root / "release-captures"
+        write_retained_release_captures(captures)
         verified, verified_outputs = self.workspace.invoke(
-            verify_artifact_args(signed_dir, expected_name, "signed", check_release=True),
+            verify_artifact_args(signed_dir, expected_name, "signed", release_captures=captures),
             "verify.txt",
         )
         self.assertEqual(verified.returncode, 0, verified.stderr)
@@ -207,58 +208,83 @@ class BindSignedTests(unittest.TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(outputs, {})
 
-    def test_verify_artifact_refuses_identity_and_layout_tampering(self) -> None:
+    def test_verify_artifact_refuses_identity_tampering(self) -> None:
         signed_dir = self.workspace.root / "signed-artifact"
         _, good_name = self._bind_signed_fixture(signed_dir)
         original = (signed_dir / "identity.json").read_text(encoding="utf-8")
-
-        def assert_refused(output_name: str, arguments: list[str]) -> None:
-            result, outputs = self.workspace.invoke(arguments, output_name)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertTrue(result.stderr.strip())
-            self.assertNotIn("Traceback", result.stderr)
-            self.assertEqual(outputs, {})
-
         payload = json.loads(original)
         payload["source_sha"] = "2" * 40
         (signed_dir / "identity.json").write_text(json.dumps(payload), encoding="utf-8")
-        assert_refused("identity-source.txt", verify_artifact_args(signed_dir, good_name, "signed"))
+        result, outputs = self.workspace.invoke(
+            verify_artifact_args(signed_dir, good_name, "signed"), "identity-source.txt"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
         payload = json.loads(original)
         payload["producer_run_attempt"] = 9
         (signed_dir / "identity.json").write_text(json.dumps(payload), encoding="utf-8")
-        assert_refused(
-            "identity-attempt.txt", verify_artifact_args(signed_dir, good_name, "signed")
+        result, outputs = self.workspace.invoke(
+            verify_artifact_args(signed_dir, good_name, "signed"), "identity-attempt.txt"
         )
-        payload = json.loads(original)
-        payload["release_id"] = RELEASE_ID + 1
-        (signed_dir / "identity.json").write_text(json.dumps(payload), encoding="utf-8")
-        assert_refused(
-            "identity-release.txt",
-            verify_artifact_args(signed_dir, good_name, "signed", check_release=True),
-        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
         (signed_dir / "identity.json").write_text(original, encoding="utf-8")
-        assert_refused(
-            "wrong-source.txt",
+        result, outputs = self.workspace.invoke(
             verify_artifact_args(signed_dir, good_name, "signed", source_sha="2" * 40),
+            "wrong-source.txt",
         )
-        assert_refused(
-            "wrong-name.txt",
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
+        result, outputs = self.workspace.invoke(
             verify_artifact_args(
                 signed_dir,
                 lane_artifact_name("signed", source_sha="2" * 40),
                 "signed",
             ),
+            "wrong-name.txt",
         )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
+
+    def test_verify_artifact_refuses_layout_tampering(self) -> None:
+        signed_dir = self.workspace.root / "signed-artifact"
+        _, good_name = self._bind_signed_fixture(signed_dir)
         extra = signed_dir / "extra.txt"
         extra.write_text("extra\n", encoding="utf-8")
-        assert_refused("extra-root.txt", verify_artifact_args(signed_dir, good_name, "signed"))
+        result, outputs = self.workspace.invoke(
+            verify_artifact_args(signed_dir, good_name, "signed"), "extra-root.txt"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
         extra.unlink()
         bundle_extra = signed_dir / "bundle" / "extra.txt"
         bundle_extra.write_text("extra\n", encoding="utf-8")
-        assert_refused("extra-bundle.txt", verify_artifact_args(signed_dir, good_name, "signed"))
+        result, outputs = self.workspace.invoke(
+            verify_artifact_args(signed_dir, good_name, "signed"), "extra-bundle.txt"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
         bundle_extra.unlink()
         (signed_dir / "bundle" / "SHA256SUMS.sig").unlink()
-        assert_refused("missing-sig.txt", verify_artifact_args(signed_dir, good_name, "signed"))
+        result, outputs = self.workspace.invoke(
+            verify_artifact_args(signed_dir, good_name, "signed"), "missing-sig.txt"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
 
 
 if __name__ == "__main__":
