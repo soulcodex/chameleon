@@ -1,53 +1,12 @@
-"""Copied signing-helper source and synthetic GnuPG import fixtures."""
+"""Synthetic GnuPG import and secret-listing fixtures."""
 
 from __future__ import annotations
 
 import os
-import re
-import shutil
-import subprocess
 from pathlib import Path
 
 from test_gpg_fixtures import EphemeralIdentity
 from test_process_fixtures import base_env, require_tool, run_bytes_process, run_text_process
-from test_verifier_fixtures import RELEASE_DIR
-
-SIGNING_MODULES = (
-    "release_signing.py",
-    "release_gpg.py",
-    "release_gpg_records.py",
-    "release_manifest.py",
-)
-PIN_NAMES = (
-    "EXPECTED_PRIMARY_FINGERPRINT",
-    "EXPECTED_SIGNING_SUBKEY_FINGERPRINT",
-)
-
-
-def copy_signing_source(destination: Path, primary: str, signing: str) -> Path:
-    destination.mkdir(parents=True)
-    module_dir = destination / "ci" / "release"
-    module_dir.mkdir(parents=True)
-    for name in SIGNING_MODULES:
-        shutil.copyfile(RELEASE_DIR / name, module_dir / name)
-    path = module_dir / "release_gpg.py"
-    text = path.read_text(encoding="utf-8")
-    replacements = {
-        "EXPECTED_PRIMARY_FINGERPRINT": primary,
-        "EXPECTED_SIGNING_SUBKEY_FINGERPRINT": signing,
-    }
-    for constant in PIN_NAMES:
-        regex = rf'^{constant} = "[0-9A-F]{{40}}"$'
-        text, count = re.subn(
-            regex,
-            f'{constant} = "{replacements[constant]}"',
-            text,
-            flags=re.MULTILINE,
-        )
-        if count != 1:
-            raise RuntimeError(f"could not patch {constant} in copied signing source")
-    path.write_text(text, encoding="utf-8")
-    return destination
 
 
 def _gpg_env(workspace: Path, home: Path) -> dict[str, str]:
@@ -129,33 +88,6 @@ def capture_secret_listing(workspace: Path, home: Path) -> Path:
     path = workspace / "secret-listing.colon"
     path.write_text(result.stdout, encoding="utf-8")
     return path
-
-
-def run_signing_check(
-    source_root: Path,
-    workspace: Path,
-    home: Path,
-    primary: str,
-    signing: str,
-) -> subprocess.CompletedProcess[str]:
-    listing = capture_secret_listing(workspace, home)
-    env = _gpg_env(workspace, home)
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    return run_text_process(
-        [
-            require_tool("python3"),
-            "-B",
-            str(source_root / "ci" / "release" / "release_signing.py"),
-            "check-secret",
-            "--secret-listing",
-            str(listing),
-            "--primary-fingerprint",
-            primary,
-            "--signing-fingerprint",
-            signing,
-        ],
-        env,
-    )
 
 
 def kill_gpg_home(workspace: Path, home: Path) -> None:

@@ -7,7 +7,6 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -179,4 +178,4 @@ def run_installer(
 
 
 def installer_gpg_temp_directories() -> list[Path]:
-    return sorted(Path(tempfile.gettempdir()).glob("chameleon-gpg.*"))
+    return sorted(Path("/tmp").glob("chameleon-gpg.*"))  # noqa: S108

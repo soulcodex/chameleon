@@ -221,4 +221,4 @@ exit 97
 
 
 def gpg_temp_directories() -> list[Path]:
-    return sorted(Path(tempfile.gettempdir()).glob("cv-gpg-*"))
+    return sorted(Path("/tmp").glob("cv-gpg-*"))  # noqa: S108

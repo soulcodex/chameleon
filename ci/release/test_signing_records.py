@@ -11,7 +11,6 @@ from pathlib import Path
 
 import release_signing
 from test_process_fixtures import base_env, run_text_process
-from test_signing_fixtures import copy_signing_source
 from test_verifier_fixtures import RELEASE_DIR
 
 PRIMARY = "A" * 40
@@ -37,15 +36,16 @@ def _key_record(kind: str, fingerprint: str, capabilities: str, token: str) -> s
 
 def _listing(
     *,
+    fingerprints: tuple[str, str] = (PRIMARY, SIGNING),
     primary_marker: str = "#",
-    primary_caps: str = "scSC",
     signing_marker: str = "+",
     signing_caps: str = "s",
     extra: str = "",
 ) -> str:
+    primary, signing = fingerprints
     return (
-        _key_record("sec", PRIMARY, primary_caps, primary_marker)
-        + _key_record("ssb", SIGNING, signing_caps, signing_marker)
+        _key_record("sec", primary, "scSC", primary_marker)
+        + _key_record("ssb", signing, signing_caps, signing_marker)
         + extra
     )
 
@@ -105,9 +105,9 @@ def _check_secret(
             "--secret-listing",
             str(listing),
             "--primary-fingerprint",
-            PRIMARY,
+            PINNED_PRIMARY,
             "--signing-fingerprint",
-            SIGNING,
+            PINNED_SIGNING,
         ],
         env,
     )
@@ -117,13 +117,15 @@ class CapturedListingCliTests(unittest.TestCase):
     def _prepare(self) -> tuple[Path, Path, Path]:
         workspace = Path(tempfile.mkdtemp(prefix="cv-signing-captured-"))
         self.addCleanup(shutil.rmtree, workspace, True)
-        source = copy_signing_source(workspace / "synthetic-source", PRIMARY, SIGNING)
-        script = source / "ci" / "release" / "release_signing.py"
+        script = RELEASE_DIR / "release_signing.py"
         return workspace, script, workspace / "secret-listing.colon"
 
     def test_accepts_captured_listing_without_gpg_executable_or_secret_home(self) -> None:
         workspace, script, listing = self._prepare()
-        listing.write_text(_listing(), encoding="utf-8")
+        listing.write_text(
+            _listing(fingerprints=(PINNED_PRIMARY, PINNED_SIGNING)),
+            encoding="utf-8",
+        )
         before = listing.read_bytes()
         env = _cli_environment(workspace)
         result = _check_secret(script, listing, env)
@@ -141,13 +143,17 @@ class CapturedListingCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", missing_result.stderr)
         sentinel = "SENTINEL-RECORD-MATERIAL"
         malformed = (
-            _key_record("sec", PRIMARY, "scSC", "#").split("\n")[0]
+            _key_record("sec", PINNED_PRIMARY, "scSC", "#").split("\n")[0]
             + f"\nfpr:::{sentinel}:\n"
-            + _key_record("ssb", SIGNING, "s", "+")
+            + _key_record("ssb", PINNED_SIGNING, "s", "+")
         )
+        public_pair = (PINNED_PRIMARY, PINNED_SIGNING)
         cases = {
-            "full-primary": _listing(primary_marker="+"),
-            "unrelated-usable-subkey": _listing(extra=_key_record("ssb", "C" * 40, "s", "+")),
+            "full-primary": _listing(fingerprints=public_pair, primary_marker="+"),
+            "unrelated-usable-subkey": _listing(
+                fingerprints=public_pair,
+                extra=_key_record("ssb", "C" * 40, "s", "+"),
+            ),
             "malformed-record": malformed,
             "empty-capture": "",
         }

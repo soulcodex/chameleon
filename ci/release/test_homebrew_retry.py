@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import io
+import os
 import shutil
 import stat
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+import verify
 from test_go_fixtures import create_tiny_project
 from test_gpg_fixtures import create_ephemeral_identity
 from test_homebrew_fixtures import (
@@ -16,12 +21,11 @@ from test_homebrew_fixtures import (
     SENTINEL_BYTES,
     SENTINEL_MODE,
     HomebrewFixture,
-    copy_homebrew_source,
     create_tap,
     freeze_mtime,
     read_outputs,
 )
-from test_verifier_fixtures import run_verify
+from test_verifier_fixtures import cli_env, patched_trust_inputs
 
 
 class HomebrewRetainedReleaseRetryTests(unittest.TestCase):
@@ -32,23 +36,36 @@ class HomebrewRetainedReleaseRetryTests(unittest.TestCase):
         project = create_tiny_project(cls.root / "tiny-project")
         identity = create_ephemeral_identity()
         cls.addClassCleanup(identity.cleanup)
-        source = copy_homebrew_source(cls.root / "source", identity=identity)
-        cls.cli = HomebrewFixture(cls.root, source, project, identity)
+        cls.cli = HomebrewFixture(cls.root, project, identity)
 
     def _verify_bundle(self, bundle: Path, tmp_dir: Path) -> subprocess.CompletedProcess[str]:
-        return run_verify(
-            self.cli.source,
-            [
-                "bundle",
-                "--bundle",
-                str(bundle),
-                "--tag",
-                "v0.1.0",
-                "--sha",
-                self.cli.project.commit,
-            ],
-            tmp_dir=tmp_dir,
-        )
+        arguments = [
+            "bundle",
+            "--bundle",
+            str(bundle),
+            "--tag",
+            "v0.1.0",
+            "--sha",
+            self.cli.project.commit,
+        ]
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        env = cli_env(tmp_dir)
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            patched_trust_inputs(
+                primary=self.cli.identity.primary,
+                subkey=self.cli.identity.subkey,
+                public_key=self.cli.identity.public_key,
+                trust_anchor_path=self.cli.certificate,
+                source_root=self.cli.source,
+            ),
+            mock.patch.dict(os.environ, env, clear=True),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = verify.main(arguments)
+        return subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
 
     def test_retained_family_retry_succeeds_while_complete_verifier_rejects_notice_drift(
         self,

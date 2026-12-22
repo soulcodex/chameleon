@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+import io
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+import verify
 from test_archive_fixtures import write_bundle
 from test_go_fixtures import create_tiny_project, file_sha256
 from test_gpg_fixtures import create_ephemeral_identity, sign_manifest
 from test_process_fixtures import base_env, run_text_process
-from test_verifier_fixtures import RELEASE_DIR, copy_verifier_source, run_verify
+from test_verifier_fixtures import (
+    RELEASE_DIR,
+    cli_env,
+    create_attribution_source,
+    patched_trust_inputs,
+)
 
 LANE_CLI = RELEASE_DIR / "release_lane.py"
 FIVE_NAMES = (
@@ -78,19 +88,15 @@ class SignedBundlePreservationTests(unittest.TestCase):
         cls.project = create_tiny_project(cls.root / "tiny-project")
         cls.identity = create_ephemeral_identity()
         cls.addClassCleanup(cls.identity.cleanup)
-        cls.synthetic_source = copy_verifier_source(
-            cls.root / "synthetic-source",
-            public_key=cls.identity.public_key,
-            primary=cls.identity.primary,
-            subkey=cls.identity.subkey,
-            patch_pins=True,
-        )
+        cls.source = create_attribution_source(cls.root / "synthetic-source")
+        cls.certificate = cls.root / "public.asc"
+        cls.certificate.write_bytes(cls.identity.public_key)
 
     def test_signing_preserves_five_unsigned_files_and_verifies_six_file_bundle(self) -> None:
         work = self.root / self._testMethodName
         work.mkdir()
         dist = work / "dist"
-        write_bundle(dist, self.project, "0.1.0", source_root=self.synthetic_source)
+        write_bundle(dist, self.project, "0.1.0", source_root=self.source)
         unsigned_dir = work / "unsigned-artifact"
         bind_unsigned = _bind_unsigned(work, dist, unsigned_dir, self.project.commit)
         self.assertEqual(bind_unsigned.returncode, 0, bind_unsigned.stderr)
@@ -132,21 +138,35 @@ class SignedBundlePreservationTests(unittest.TestCase):
         self.assertEqual(set(after), set(FIVE_NAMES) | {"SHA256SUMS.sig"})
         for name in FIVE_NAMES:
             self.assertEqual(after[name], before[name])
-        verify = run_verify(
-            self.synthetic_source,
-            [
-                "bundle",
-                "--bundle",
-                str(signed_dir / "bundle"),
-                "--tag",
-                "v0.1.0",
-                "--sha",
-                self.project.commit,
-            ],
-            tmp_dir=work / "cli-tmp",
-        )
-        self.assertEqual(verify.returncode, 0, verify.stderr)
-        self.assertEqual(verify.stderr, "")
+        cli_tmp = work / "cli-tmp"
+        cli_tmp.mkdir()
+        env = cli_env(cli_tmp)
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        arguments = [
+            "bundle",
+            "--bundle",
+            str(signed_dir / "bundle"),
+            "--tag",
+            "v0.1.0",
+            "--sha",
+            self.project.commit,
+        ]
+        with (
+            patched_trust_inputs(
+                primary=self.identity.primary,
+                subkey=self.identity.subkey,
+                public_key=self.identity.public_key,
+                trust_anchor_path=self.certificate,
+                source_root=self.source,
+            ),
+            mock.patch.dict(os.environ, env, clear=True),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = verify.main(arguments)
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertEqual(stderr.getvalue(), "")
 
 
 if __name__ == "__main__":

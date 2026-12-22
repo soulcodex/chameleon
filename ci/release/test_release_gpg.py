@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import io
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+import release_gpg
+import verify
 from test_archive_fixtures import read_checksum_lines, write_bundle, write_checksum_lines
 from test_go_fixtures import archive_name, create_tiny_project
 from test_gpg_fixtures import (
@@ -22,8 +28,10 @@ from test_gpg_fixtures import (
 from test_process_fixtures import require_tool, run_text_process
 from test_verifier_fixtures import (
     RELEASE_DIR,
-    copy_verifier_source,
-    run_verify,
+    REPO_ROOT,
+    cli_env,
+    create_attribution_source,
+    patched_trust_inputs,
 )
 
 
@@ -35,13 +43,9 @@ class SignedBundleTests(unittest.TestCase):
         cls.project = create_tiny_project(cls.root / "tiny-project")
         cls.identity = create_ephemeral_identity()
         cls.addClassCleanup(cls.identity.cleanup)
-        cls.synthetic_source = copy_verifier_source(
-            cls.root / "synthetic-source",
-            public_key=cls.identity.public_key,
-            primary=cls.identity.primary,
-            subkey=cls.identity.subkey,
-            patch_pins=True,
-        )
+        cls.source = create_attribution_source(cls.root / "synthetic-source")
+        cls.certificate = cls.root / "public.asc"
+        cls.certificate.write_bytes(cls.identity.public_key)
 
     def _make_signed_bundle(
         self,
@@ -53,12 +57,7 @@ class SignedBundleTests(unittest.TestCase):
         work = self.root / f"{self._testMethodName}-{name}"
         work.mkdir()
         bundle = work / "bundle"
-        write_bundle(
-            bundle,
-            self.project,
-            "0.1.0",
-            source_root=self.synthetic_source,
-        )
+        write_bundle(bundle, self.project, "0.1.0", source_root=self.source)
         sign_manifest(
             identity or self.identity,
             bundle / "SHA256SUMS",
@@ -72,23 +71,35 @@ class SignedBundleTests(unittest.TestCase):
         bundle: Path,
         cli_tmp: Path,
         *,
-        source_root: Path | None = None,
         extra_path: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return run_verify(
-            source_root or self.synthetic_source,
-            [
-                "bundle",
-                "--bundle",
-                str(bundle),
-                "--tag",
-                "v0.1.0",
-                "--sha",
-                self.project.commit,
-            ],
-            tmp_dir=cli_tmp,
-            extra_path=extra_path,
-        )
+        cli_tmp.mkdir(parents=True, exist_ok=True)
+        env = cli_env(cli_tmp, extra_path)
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        arguments = [
+            "bundle",
+            "--bundle",
+            str(bundle),
+            "--tag",
+            "v0.1.0",
+            "--sha",
+            self.project.commit,
+        ]
+        with (
+            patched_trust_inputs(
+                primary=self.identity.primary,
+                subkey=self.identity.subkey,
+                public_key=self.identity.public_key,
+                trust_anchor_path=self.certificate,
+                source_root=self.source,
+            ),
+            mock.patch.dict(os.environ, env, clear=True),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = verify.main(arguments)
+        return subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
 
     def assert_cli_failed(
         self,
@@ -99,6 +110,7 @@ class SignedBundleTests(unittest.TestCase):
         self.assertTrue(result.stderr.strip(), "expected a stderr diagnostic")
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(list(cli_tmp.iterdir()), [])
+        self.assertFalse((cli_tmp.parent / "inherited-owner-gnupg").exists())
         self.assertEqual(gpg_temp_directories(), [])
 
     def test_real_trust_anchor_validates_in_isolated_gpg(self) -> None:
@@ -134,22 +146,44 @@ class SignedBundleTests(unittest.TestCase):
     def test_wrong_public_certificate_is_rejected_before_gpg(self) -> None:
         work = self.root / self._testMethodName
         work.mkdir()
-        wrong_source = copy_verifier_source(work / "wrong-source")
-        certificate = wrong_source / "release" / "public.asc"
-        certificate.write_bytes(certificate.read_bytes() + b"\n")
+        original_certificate = (REPO_ROOT / "release" / "public.asc").read_bytes()
+        certificate = work / "public.asc"
+        certificate.write_bytes(original_certificate + b"\n")
+        source = create_attribution_source(work / "source")
         bundle = work / "bundle"
-        write_bundle(bundle, self.project, "0.1.0", source_root=wrong_source)
+        write_bundle(bundle, self.project, "0.1.0", source_root=source)
         (bundle / "SHA256SUMS.sig").write_bytes(b"unused signature\n")
         marker = work / "gpg-invoked"
         fake_bin = work / "fake-bin"
         write_marker_gpg(fake_bin, marker)
         cli_tmp = work / "cli-tmp"
-        result = self._run_bundle(
-            bundle,
-            cli_tmp,
-            source_root=wrong_source,
-            extra_path=fake_bin,
-        )
+        cli_tmp.mkdir()
+        env = cli_env(cli_tmp, fake_bin)
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        arguments = [
+            "bundle",
+            "--bundle",
+            str(bundle),
+            "--tag",
+            "v0.1.0",
+            "--sha",
+            self.project.commit,
+        ]
+        with (
+            patched_trust_inputs(
+                primary=release_gpg.EXPECTED_PRIMARY_FINGERPRINT,
+                subkey=release_gpg.EXPECTED_SIGNING_SUBKEY_FINGERPRINT,
+                public_key=original_certificate,
+                trust_anchor_path=certificate,
+                source_root=source,
+            ),
+            mock.patch.dict(os.environ, env, clear=True),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = verify.main(arguments)
+        result = subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
         self.assert_cli_failed(result, cli_tmp)
         self.assertFalse(marker.exists())
         self.assertIn("SHA256", result.stderr)
@@ -160,7 +194,7 @@ class SignedBundleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertEqual(list(cli_tmp.iterdir()), [])
-        self.assertEqual(list(self.synthetic_source.rglob("__pycache__")), [])
+        self.assertFalse((cli_tmp.parent / "inherited-owner-gnupg").exists())
         self.assertEqual(gpg_temp_directories(), [])
 
     def test_signed_bundle_rejects_changed_manifest(self) -> None:

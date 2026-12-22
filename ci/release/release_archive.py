@@ -49,7 +49,7 @@ def _member_role(name: str) -> str:
         return "binary"
     if name in PROJECT_ATTRIBUTION_FILES or name in (GO_LICENSE_MEMBER, GO_PATENTS_MEMBER):
         return "text"
-    if name == FORBIDDEN_LICENSE_NAME or name.rsplit("/", 1)[-1] == FORBIDDEN_LICENSE_NAME:
+    if name.rsplit("/", 1)[-1] == FORBIDDEN_LICENSE_NAME:
         fail(f"obsolete {FORBIDDEN_LICENSE_NAME} member is forbidden: {name}")
     if name.startswith(GENERATED_LICENSE_PREFIX) and not name.startswith(SHARED_GO_PREFIX):
         return "generated"
@@ -93,8 +93,6 @@ def _read_archive_members(archive: tarfile.TarFile) -> ArchiveMembers:
         fail(f"archive is missing required members: {', '.join(missing)}")
     if members.generated_count == 0:
         fail("archive has no generated third-party license payload")
-    if members.binary is None:
-        fail(f"archive is missing required members: {BINARY_NAME}")
     return members
 
 

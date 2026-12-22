@@ -17,7 +17,6 @@ from test_homebrew_fixtures import (
     SENTINEL_BYTES,
     SENTINEL_MODE,
     HomebrewFixture,
-    copy_homebrew_source,
     create_tap,
     expected_formula_lines,
     expected_platform_blocks,
@@ -36,8 +35,7 @@ class HomebrewFormulaCommandTests(unittest.TestCase):
         project = create_tiny_project(cls.root / "tiny-project")
         identity = create_ephemeral_identity()
         cls.addClassCleanup(identity.cleanup)
-        source = copy_homebrew_source(cls.root / "source", identity=identity)
-        cls.cli = HomebrewFixture(cls.root, source, project, identity)
+        cls.cli = HomebrewFixture(cls.root, project, identity)
 
     def _assert_refused(self, result: subprocess.CompletedProcess[str], outputs: Path) -> None:
         self.assertEqual(result.returncode, 1)

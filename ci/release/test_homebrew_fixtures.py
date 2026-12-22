@@ -1,25 +1,21 @@
-"""Copied-source, signed-bundle, and isolated CLI fixtures for formula tests."""
+"""Real homebrew_tap command, signed-bundle, and isolated runtime fixtures."""
 
 from __future__ import annotations
 
+import io
 import os
-import shutil
 import subprocess
-import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+import homebrew_tap
 from test_archive_fixtures import write_bundle
 from test_go_fixtures import TinyProject, file_sha256
 from test_gpg_fixtures import EphemeralIdentity, sign_manifest
-from test_process_fixtures import base_env, run_text_process
-from test_verifier_fixtures import copy_verifier_source
+from test_process_fixtures import base_env
+from test_verifier_fixtures import create_attribution_source, patched_trust_inputs
 
-HOMEBREW_SOURCE_DIR = Path(__file__).resolve().parent
-HOMEBREW_FILES = (
-    "homebrew_tap.py",
-    "homebrew_formula.py",
-    "homebrew_formula.rb.tmpl",
-)
 PRIVATE_DIRS = ("config", "cache", "data", "state", "gnupg")
 OS_PLATFORMS = (
     ("macos", "darwin_arm64", "darwin_amd64"),
@@ -28,20 +24,6 @@ OS_PLATFORMS = (
 SENTINEL_BYTES = b"keep sentinel\n"
 SENTINEL_MODE = 0o640
 FIXED_MTIME_NS = 1_700_000_000_000_000_000
-
-
-def copy_homebrew_source(destination: Path, *, identity: EphemeralIdentity) -> Path:
-    copy_verifier_source(
-        destination,
-        public_key=identity.public_key,
-        primary=identity.primary,
-        subkey=identity.subkey,
-        patch_pins=True,
-    )
-    release_dir = destination / "ci" / "release"
-    for name in HOMEBREW_FILES:
-        shutil.copyfile(HOMEBREW_SOURCE_DIR / name, release_dir / name)
-    return destination
 
 
 def create_signed_bundle(
@@ -58,10 +40,12 @@ def create_signed_bundle(
 
 
 def run_homebrew_tap(
-    source_root: Path,
     arguments: list[str],
     *,
     runtime: Path,
+    identity: EphemeralIdentity,
+    certificate: Path,
+    source: Path,
 ) -> subprocess.CompletedProcess[str]:
     runtime.mkdir(parents=True, exist_ok=True)
     env = base_env(runtime)
@@ -73,13 +57,22 @@ def run_homebrew_tap(
         else:
             env[f"XDG_{name.upper()}_HOME"] = str(directory)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    command = [
-        sys.executable,
-        "-B",
-        str(source_root / "ci" / "release" / "homebrew_tap.py"),
-        *arguments,
-    ]
-    return run_text_process(command, env, runtime)
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    with (
+        patched_trust_inputs(
+            primary=identity.primary,
+            subkey=identity.subkey,
+            public_key=identity.public_key,
+            trust_anchor_path=certificate,
+            source_root=source,
+        ),
+        mock.patch.dict(os.environ, env, clear=True),
+        redirect_stdout(stdout),
+        redirect_stderr(stderr),
+    ):
+        code = homebrew_tap.main(arguments)
+    return subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
 
 
 def read_outputs(path: Path) -> dict[str, str]:
@@ -153,12 +146,13 @@ class HomebrewFixture:
     def __init__(
         self,
         root: Path,
-        source: Path,
         project: TinyProject,
         identity: EphemeralIdentity,
     ) -> None:
         self.root = root
-        self.source = source
+        self.source = create_attribution_source(root / "source")
+        self.certificate = root / "public.asc"
+        self.certificate.write_bytes(identity.public_key)
         self.project = project
         self.identity = identity
 
@@ -192,7 +186,13 @@ class HomebrewFixture:
             "--outputs",
             str(outputs),
         ]
-        return run_homebrew_tap(self.source, arguments, runtime=work / "runtime")
+        return run_homebrew_tap(
+            arguments,
+            runtime=work / "runtime",
+            identity=self.identity,
+            certificate=self.certificate,
+            source=self.source,
+        )
 
     def expected_outputs(self, action: str, version: str, tag: str) -> dict[str, str]:
         return {
