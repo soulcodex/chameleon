@@ -11,6 +11,7 @@ from pathlib import Path
 
 import release_signing
 from test_process_fixtures import base_env, run_text_process
+from test_signing_fixtures import copy_signing_source
 from test_verifier_fixtures import RELEASE_DIR
 
 PRIMARY = "A" * 40
@@ -78,6 +79,88 @@ class SecretRecordTests(unittest.TestCase):
             with self.subTest(case=name):
                 with self.assertRaises(release_signing.SigningError):
                     release_signing.validate_secret_records(output, PRIMARY, SIGNING)
+
+
+def _cli_environment(workspace: Path) -> dict[str, str]:
+    empty_bin = workspace / "empty-bin"
+    empty_bin.mkdir(exist_ok=True)
+    env = base_env(workspace)
+    env["PATH"] = str(empty_bin)
+    env["HOME"] = str(workspace / "absent-home")
+    env.pop("GNUPGHOME", None)
+    return env
+
+
+def _check_secret(
+    script: Path,
+    listing: Path,
+    env: dict[str, str],
+) -> subprocess.CompletedProcess[str]:
+    return run_text_process(
+        [
+            sys.executable,
+            "-B",
+            str(script),
+            "check-secret",
+            "--secret-listing",
+            str(listing),
+            "--primary-fingerprint",
+            PRIMARY,
+            "--signing-fingerprint",
+            SIGNING,
+        ],
+        env,
+    )
+
+
+class CapturedListingCliTests(unittest.TestCase):
+    def _prepare(self) -> tuple[Path, Path, Path]:
+        workspace = Path(tempfile.mkdtemp(prefix="cv-signing-captured-"))
+        self.addCleanup(shutil.rmtree, workspace, True)
+        source = copy_signing_source(workspace / "synthetic-source", PRIMARY, SIGNING)
+        script = source / "ci" / "release" / "release_signing.py"
+        return workspace, script, workspace / "secret-listing.colon"
+
+    def test_accepts_captured_listing_without_gpg_executable_or_secret_home(self) -> None:
+        workspace, script, listing = self._prepare()
+        listing.write_text(_listing(), encoding="utf-8")
+        before = listing.read_bytes()
+        env = _cli_environment(workspace)
+        result = _check_secret(script, listing, env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("check-secret verified", result.stdout)
+        self.assertEqual(listing.read_bytes(), before)
+        self.assertFalse((workspace / "absent-home").exists())
+
+    def test_refuses_missing_malformed_and_unavailable_captures_without_dump(self) -> None:
+        workspace, script, listing = self._prepare()
+        env = _cli_environment(workspace)
+        missing_result = _check_secret(script, workspace / "missing.colon", env)
+        self.assertNotEqual(missing_result.returncode, 0)
+        self.assertTrue(missing_result.stderr.strip())
+        self.assertNotIn("Traceback", missing_result.stderr)
+        sentinel = "SENTINEL-RECORD-MATERIAL"
+        malformed = (
+            _key_record("sec", PRIMARY, "scSC", "#").split("\n")[0]
+            + f"\nfpr:::{sentinel}:\n"
+            + _key_record("ssb", SIGNING, "s", "+")
+        )
+        cases = {
+            "full-primary": _listing(primary_marker="+"),
+            "unrelated-usable-subkey": _listing(extra=_key_record("ssb", "C" * 40, "s", "+")),
+            "malformed-record": malformed,
+            "empty-capture": "",
+        }
+        for name, content in cases.items():
+            with self.subTest(case=name):
+                listing.write_text(content, encoding="utf-8")
+                before = listing.read_bytes()
+                result = _check_secret(script, listing, env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn(sentinel, result.stdout + result.stderr)
+                self.assertEqual(listing.read_bytes(), before)
 
 
 class FingerprintCliTests(unittest.TestCase):

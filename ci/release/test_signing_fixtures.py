@@ -104,6 +104,33 @@ def import_secret(workspace: Path, home: Path, export_path: Path) -> dict[str, s
     return env
 
 
+def capture_secret_listing(workspace: Path, home: Path) -> Path:
+    result = run_text_process(
+        [
+            require_tool("gpg"),
+            "--no-options",
+            "--batch",
+            "--no-tty",
+            "--no-autostart",
+            "--no-auto-key-retrieve",
+            "--auto-key-locate",
+            "clear",
+            "--with-colons",
+            "--with-fingerprint",
+            "--with-subkey-fingerprint",
+            "--list-secret-keys",
+            "--homedir",
+            str(home),
+        ],
+        _gpg_env(workspace, home),
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"fixture secret listing failed: {result.stderr}")
+    path = workspace / "secret-listing.colon"
+    path.write_text(result.stdout, encoding="utf-8")
+    return path
+
+
 def run_signing_check(
     source_root: Path,
     workspace: Path,
@@ -111,6 +138,7 @@ def run_signing_check(
     primary: str,
     signing: str,
 ) -> subprocess.CompletedProcess[str]:
+    listing = capture_secret_listing(workspace, home)
     env = _gpg_env(workspace, home)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return run_text_process(
@@ -119,8 +147,8 @@ def run_signing_check(
             "-B",
             str(source_root / "ci" / "release" / "release_signing.py"),
             "check-secret",
-            "--gnupghome",
-            str(home),
+            "--secret-listing",
+            str(listing),
             "--primary-fingerprint",
             primary,
             "--signing-fingerprint",

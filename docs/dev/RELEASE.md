@@ -81,9 +81,11 @@ current main SHA. The reusable promotion workflow exports validated `published`,
    identity and digest, and verifies the unsigned bundle before import. It
    requires the exact pinned primary and signing fingerprints from public
    environment variables. The isolated `GNUPGHOME` import accepts only the
-   configured signing subkey export, sets all Git configuration inputs false,
-   and checks GnuPG colon records for unavailable primary private material, one
-   usable intended signing subkey and no unrelated usable private material.
+   configured signing subkey export and sets all Git configuration inputs false.
+   Hardened native GnuPG captures the isolated secret-key colon listing into
+   `RUNNER_TEMP` without logging it, and a separate Python step validates that
+   capture for unavailable primary private material, one usable intended signing
+   subkey and no unrelated usable private material.
 6. Only retained `SHA256SUMS` is signed with the pinned signing subkey
    fingerprint plus `!`. All five unsigned file bytes must remain unchanged.
    The pinned signed-bundle verifier runs in Docker without the signing home or

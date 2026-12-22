@@ -580,14 +580,33 @@ jobs:
           git_tag_gpgsign: false
           git_push_gpgsign: false
 
-      - name: Verify isolated GnuPG signing availability
+      - name: Capture isolated GnuPG signing availability
         env:
           GNUPGHOME: ${{ runner.temp }}/gnupg
+          SECRET_LISTING: ${{ runner.temp }}/gpg-secret-keys.colon
+        run: |
+          test -d "$GNUPGHOME"
+          test ! -L "$GNUPGHOME"
+          env -i \
+            PATH="$PATH" \
+            HOME="$GNUPGHOME" \
+            GNUPGHOME="$GNUPGHOME" \
+            TMPDIR="$RUNNER_TEMP" \
+            LC_ALL=C \
+            LANG=C \
+            gpg --no-options --batch --no-tty --no-autostart \
+              --no-auto-key-retrieve --auto-key-locate clear \
+              --with-colons --with-fingerprint --with-subkey-fingerprint \
+              --list-secret-keys --homedir "$GNUPGHOME" > "$SECRET_LISTING"
+
+      - name: Verify isolated GnuPG signing availability
+        env:
           PRIMARY_FINGERPRINT: ${{ vars.CHAMELEON_GPG_PRIMARY_FINGERPRINT }}
           SIGNING_FINGERPRINT: ${{ vars.CHAMELEON_GPG_SIGNING_FINGERPRINT }}
+          SECRET_LISTING: ${{ runner.temp }}/gpg-secret-keys.colon
         run: |
           python3 -B ci/release/release_signing.py check-secret \
-            --gnupghome "$GNUPGHOME" \
+            --secret-listing "$SECRET_LISTING" \
             --primary-fingerprint "$PRIMARY_FINGERPRINT" \
             --signing-fingerprint "$SIGNING_FINGERPRINT"
 

@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Public signing fingerprints and isolated GnuPG secret-availability checks."""
+"""Public signing fingerprints and captured GnuPG secret-availability validation."""
 
 from __future__ import annotations
 
 import argparse
-import os
-import shutil
-import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
@@ -18,23 +14,14 @@ sys.dont_write_bytecode = True
 from release_gpg import (  # noqa: E402
     EXPECTED_PRIMARY_FINGERPRINT,
     EXPECTED_SIGNING_SUBKEY_FINGERPRINT,
-    GPG_COMMON_ARGS,
 )
 
-GPG_SECRET_LIST_ARGS = (
-    *GPG_COMMON_ARGS,
-    "--with-colons",
-    "--with-fingerprint",
-    "--with-subkey-fingerprint",
-    "--list-secret-keys",
-)
 SECRET_RECORD_KINDS = frozenset({"sec", "ssb"})
 FINGERPRINT_FIELD_INDEX = 9
 CAPABILITIES_FIELD_INDEX = 11
 TOKEN_STATE_FIELD_INDEX = 14
 AVAILABLE_TOKEN_STATES = frozenset({"", "+"})
 STUB_MARKER = "#"
-DIAGNOSTIC_LIMIT = 500
 
 
 class SigningError(ValueError):
@@ -126,41 +113,12 @@ def validate_fingerprints(primary: str, signing: str) -> None:
         fail("CHAMELEON_GPG_SIGNING_FINGERPRINT does not match the pinned signing subkey")
 
 
-def _gpg_environment(home: Path) -> dict[str, str]:
-    return {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": str(home),
-        "GNUPGHOME": str(home),
-        "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir(),
-        "LC_ALL": "C",
-        "LANG": "C",
-    }
-
-
-def list_secret_keys(gnupghome: Path) -> str:
-    """Read colon secret-key records only from the explicit isolated GNUPGHOME."""
-    if gnupghome.is_symlink() or not gnupghome.is_dir():
-        fail("GNUPGHOME must be an explicit real directory")
-    binary = shutil.which("gpg")
-    if binary is None:
-        fail("could not run gpg: gpg is not available on PATH")
-    command = [binary, *GPG_SECRET_LIST_ARGS, "--homedir", str(gnupghome)]
+def read_secret_listing(path: Path) -> str:
+    """Read captured GnuPG colon secret-key records as data."""
     try:
-        result = subprocess.run(  # noqa: S603
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=_gpg_environment(gnupghome),
-            check=False,
-        )
+        return path.read_text(encoding="utf-8", errors="replace")
     except OSError as error:
-        fail(f"could not run gpg: {error}")
-    if result.returncode != 0:
-        detail = (result.stderr or "").strip()[-DIAGNOSTIC_LIMIT:]
-        fail(f"gpg could not list isolated secret keys: {detail or 'exit status nonzero'}")
-    return result.stdout
+        fail(f"could not read captured GnuPG secret listing: {error}")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -171,7 +129,7 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument("--primary-fingerprint", required=True)
         command.add_argument("--signing-fingerprint", required=True)
         if name == "check-secret":
-            command.add_argument("--gnupghome", required=True, type=Path)
+            command.add_argument("--secret-listing", required=True, type=Path)
     return parser
 
 
@@ -180,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         validate_fingerprints(args.primary_fingerprint, args.signing_fingerprint)
         if args.command == "check-secret":
-            listing = list_secret_keys(args.gnupghome)
+            listing = read_secret_listing(args.secret_listing)
             validate_secret_records(
                 listing,
                 args.primary_fingerprint,
