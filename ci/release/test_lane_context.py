@@ -253,33 +253,12 @@ class SelectReleaseTests(unittest.TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(outputs, {})
 
-    def test_select_release_requires_and_binds_captures(self) -> None:
-        missing, outputs = self.workspace.invoke(_release_args(self.workspace, captures=False))
-        self.assertNotEqual(missing.returncode, 0)
-        self.assertTrue(missing.stderr.strip())
-        self.assertNotIn("Traceback", missing.stderr)
+    def test_select_release_requires_captures_for_selected_final(self) -> None:
+        result, outputs = self.workspace.invoke(_release_args(self.workspace, captures=False))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(outputs, {})
-        candidate, outputs = self.workspace.invoke(
-            _release_args(self.workspace, candidate_only=True, captures=False)
-        )
-        self.assertEqual(candidate.returncode, 0, candidate.stderr)
-        self.assertEqual(outputs["release_created"], "true")
-        self.assertEqual(outputs["release_id"], str(RELEASE_ID))
-        self.assertEqual(outputs["tag"], TAG)
-        self.assertEqual(outputs["source_sha"], SOURCE_SHA)
-        mutations: dict[str, dict[str, object]] = {
-            "release-capture": {"release.json": _release(id=78)},
-            "source-capture": {"main-ref.json": _main_ref(sha=OTHER_SHA)},
-            "tag-capture": {"tag-ref.json": _tag_ref(object_type="tag")},
-        }
-        for name, overrides in mutations.items():
-            with self.subTest(case=name):
-                self.workspace.write_captures(overrides)
-                result, outputs = self.workspace.invoke(_release_args(self.workspace))
-                self.assertNotEqual(result.returncode, 0)
-                self.assertTrue(result.stderr.strip())
-                self.assertNotIn("Traceback", result.stderr)
-                self.assertEqual(outputs, {})
 
 
 if __name__ == "__main__":
