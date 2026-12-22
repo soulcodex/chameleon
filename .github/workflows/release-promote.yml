@@ -20,6 +20,22 @@ on:
         required: false
         default: ''
         type: string
+    outputs:
+      published:
+        description: Whether the validated release is published
+        value: ${{ jobs.promote.outputs.published }}
+      noop:
+        description: Whether publication verified an already published release
+        value: ${{ jobs.promote.outputs.noop }}
+      release_id:
+        description: Validated release ID
+        value: ${{ jobs.promote.outputs.release_id }}
+      tag:
+        description: Validated release tag
+        value: ${{ jobs.promote.outputs.tag }}
+      source_sha:
+        description: Validated release source SHA
+        value: ${{ jobs.promote.outputs.source_sha }}
 
 permissions: read-all
 
@@ -98,6 +114,12 @@ jobs:
     permissions:
       actions: read
       contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      noop: ${{ steps.publish.outputs.noop }}
+      release_id: ${{ steps.publish.outputs.release_id }}
+      tag: ${{ steps.verify.outputs.tag }}
+      source_sha: ${{ needs.context.outputs.source_sha }}
     steps:
       - name: Check out exact validated source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

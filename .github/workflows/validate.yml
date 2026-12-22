@@ -310,6 +310,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: read
+      checks: read
       contents: write
     uses: ./.github/workflows/release.yml
     with:

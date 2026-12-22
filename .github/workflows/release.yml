@@ -700,3 +700,119 @@ jobs:
       source_run_id: ${{ needs.context.outputs.source_run_id }}
       signed_artifact_id: ${{ needs.context.outputs.signed_artifact_id }}
       signed_artifact_digest: ''
+
+  dispatch-homebrew:
+    name: Dispatch mandatory Homebrew update
+    needs: [context, promote]
+    if: >-
+      !cancelled() &&
+      needs.context.outputs.operation == 'promote' &&
+      needs.promote.result == 'success' &&
+      needs.promote.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - name: Check out trusted release tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.context.outputs.source_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify checked-out trusted source
+        env:
+          TRUSTED_SHA: ${{ needs.context.outputs.source_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned GitHub CLI
+        env:
+          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
+          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
+            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
+          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
+          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
+          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Recheck current dispatch context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          AUTOMATION_ENABLED: ${{ vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED }}
+        run: |
+          python3 -B ci/release/release_lane.py context \
+            --event "$GITHUB_EVENT_PATH" \
+            --event-name "$EVENT_NAME" \
+            --repository "$REPOSITORY" \
+            --ref "$REF" \
+            --sha "$SHA" \
+            --automation-enabled "$AUTOMATION_ENABLED" \
+            --operation prepare \
+            --outputs "$RUNNER_TEMP/dispatch-context-recheck.txt"
+
+      - name: Mint Homebrew dispatch App token
+        id: dispatch-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CHAMELEON_AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHAMELEON_RELEASE_APP_PRIVATE_KEY }}
+          owner: soulcodex
+          repositories: chameleon
+          permission-actions: write
+
+      - name: Dispatch Homebrew tap update
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          RELEASE_TAG: ${{ needs.promote.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_TAG"
+          run_id="$(gh api \
+            --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --jq '.workflow_run_id' \
+            --raw-field ref=main \
+            --raw-field "inputs[tag]=$RELEASE_TAG" \
+            repos/soulcodex/chameleon/actions/workflows/homebrew-tap.yml/dispatches)"
+          [[ "$run_id" =~ ^[1-9][0-9]*$ ]]
+          printf 'run_id=%s\n' "$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for mandatory Homebrew completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          gh run watch "$RUN_ID" --repo soulcodex/chameleon --exit-status

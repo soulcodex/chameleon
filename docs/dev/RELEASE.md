@@ -2,8 +2,10 @@
 
 Chameleon's release lane is manual and default-off. It prepares one exact
 same-main release draft and retained signed bundle, or attaches and optionally
-publishes a previously retained signed bundle to its exact draft. Normal pull
-request and main pushes keep their existing validation and never run this lane.
+publishes a previously retained signed bundle to its exact draft. A successful
+published promotion also dispatches mandatory Homebrew formula publication.
+Normal pull request and main pushes keep their existing validation and never
+run this lane.
 
 ## Activation gates
 
@@ -15,6 +17,9 @@ The lane is inert unless all of these are true on a manual dispatch from
 - the `release` environment and external protections are enabled for the
   selected operation.
 
+The standalone `Homebrew tap` workflow uses the same opt-in variable and fixed
+main/repository context.
+
 Source files assume these owner-managed external inputs but do not provision or
 prove them: App client-ID variable `CHAMELEON_AUTOMATION_APP_CLIENT_ID`, App
 private-key secret `CHAMELEON_AUTOMATION_APP_PRIVATE_KEY`, environment `release`
@@ -22,9 +27,11 @@ with `deployment: false`, environment variables
 `CHAMELEON_GPG_PRIMARY_FINGERPRINT` and `CHAMELEON_GPG_SIGNING_FINGERPRINT`,
 and environment secrets `CHAMELEON_GPG_SIGNING_KEY` and
 `CHAMELEON_GPG_PASSPHRASE`. The signing key secret must contain only the
-configured signing-subkey export. Environment ref policies, App installation,
-required workflow protection, hosted runner behavior and signing availability
-remain external activation gates.
+configured signing-subkey export. The separate Homebrew workflow reads the App
+credentials directly and scopes its tap token to `soulcodex/homebrew-tap` only.
+Environment ref policies, App installation and permissions, required workflow
+protection, hosted `ubuntu-26.04` runner and preinstalled Homebrew behavior, tap
+rulesets and signing availability remain external activation gates.
 
 ## Dispatch
 
@@ -39,8 +46,10 @@ cancelling normal CI.
 | `signed_artifact_id` | Required canonical positive signed artifact ID for `promote`. |
 
 `prepare` rejects nonempty promote IDs. `promote` rejects malformed or missing
-IDs and never runs App, build or sign jobs. Both operations recheck dispatch
-event, repository identity, `refs/heads/main`, opt-in and exact current main SHA.
+IDs and never runs App, build or sign jobs during promotion. Both operations
+recheck dispatch event, repository identity, `refs/heads/main`, opt-in and exact
+current main SHA. The reusable promotion workflow exports validated `published`,
+`noop`, `release_id`, `tag` and `source_sha` outputs.
 
 ## Prepare
 
@@ -118,6 +127,51 @@ and current main SHA. The promote job then:
    non-draft state, matching tag and source, and the same asset IDs. An already
    published exact same identity is a verified no-op on retry. Any drift stops.
 
+## Homebrew completion
+
+The promotion job remains App-free and signing-free. After a successful
+`promote` with `published=true`, including a verified `noop=true` retry, a
+separate source-App job rechecks the trusted current dispatch context before
+minting a source-repository-only `actions:write` token. It dispatches
+`homebrew-tap.yml` at `main` with the validated tag through API `2026-03-10`
+and consumes the returned positive `workflow_run_id`. It never searches for a
+run. A separate `GITHUB_TOKEN` step with `actions:read` and `checks:read` runs
+pinned `gh 2.108.0` `run watch --exit-status` on that exact ID. The waiting job
+has a bounded timeout and fails on a failed, cancelled, skipped or timed-out
+update.
+
+`Homebrew tap` is `workflow_dispatch` with only required `tag`. It reuses the
+default-off variable and fixed repository, `refs/heads/main` and trusted helper
+context with `release_lane.py context --operation prepare`. A non-cancelling
+Chameleon-only concurrency group serializes formula work across tags without
+blocking other repositories or shared tap formulas. The no-App context job
+validates the current main SHA. The update job checks out that exact trusted
+helper commit with `persist-credentials: false` and never checks out tag code.
+It keeps the trusted helper commit distinct from the fetched release source SHA.
+
+The update job fetches the retained published release family with source
+`GITHUB_TOKEN`, renders one formula from the verified signed family, then runs
+preinstalled `/home/linuxbrew/.linuxbrew/bin/brew` on `ubuntu-26.04` for
+`brew style`, `brew trust --formula` and `brew audit --strict --os=all
+--arch=all`. It sets `HOMEBREW_DEVELOPER=1`, `HOMEBREW_NO_AUTO_UPDATE=1` and
+job-owned HOME, XDG, cache, log, trust and temporary state. Only after these
+checks pass does a step mint the fixed tap-only App token with contents and
+pull-request write permission. One publisher call then verifies, creates or
+reuses the owned formula PR, and performs the exact-head squash and readback.
+Source and tap tokens remain separate step-scoped variables, and the tap token
+is not an output. This lane runs no signing, build, release write, Homebrew
+installation, update, native install/test proof or current-main attribution
+comparison.
+
+The publisher emits public progress and failure identifiers `tag`, `version`,
+`release_id`, `source_sha`, `branch`, `pr_number`, `head_sha`, `merge_sha` and
+`run_url` where available. It does not roll back partial tap state. Retry the
+standalone workflow with the retained tag or repeat explicit `promote` with the
+same release IDs. A verified same-version merged or already published result is
+a no-op success. A skipped mandatory update cannot show green, so a disabled,
+invalid or failed Homebrew path remains visibly incomplete and fails the
+release workflow.
+
 ## Retained layout and verification
 
 Artifact root contains only `bundle/` and `identity.json`. Unsigned `bundle/`
@@ -153,13 +207,20 @@ ownership explicitly with new authorized authority. Published state is
 irreversible. Do not claim immutable release behavior unless it is separately
 enabled and read back.
 
+Failed Homebrew publication retains public publisher IDs and partial tap state.
+Retry from the retained published release. Do not rebuild, re-sign, republish
+the CLI or alter tags and assets. Existing merged or already published exact
+identity is a no-op. There is no automatic rollback or forced branch update.
+
 ## Evidence limits
 
 Source and fixture tests prove predicates, state transitions, synthetic signing
 byte preservation and isolated Docker checks. They do not prove hosted Actions
-execution, App installation, environment protection, real signing credential
-behavior, a published release or native Darwin/other-architecture runtime.
-Linux Docker smoke covers only the container's matching architecture. Stock
-`go-licenses/v2` assembly-inspection warnings for `golang.org/x/sys/unix` are
-recorded non-fatal limits, not a warning-free or legal-completeness claim. See
-[quality gates](QUALITY.md) for the owning verifier and CI checks.
+execution, App installation or permissions, environment protection, real
+signing credential behavior, preinstalled Homebrew style, trust or audit
+results, tap rulesets, a published release or native Darwin/other-architecture
+runtime. Hosted Homebrew source checks are not native install, test or runtime
+proof. Linux Docker smoke covers only the container's matching architecture.
+Stock `go-licenses/v2` assembly-inspection warnings for `golang.org/x/sys/unix`
+are recorded non-fatal limits, not a warning-free or legal-completeness claim.
+See [quality gates](QUALITY.md) for the owning verifier and CI checks.
