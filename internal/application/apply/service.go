@@ -39,6 +39,7 @@ type TargetPlanInput struct {
 // TargetPlan is the read-only target planning result combined with source actions by apply.
 type TargetPlan struct {
 	Root          change.RootPlan
+	SourceActions []change.Action
 	TargetActions []change.Action
 	FinalActions  []change.Action
 	Findings      []diagnostic.Diagnostic
@@ -129,13 +130,17 @@ func combinePlan(
 ) change.MultiPlan {
 	sourceRoot := filepath.Clean(snapshot.Root)
 	actions := make([]change.Action, 0,
-		len(prepared.RoutingActions)+len(targetPlan.TargetActions)+len(targetPlan.FinalActions)+1)
+		len(prepared.RoutingActions)+len(targetPlan.SourceActions)+len(targetPlan.TargetActions)+len(targetPlan.FinalActions)+1)
 	if prepared.ManifestAction != nil {
 		action := *prepared.ManifestAction
 		action.Scope = change.ScopeSource
 		actions = append(actions, action)
 	}
 	for _, action := range prepared.RoutingActions {
+		action.Scope = change.ScopeSource
+		actions = append(actions, action)
+	}
+	for _, action := range targetPlan.SourceActions {
 		action.Scope = change.ScopeSource
 		actions = append(actions, action)
 	}

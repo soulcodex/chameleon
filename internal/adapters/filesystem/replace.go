@@ -3,8 +3,6 @@ package filesystem
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
-	"io/fs"
 	"os"
 	"path"
 
@@ -85,23 +83,11 @@ func openTemp(root *os.Root, targetPath string) (string, *os.File, error) {
 }
 
 func verifyFinalTarget(root *os.Root, action change.Action) error {
-	info, err := root.Lstat(action.Path)
-	if action.Kind == change.Create {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return safeError("verify planned target", err)
-		}
-		return errSnapshotChange
-	}
+	current, err := readMutationSnapshot(root, action.Path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return errSnapshotChange
-		}
-		return safeError("verify planned target", err)
+		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Mode().Perm() != action.Expected.Mode.Perm() {
+	if !snapshotsEqual(current, action.Expected) {
 		return errSnapshotChange
 	}
 	return nil

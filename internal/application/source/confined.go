@@ -27,11 +27,12 @@ type FileInfo struct {
 	Mode      fs.FileMode
 }
 
-// RootReader reads one confined selected root without writing.
+// RootReader reads one confined selected root without writing or following symbolic links.
 type RootReader interface {
 	ReadDir(rel string) ([]string, error)
 	Lstat(rel string) (FileInfo, error)
 	Stat(rel string) (FileInfo, error)
+	Readlink(rel string) (string, error)
 	ReadFile(rel string) ([]byte, error)
 	Close() error
 }

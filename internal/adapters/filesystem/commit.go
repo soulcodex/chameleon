@@ -208,6 +208,8 @@ func applyAction(root *os.Root, action change.Action) error {
 		return nil
 	case change.Create, change.Replace:
 		return replaceFile(root, action)
+	case change.Symlink:
+		return applySymlink(root, action)
 	case change.Rename:
 		if action.Path == "" || action.Target == "" || action.Path == action.Target {
 			return errPlanShape

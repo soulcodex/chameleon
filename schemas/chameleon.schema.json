@@ -20,6 +20,9 @@
     "router": {
       "$ref": "#/$defs/router_policy"
     },
+    "integration": {
+      "$ref": "#/$defs/integration_policy"
+    },
     "locations": {
       "$ref": "#/$defs/locations"
     },
@@ -96,6 +99,25 @@
           "description": "Lazy routing representation: ROUTER.md or inline AGENTS section.",
           "examples": [
             "file"
+          ]
+        }
+      }
+    },
+    "integration_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "symlink",
+            "copy"
+          ],
+          "default": "symlink",
+          "description": "Explicit apply materialization: per-file links to backing payload files or real copied files.",
+          "examples": [
+            "symlink",
+            "copy"
           ]
         }
       }

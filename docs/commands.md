@@ -211,15 +211,15 @@ bytes, no-op exactly and never relock drift. Contracts: [lock](dev/SKILLS_LOCK.m
 chameleon sync [--adapter opencode] [--profile <profile>] [--omit-router-file] [--dry-run] [--apply] [--config-dir <dir>] [--format text|json]
 ```
 
-`sync` defaults to `opencode`; unknown adapters refuse without effects. Ordinary sync
-validates selected locked payloads, reconciles routing and stages a fresh view under
-`<state>/staging/opencode` without reading installed OpenCode configuration. Explicit
-`--apply` reconciles one selected OpenCode configuration root (`--config-dir`, nonempty
-`XDG_CONFIG_HOME/opencode`, or `$HOME/.config/opencode`); `--config-dir` requires `--apply`.
-Apply preserves unrelated JSONC comments/values and shared-file mode, refuses collisions and
-changed recorded output, removes only unchanged recorded stale output, and commits a private
-receipt last. Dry-run writes nothing; real apply prints the reload/MCP notice on stderr.
-Configuration details: [OpenCode configuration](dev/OPENCODE.md).
+`sync` defaults to `opencode`; unknown adapters refuse. Ordinary sync validates selected locked
+payloads, routes rules and stages regular files under `<state>/staging/opencode` without
+reading installed OpenCode configuration. Explicit `--apply` reconciles one selected root
+(`--config-dir`, `XDG_CONFIG_HOME/opencode`, or `$HOME/.config/opencode`); `--config-dir` requires
+`--apply`. Apply honors `integration.mode`: default `symlink` links managed leaves to
+state-owned backing files under `<state>/native/opencode/applied/<pair-identity>/`; `copy` writes
+regular files. Apply preserves unrelated JSONC/mode, refuses collisions/link or backing
+drift, removes only unchanged stale output, and commits schema 2 receipt last. Dry-run writes
+nothing; real apply prints the reload/MCP notice. See [OpenCode configuration](dev/OPENCODE.md).
 
 ### Shared mutation and root selection
 

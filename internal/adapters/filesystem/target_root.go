@@ -65,14 +65,14 @@ func (m *Mutator) InspectSelectedTarget(ctx context.Context, root string) (sourc
 	}
 }
 
-// OpenSelectedTarget opens a confined reader over an existing selected target root.
-func (m *Mutator) OpenSelectedTarget(ctx context.Context, root string) (source.RootReader, error) {
+// OpenConfinedRoot opens a confined reader over an existing real directory root.
+func (m *Mutator) OpenConfinedRoot(ctx context.Context, root string) (source.RootReader, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	opened, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, safeError("open selected target root", err)
+		return nil, safeError("open confined root", err)
 	}
 	return &confinedRootReader{root: opened}, nil
 }
@@ -112,7 +112,12 @@ func (m *Mutator) ReadConfinedPath(
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			if last {
-				result.Snapshot = change.Snapshot{Exists: true, Regular: false}
+				result.Snapshot = change.Snapshot{Exists: true, Symlink: true}
+				target, readErr := root.Readlink(current)
+				if readErr != nil {
+					return source.ConfinedPathRead{}, safeError("read confined link", readErr)
+				}
+				result.Snapshot.LinkTarget = target
 				return result, nil
 			}
 			result.InvalidPath = true

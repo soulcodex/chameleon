@@ -184,6 +184,56 @@ func (f *syncFixture) run(args ...string) (int, string, string) {
 	return exitErr.ExitCode(), stdout.String(), stderr.String()
 }
 
+func symlinkTarget(t *testing.T, path string) string {
+	t.Helper()
+	info, err := os.Lstat(path)
+	require.NoError(t, err)
+	require.NotZero(t, info.Mode()&os.ModeSymlink, "path is not a symbolic link: %s", path)
+	target, err := os.Readlink(path)
+	require.NoError(t, err)
+	return target
+}
+
+func rawTreeSnapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	snapshot := make(map[string]string)
+	err := filepath.WalkDir(root, func(path string, _ os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, relErr := filepath.Rel(root, path)
+		if relErr != nil {
+			return relErr
+		}
+		rel = filepath.ToSlash(rel)
+		info, infoErr := os.Lstat(path)
+		if infoErr != nil {
+			return infoErr
+		}
+		switch {
+		case info.IsDir():
+			snapshot[rel] = "dir:" + info.Mode().Perm().String()
+		case info.Mode()&os.ModeSymlink != 0:
+			target, readErr := os.Readlink(path)
+			if readErr != nil {
+				return readErr
+			}
+			snapshot[rel] = "symlink:" + target
+		case info.Mode().IsRegular():
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			snapshot[rel] = "regular:" + info.Mode().Perm().String() + ":" + string(data)
+		default:
+			snapshot[rel] = "other:" + info.Mode().String()
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	return snapshot
+}
+
 func assertNoSymlinks(t *testing.T, root string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, _ os.DirEntry, walkErr error) error {

@@ -66,6 +66,8 @@ func renderFreshManifest(mode harness.RouterMode, header string) []byte {
 	writeLine(manifestIndent, fmt.Sprintf("max_lines: %d", harness.DefaultMarkdownMaxLines))
 	writeLine("", "router:")
 	writeLine(manifestIndent, "mode: "+string(mode))
+	writeLine("", "integration:")
+	writeLine(manifestIndent, "mode: "+string(harness.IntegrationSymlink))
 	writeLine("", "locations:")
 	writeLocation(&builder, manifestIndent, ruleLocationKey, harness.DefaultRulesFolder, emptyEntriesLine)
 	writeLocation(&builder, manifestIndent, "agents", harness.DefaultAgentsFolder, emptyEntriesLine)

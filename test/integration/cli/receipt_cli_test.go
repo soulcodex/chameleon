@@ -28,8 +28,8 @@ func TestCheckAndApplyRefuseMalformedAndMismatchedReceiptWithoutWrites(t *testin
 		{
 			name: "unknown field",
 			content: strings.Replace(
-				validReceipt, `"schema_version":1`,
-				`"schema_version":1,"unknown":"`+receiptSecretMarker+`"`, 1,
+				validReceipt, `"schema_version":2`,
+				`"schema_version":2,"unknown":"`+receiptSecretMarker+`"`, 1,
 			),
 		},
 		{

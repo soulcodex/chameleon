@@ -115,7 +115,16 @@ func readMutationSnapshot(root *os.Root, rel string) (change.Snapshot, error) {
 		return change.Snapshot{}, safeError("inspect planned target", err)
 	}
 	snapshot := change.Snapshot{Exists: true}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+	if info.Mode()&os.ModeSymlink != 0 {
+		snapshot.Symlink = true
+		target, readErr := root.Readlink(rel)
+		if readErr != nil {
+			return change.Snapshot{}, safeError("read planned symlink", readErr)
+		}
+		snapshot.LinkTarget = target
+		return snapshot, nil
+	}
+	if !info.Mode().IsRegular() {
 		return snapshot, nil
 	}
 	snapshot.Regular = true
@@ -137,7 +146,16 @@ func readMutationSnapshot(root *os.Root, rel string) (change.Snapshot, error) {
 }
 
 func snapshotsEqual(left, right change.Snapshot) bool {
-	if left.Exists != right.Exists || left.Regular != right.Regular || left.Mode != right.Mode {
+	if left.Exists != right.Exists {
+		return false
+	}
+	if !left.Exists {
+		return true
+	}
+	if left.Symlink || right.Symlink {
+		return left.Symlink && right.Symlink && left.LinkTarget == right.LinkTarget
+	}
+	if left.Regular != right.Regular || left.Mode != right.Mode {
 		return false
 	}
 	return bytes.Equal(left.Data, right.Data)

@@ -68,7 +68,14 @@ func TestCheckAndApplyRefuseOwnedTargetModeDriftWithoutWrites(t *testing.T) {
 			assert.Equal(t, originalReceipt, readFile(t, receiptPath), "apply mode drift rewrote receipt")
 			info, err := os.Lstat(driftedPath)
 			require.NoError(t, err)
-			assert.Equal(t, testCase.driftedMode, info.Mode().Perm(), "mode drift was silently repaired")
+			if info.Mode()&os.ModeSymlink != 0 {
+				backing := symlinkTarget(t, driftedPath)
+				backingInfo, statErr := os.Lstat(backing)
+				require.NoError(t, statErr)
+				assert.Equal(t, testCase.driftedMode, backingInfo.Mode().Perm(), "backing mode drift was silently repaired")
+			} else {
+				assert.Equal(t, testCase.driftedMode, info.Mode().Perm(), "mode drift was silently repaired")
+			}
 		})
 	}
 }

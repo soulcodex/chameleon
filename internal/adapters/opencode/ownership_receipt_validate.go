@@ -20,7 +20,8 @@ func validateReceipt(receipt ownershipReceipt, path string) []diagnostic.Diagnos
 		path = receiptNamespace
 	}
 	invalid := func() []diagnostic.Diagnostic { return invalidReceiptFindings(path) }
-	if receipt.SchemaVersion != receiptSchemaVersion || !validDigest(receipt.IdentitySHA256) ||
+	if receipt.SchemaVersion != receiptSchemaVersion && receipt.SchemaVersion != legacyReceiptSchemaVersion ||
+		!validDigest(receipt.IdentitySHA256) ||
 		(receipt.ConfigFilename != configJSONName && receipt.ConfigFilename != configJSONCName) ||
 		receipt.InstructionPath != ownedInstructionPath || !validDigest(receipt.InstructionSHA256) ||
 		!validReceiptProfile(receipt.Profile) {
@@ -36,6 +37,9 @@ func validateReceipt(receipt ownershipReceipt, path string) []diagnostic.Diagnos
 		return invalid()
 	}
 	if validateReceiptDirectories(receipt.Directories, directoryPaths, lowerDirectories) {
+		return invalid()
+	}
+	if !validReceiptIntegration(receipt, files) {
 		return invalid()
 	}
 	if !commandFilePresent(files) || !receiptIDsMatch(receipt.AgentIDs, fileIDs) ||

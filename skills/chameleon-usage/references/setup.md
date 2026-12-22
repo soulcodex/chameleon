@@ -23,7 +23,8 @@ Default router mode is `file`. It writes `ROUTER.md` and one owned section in
 `AGENTS.md` between managed markers. It preserves bytes outside those markers
 and existing line endings. Missing `AGENTS.md` gets a minimal heading and the
 owned section. `--omit-router-file` embeds routing in `AGENTS.md` and writes no
-`ROUTER.md`.
+`ROUTER.md`. Default integration mode is `symlink`; `copy` is the explicit
+alternative.
 
 A fresh manifest has these fields and defaults. Keep its generated
 `yaml-language-server` modeline pinned to the immutable schema source.
@@ -32,6 +33,7 @@ A fresh manifest has these fields and defaults. Keep its generated
 api_version: chameleon.soulcodex.link/v1alpha
 markdown: {max_lines: 300}
 router: {mode: file}
+integration: {mode: symlink}
 locations:
   rules: {folder: rules, entries: []}
   agents: {folder: agents, entries: []}

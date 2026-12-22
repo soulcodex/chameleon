@@ -21,6 +21,8 @@ const (
 	Create Kind = "create"
 	// Replace atomically replaces an unchanged existing regular file.
 	Replace Kind = "replace"
+	// Symlink creates or atomically replaces an entry with a symbolic link.
+	Symlink Kind = "symlink"
 	// Remove deletes an unchanged owned regular file.
 	Remove Kind = "remove"
 	// Directory creates a missing real directory.
@@ -34,10 +36,12 @@ const RootPath = "."
 
 // Snapshot is the expected or observed state of one mutation target.
 type Snapshot struct {
-	Exists  bool
-	Regular bool
-	Mode    fs.FileMode
-	Data    []byte
+	Exists     bool
+	Regular    bool
+	Symlink    bool
+	LinkTarget string
+	Mode       fs.FileMode
+	Data       []byte
 }
 
 // TreeEntryKind classifies one captured tree entry.

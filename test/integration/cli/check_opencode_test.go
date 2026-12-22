@@ -43,9 +43,10 @@ func TestCheckDoctorReportMissingModifiedOwnedOutputAndAmbiguityReadOnly(t *test
 	require.Equal(t, 0, code, applyExitFormat, code, stdout, stderr)
 	agentPath := filepath.Join(target, applyAgentsDir, applyArchitectFile)
 	originalAgent := readFile(t, agentPath)
+	agentLink := symlinkTarget(t, agentPath)
 	require.NoError(t, os.Remove(agentPath))
 	beforeRoot := treeSnapshot(t, f.root)
-	beforeTarget := treeSnapshot(t, target)
+	beforeTarget := rawTreeSnapshot(t, target)
 	code, checkReport, checkOutput := runJSONCheck(t, f, testCheck, targetRel)
 	require.Equal(t, 1, code)
 	doctorCode, doctorReport, doctorOutput := runJSONCheck(t, f, testDoctorName, targetRel)
@@ -57,29 +58,34 @@ func TestCheckDoctorReportMissingModifiedOwnedOutputAndAmbiguityReadOnly(t *test
 	assert.Equal(t, applyArchitectDiagnosticPath, checkReport.Errors[0].Path)
 	assert.NotNil(t, checkReport.Warnings)
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "missing-output check changed harness")
-	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "missing-output check changed target")
+	assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), "missing-output check changed target")
 
-	writeFile(t, agentPath, originalAgent+"DRIFT\n")
-	beforeTarget = treeSnapshot(t, target)
+	require.NoError(t, os.Symlink(agentLink, agentPath))
+	require.NoError(t, os.WriteFile(agentLink, []byte(originalAgent+"DRIFT\n"), 0o644))
+	beforeTarget = rawTreeSnapshot(t, target)
+	beforeRoot = treeSnapshot(t, f.root)
+	beforeBacking := readFile(t, agentLink)
 	code, stdout, stderr = f.run(
 		testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
 	)
 	require.Equal(t, 1, code, "modified check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, applyOwnedModifiedFinding)
 	assert.Contains(t, stdout, applyArchitectDiagnosticPath)
-	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "modified-output check changed target")
+	assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), "modified-output check changed target")
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "modified-output check changed harness")
+	assert.Equal(t, beforeBacking, readFile(t, agentLink), "modified-output check repaired backing")
 
-	writeFile(t, agentPath, originalAgent)
+	require.NoError(t, os.WriteFile(agentLink, []byte(originalAgent), 0o644))
 	writeFile(t, filepath.Join(target, "opencode.json"), "{}\n")
-	beforeTarget = treeSnapshot(t, target)
+	beforeTarget = rawTreeSnapshot(t, target)
+	beforeRoot = treeSnapshot(t, f.root)
 	code, stdout, stderr = f.run(
 		testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
 	)
 	require.Equal(t, 1, code, "ambiguous check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	assert.Contains(t, stdout, "[opencode.config_ambiguous]")
 	assert.Contains(t, stdout, applyLogicalNamespace)
-	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "ambiguous check changed target")
+	assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), "ambiguous check changed target")
 	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "ambiguous check changed harness")
 }
 

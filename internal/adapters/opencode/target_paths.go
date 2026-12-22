@@ -19,7 +19,7 @@ var (
 // ReadStore is the finite read-only capability consumed by selected-root planning and inspection.
 type ReadStore interface {
 	InspectSelectedTarget(ctx context.Context, root string) (source.TargetRootState, error)
-	OpenSelectedTarget(ctx context.Context, root string) (source.RootReader, error)
+	OpenConfinedRoot(ctx context.Context, root string) (source.RootReader, error)
 	ReadConfinedPath(ctx context.Context, rootPath, relative string) (source.ConfinedPathRead, error)
 }
 

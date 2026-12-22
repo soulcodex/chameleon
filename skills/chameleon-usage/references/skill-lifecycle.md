@@ -266,26 +266,33 @@ An empty explicit path is invalid. Ordinary sync rejects `--config-dir`. Use
 `--config-dir` only with `sync --apply` or read-only `check`/`doctor`.
 
 Apply preserves existing target global `AGENTS.md` and unrelated target files
-and settings. A new target creates `opencode.jsonc`. If both `opencode.json`
+and settings. Manifest `integration.mode` selects layout: default `symlink`
+links only managed native leaves to state-owned backing files under
+`<state>/native/opencode/applied/<pair-identity>/`; explicit `copy` writes
+regular files. Ordinary sync never advances applied links or backing bytes.
+A new target creates `opencode.jsonc`. If both `opencode.json`
 and `opencode.jsonc` exist, ambiguity refuses before writes. An existing shared
 config keeps its mode, comments, raw numbers, unrelated instruction entries,
 unrelated MCP siblings, and `$schema` annotation. Apply edits only one owned
 absolute instruction entry and complete owned MCP server objects.
 
 Unowned edits and comments remain clean. Changed owned values or spans,
-missing entries, duplicate owned identities, and unmanaged collisions refuse
-before writes. Apply removes only unchanged previously owned stale files or
-MCP objects during explicit apply, including deleted sources or profile
-switches. Shared parents and the selected root are not wholly owned. Apply
-stores one private receipt per cleaned source and target pair under
-`<state>/native/opencode/<identity>.json`. A changed state folder or source
-identity does not scan or adopt old receipts.
+missing entries, duplicate owned identities, link or backing drift, and
+unmanaged collisions refuse before writes. Apply removes only unchanged
+previously owned stale files or MCP objects during explicit apply, including
+deleted sources or profile switches. Verified mode switches preserve unrelated
+bytes and retain known empty backing directories as owned. Shared parents and
+the selected root are not wholly owned. Apply stores one private schema 2
+receipt per cleaned source and target pair under
+`<state>/native/opencode/<identity>.json`; schema 1 copy receipts stay
+read-only under `check` and migrate on real apply. A changed state folder or
+source identity does not scan or adopt old receipts or backing trees.
 
 Real apply prints this notice on stderr:
 `Warning: OpenCode may reload changed settings and start or connect enabled MCP servers.`
-Dry-run writes nothing. Apply performs no symlink deployment, wholesale
-replacement, or automatic rollback. A first I/O failure or cancellation stops
-and reports committed, failed, and remaining actions.
+Dry-run writes nothing. Explicit apply performs no automatic rollback or adoption. A first
+I/O failure or cancellation stops and reports exact committed, failed, and remaining actions;
+source preparations may already advance existing linked bytes before a later target failure.
 
 `check --config-dir <root>` inspects last acknowledged receipt-owned output.
 It does not require fresh export or prove final effective policy because other

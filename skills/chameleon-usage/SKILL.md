@@ -177,14 +177,16 @@ load every reference to start.
      not activate native policy or advance remote content.
    - Treat `sync --apply` as a separate consent boundary for one selected
      OpenCode root. Preview it. Explain the reload and enabled-MCP effect.
-   - Real apply prints a notice that OpenCode may reload settings and start or
-     connect enabled MCPs.
+   - Real apply writes linked or copied payload according to manifest
+     `integration.mode` (default `symlink`) and only explicit apply advances
+     applied bytes. It prints a notice that OpenCode may reload settings and
+     start or connect enabled MCPs.
    - Use `--config-dir` only with `sync --apply` or read-only `check`/`doctor`.
      Ordinary `sync` rejects it.
-   - `check` validates acknowledged apply output. It does not prove a fresh
-     export or final effective policy.
-   - Do not claim symlink deployment, wholesale replacement, or automatic
-     rollback.
+   - `check` validates acknowledged apply output and backing ownership. It
+     does not prove a fresh export or final effective policy.
+   - Do not claim wholesale replacement, automatic rollback, or adoption of
+     unknown links, receipts, or backing trees.
 8. **Resume or stop safely.**
    - On resume, inspect the manifest, lock, lists, and `check`. Keep edits.
      Continue only the next unfinished accepted step. Keep skipped pieces

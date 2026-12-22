@@ -19,35 +19,22 @@ func buildTargetActions(
 	layout desiredLayout,
 	state source.TargetRootState,
 	reader source.RootReader,
+	mode harness.IntegrationMode,
 	receipt *ownershipReceipt,
+	targetFiles map[string]change.Snapshot,
+	sourceRoot string,
+	stateFolder harness.Folder,
+	identity string,
 	configResult reconcileResult,
 ) ([]change.Action, []diagnostic.Diagnostic, error) {
-	dirActions := make([]change.Action, 0)
-	for _, directory := range layout.RequiredDirs {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		missing := !state.Exists
-		if state.Exists {
-			info, err := reader.Lstat(directory)
-			if err != nil {
-				return nil, nil, err
-			}
-			if info.Exists && (info.IsSymlink || !info.IsDir) {
-				return nil, []diagnostic.Diagnostic{pathConflictFinding(directory)}, nil
-			}
-			missing = !info.Exists
-		}
-		if missing {
-			action := change.DirectoryAction(directory)
-			action.Scope = change.ScopeTarget
-			dirActions = append(dirActions, action)
-		}
+	dirActions, dirFindings, err := buildTargetDirectoryActions(ctx, layout, state, reader)
+	if err != nil || len(dirFindings) > 0 {
+		return nil, dirFindings, err
 	}
-	ownedFiles := make(map[string]bool)
+	owned := make(map[string]bool)
 	if receipt != nil {
 		for _, file := range receipt.Files {
-			ownedFiles[file.Path] = true
+			owned[file.Path] = true
 		}
 	}
 	desiredSet := make(map[string]bool, len(layout.Files))
@@ -57,150 +44,178 @@ func buildTargetActions(
 			return nil, nil, err
 		}
 		desiredSet[file.Path] = true
-		if ownedFiles[file.Path] {
-			existing, err := existingSnapshot(reader, file.Path)
-			if err != nil {
-				return nil, nil, err
-			}
-			if bytes.Equal(existing.Data, file.Data) && existing.Mode.Perm() == file.Mode {
-				continue
-			}
-			action := change.ReplaceAction(file.Path, file.Data, existing)
-			action.Scope = change.ScopeTarget
-			action.Mode = file.Mode
-			fileActions = append(fileActions, action)
-			continue
+		actions, err := buildTargetFileActions(
+			file, mode, receipt, owned, targetFiles, sourceRoot, stateFolder, identity,
+		)
+		if err != nil {
+			return nil, nil, err
 		}
-		action := change.CreateAction(file.Path, file.Data)
-		action.Scope = change.ScopeTarget
-		action.Mode = file.Mode
-		fileActions = append(fileActions, action)
+		fileActions = append(fileActions, actions...)
 	}
 	if receipt != nil {
-		for _, file := range receipt.Files {
-			if desiredSet[file.Path] {
-				continue
-			}
-			existing, err := existingSnapshot(reader, file.Path)
-			if err != nil {
-				return nil, nil, err
-			}
-			action := change.RemoveAction(file.Path, existing)
-			action.Scope = change.ScopeTarget
-			fileActions = append(fileActions, action)
+		removals, err := buildTargetRemovals(receipt, desiredSet, targetFiles)
+		if err != nil {
+			return nil, nil, err
 		}
+		fileActions = append(fileActions, removals...)
 	}
-	config := configResult.Config
-	if config.Create {
-		action := change.CreateAction(config.Filename, config.NewData)
-		action.Scope = change.ScopeTarget
-		fileActions = append(fileActions, action)
-	} else if config.Changed {
-		expected := change.Snapshot{
-			Exists:  true,
-			Regular: true,
-			Mode:    config.OldMode,
-			Data:    config.OldData,
-		}
-		action := change.ReplaceAction(config.Filename, config.NewData, expected)
-		action.Scope = change.ScopeTarget
-		fileActions = append(fileActions, action)
-	}
+	configActions := buildConfigActions(configResult)
+	fileActions = append(fileActions, configActions...)
 	sort.SliceStable(fileActions, func(i, j int) bool { return fileActions[i].Path < fileActions[j].Path })
 	return append(dirActions, fileActions...), nil, nil
 }
 
-func existingSnapshot(reader source.RootReader, path string) (change.Snapshot, error) {
-	info, err := reader.Lstat(path)
-	if err != nil {
-		if errors.Is(err, source.ErrPathEscape) {
-			return change.Snapshot{}, errUnexpectedTargetState
+func buildTargetDirectoryActions(
+	ctx context.Context,
+	layout desiredLayout,
+	state source.TargetRootState,
+	reader source.RootReader,
+) ([]change.Action, []diagnostic.Diagnostic, error) {
+	actions := make([]change.Action, 0, len(layout.RequiredDirs))
+	for _, directory := range layout.RequiredDirs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
 		}
-		return change.Snapshot{}, err
+		missing := !state.Exists
+		if state.Exists {
+			info, err := reader.Lstat(directory)
+			if err != nil {
+				if isEscape(err) {
+					return nil, []diagnostic.Diagnostic{pathConflictFinding(directory)}, nil
+				}
+				return nil, nil, err
+			}
+			if info.Exists && (info.IsSymlink || !info.IsDir) {
+				return nil, []diagnostic.Diagnostic{pathConflictFinding(directory)}, nil
+			}
+			missing = !info.Exists
+		}
+		if !missing {
+			continue
+		}
+		action := change.DirectoryAction(directory)
+		action.Scope = change.ScopeTarget
+		actions = append(actions, action)
 	}
-	if !info.Exists || info.IsSymlink || !info.IsRegular {
-		return change.Snapshot{}, errUnexpectedTargetState
-	}
-	data, err := reader.ReadFile(path)
-	if err != nil {
-		return change.Snapshot{}, err
-	}
-	return change.Snapshot{Exists: true, Regular: true, Mode: info.Mode.Perm(), Data: data}, nil
+	return actions, nil, nil
 }
 
-func buildReceiptActions(
-	stateFolder harness.Folder,
-	layout desiredLayout,
-	desired desiredApply,
+func buildTargetFileActions(
+	file desiredFile,
+	mode harness.IntegrationMode,
 	receipt *ownershipReceipt,
-	receiptRead receiptState,
+	owned map[string]bool,
+	targetFiles map[string]change.Snapshot,
+	sourceRoot string,
+	stateFolder harness.Folder,
 	identity string,
-	configResult reconcileResult,
 ) ([]change.Action, error) {
-	newReceipt := ownershipReceipt{
-		SchemaVersion:     receiptSchemaVersion,
-		IdentitySHA256:    identity,
-		ConfigFilename:    configResult.Config.Filename,
-		Profile:           desired.Profile,
-		InstructionPath:   configResult.InstructionPath,
-		InstructionSHA256: configResult.InstructionSHA256,
-		Files:             make([]receiptFile, 0, len(layout.Files)),
-		Directories:       make([]receiptDirectory, 0),
-		AgentIDs:          append([]string(nil), desired.AgentIDs...),
-		SkillIDs:          append([]string(nil), desired.SkillIDs...),
-		MCPServers:        append([]receiptMCP(nil), configResult.MCPServers...),
-	}
-	for _, file := range layout.Files {
-		newReceipt.Files = append(newReceipt.Files, receiptFile{
-			Path: file.Path, SHA256: sha256Hex(file.Data), Mode: file.Mode,
-		})
-	}
-	directories := make(map[string]receiptDirectory)
-	if receipt != nil {
-		for _, directory := range receipt.Directories {
-			directories[directory.Path] = directory
+	if receipt != nil && owned[file.Path] {
+		existing, ok := targetFiles[file.Path]
+		if !ok {
+			return nil, errUnexpectedTargetState
 		}
-	}
-	for _, directory := range layout.OwnedDirs {
-		if _, exists := directories[directory]; !exists {
-			directories[directory] = receiptDirectory{
-				Path: directory, Mode: change.DirectoryModeDefault,
+		switch mode {
+		case harness.IntegrationSymlink:
+			target := backingAbsolutePath(sourceRoot, stateFolder, identity, file.Path)
+			if receipt.IntegrationMode == harness.IntegrationSymlink {
+				if !existing.Symlink || existing.LinkTarget != target {
+					return nil, errUnexpectedTargetState
+				}
+				return nil, nil
 			}
+			if receipt.IntegrationMode != harness.IntegrationCopy || !existing.Regular {
+				return nil, errUnexpectedTargetState
+			}
+			action := change.SymlinkAction(file.Path, target, existing)
+			action.Scope = change.ScopeTarget
+			return []change.Action{action}, nil
+		case harness.IntegrationCopy:
+			return buildCopyFileAction(file, receipt.IntegrationMode, existing)
+		default:
+			return nil, errUnexpectedTargetState
 		}
 	}
-	for _, directory := range directories {
-		newReceipt.Directories = append(newReceipt.Directories, directory)
+	if mode == harness.IntegrationSymlink {
+		target := backingAbsolutePath(sourceRoot, stateFolder, identity, file.Path)
+		action := change.SymlinkAction(file.Path, target, change.Snapshot{})
+		action.Scope = change.ScopeTarget
+		return []change.Action{action}, nil
 	}
-	newReceipt = normalizeReceipt(newReceipt)
-	encoded, err := encodeReceipt(newReceipt)
-	if err != nil {
-		return nil, err
+	action := change.CreateAction(file.Path, file.Data)
+	action.Scope = change.ScopeTarget
+	action.Mode = file.Mode
+	return []change.Action{action}, nil
+}
+
+func buildCopyFileAction(
+	file desiredFile,
+	receiptMode harness.IntegrationMode,
+	existing change.Snapshot,
+) ([]change.Action, error) {
+	switch receiptMode {
+	case harness.IntegrationSymlink:
+		if !existing.Symlink {
+			return nil, errUnexpectedTargetState
+		}
+		action := change.ReplaceAction(file.Path, file.Data, existing)
+		action.Scope = change.ScopeTarget
+		action.Mode = file.Mode
+		return []change.Action{action}, nil
+	case harness.IntegrationCopy:
+		if !existing.Regular {
+			return nil, errUnexpectedTargetState
+		}
+		if bytes.Equal(existing.Data, file.Data) && existing.Mode.Perm() == file.Mode.Perm() {
+			return nil, nil
+		}
+		action := change.ReplaceAction(file.Path, file.Data, existing)
+		action.Scope = change.ScopeTarget
+		action.Mode = file.Mode
+		return []change.Action{action}, nil
+	default:
+		return nil, errUnexpectedTargetState
 	}
-	receiptPath := receiptRead.Path
-	if receiptPath == "" {
-		receiptPath = string(ownershipReceiptPath(stateFolder, identity))
-	}
+}
+
+func buildTargetRemovals(
+	receipt *ownershipReceipt,
+	desiredSet map[string]bool,
+	targetFiles map[string]change.Snapshot,
+) ([]change.Action, error) {
 	actions := make([]change.Action, 0)
-	for _, missing := range receiptRead.MissingDirs {
-		var action change.Action
-		if missing == string(stateFolder) {
-			action = change.DirectoryAction(missing)
-		} else {
-			action = change.DirectoryActionWithMode(missing, change.DirectoryModePrivate)
+	for _, file := range receipt.Files {
+		if desiredSet[file.Path] {
+			continue
 		}
-		action.Scope = change.ScopeSource
-		actions = append(actions, action)
-	}
-	if !receiptRead.snapshot.Exists {
-		action := change.CreateAction(receiptPath, encoded)
-		action.Scope = change.ScopeSource
-		actions = append(actions, action)
-		return actions, nil
-	}
-	if receipt != nil && !receiptSemanticEqual(*receipt, newReceipt) {
-		action := change.ReplaceAction(receiptPath, encoded, receiptRead.snapshot)
-		action.Scope = change.ScopeSource
+		snapshot, ok := targetFiles[file.Path]
+		if !ok {
+			return nil, errUnexpectedTargetState
+		}
+		action := change.RemoveAction(file.Path, snapshot)
+		action.Scope = change.ScopeTarget
 		actions = append(actions, action)
 	}
 	return actions, nil
+}
+
+func buildConfigActions(config reconcileResult) []change.Action {
+	configFile := config.Config
+	if configFile.Create {
+		action := change.CreateAction(configFile.Filename, configFile.NewData)
+		action.Scope = change.ScopeTarget
+		return []change.Action{action}
+	}
+	if !configFile.Changed {
+		return nil
+	}
+	expected := change.Snapshot{
+		Exists:  true,
+		Regular: true,
+		Mode:    configFile.OldMode,
+		Data:    configFile.OldData,
+	}
+	action := change.ReplaceAction(configFile.Filename, configFile.NewData, expected)
+	action.Scope = change.ScopeTarget
+	return []change.Action{action}
 }

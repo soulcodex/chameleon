@@ -34,6 +34,43 @@ embeds its table and omits that file. Only declared active guidance is copied
 under its source-relative rule container, keeping relative links within the
 copied harness.
 
+## Manifest integration policy
+
+Top-level `integration.mode` selects explicit apply output: `symlink` or
+`copy`. Omitted `integration` or omitted `mode` means `symlink`; fresh init
+scaffolds emit `integration: {mode: symlink}` explicitly. Unknown strings,
+`null` and wrong types violate the strict schema before any write or target
+inspection. No command flag selects integration mode and there is no unknown
+mode fallback.
+
+In `symlink` mode apply keeps the selected root, shared `agents`, `skills` and
+`chameleon` parents, all payload parent directories and `opencode.json(c)` real.
+Only managed leaves are symbolic links: `agents/<id>.md`,
+`skills/<id>/<resource>` and `chameleon/harness/<resource>`. Every leaf stores
+the cleaned absolute backing-file path under the configured state folder:
+`<state>/native/opencode/applied/<pair-identity>/<native-relative-path>`. The
+pair identity is the same cleaned source/target digest used by the receipt.
+Backing files preserve 0644/0755 payload modes; link permissions are not payload
+evidence. Links are never directory links and backing trees are never shared
+between target identities.
+
+Only explicit apply creates or advances backing bytes. Ordinary sync continues
+to stage real regular files under `<state>/staging/opencode`; canonical edits
+and staging never change applied links or backing files. Apply updates stable
+pair-specific backing paths in place. There are no generations, garbage
+collection or duplicate backing files in copy mode. A source or target root
+move changes identity; old receipts, links and backing trees are not discovered
+or adopted.
+
+In `copy` mode native payload files are real regular files with existing copy
+behavior, and a fresh copy apply creates no backing payload. Verified
+symlink-to-copy transition replaces native links with regular files first, then
+removes only unchanged receipt-owned backing files and retains known empty
+backing directories as owned for safe reuse. Copy-to-symlink reuses only those
+owned empty directories; no directory removal or recursive cleanup is added.
+Users retain the state folder while links are active. Supported link platforms
+are existing Linux and macOS; no Windows or Darwin runtime guarantee is added.
+
 ## Rendered layout
 
 ```text
@@ -101,6 +138,26 @@ changed owned values/spans, missing entries or duplicate owned identities refuse
 including equivalent human edits. A complete owned server object's interior is
 owned, not a merge point for user policy.
 
+Apply chooses layout only from manifest `integration.mode`. For symlink mode
+it validates every receipt-owned native link by target-root `Lstat`/`Readlink`
+only, without following it, then reads each expected backing file through a
+separately confined source-root reader after checking real source parents and
+regular final type. Changed or missing backing bytes/modes, retargeted, missing
+or broken links, parent links, unknown links/files/empty directories, backing
+directory drift and case conflicts refuse the whole plan before effects.
+Unknown links in managed native trees remain errors. Apply never resolves
+arbitrary link destinations or writes through a native link.
+
+Ordered apply preparations include source routing/manifest edits and needed
+private state/backing directory and file writes, then native directories,
+entries and shared config edits, then verified obsolete backing-file removals,
+then the final ownership receipt last. Application only combines opaque source
+preparation, target and final actions. State and receipt ancestor creations are
+deduplicated. Explicit source preparations can already advance existing linked
+output before a later target action fails. Failure stops remaining actions and
+reports exact committed, failed and remaining actions without rollback,
+journal, automatic adoption or a force flag.
+
 Additional preserved `skills` sources are never fetched or visited outside the
 selected root. Confined absolute local skill sources are inspected for known ID
 collisions; relative, tilde, external and URL sources remain unvisited and a
@@ -121,46 +178,60 @@ unique siblings are preserved.
 Apply stores one ignored private receipt per cleaned absolute source/target pair
 under the configured state folder in `native/opencode/<identity>.json`. The
 identity is a length-framed SHA-256 of source and target paths. The strict JSON
-v2 receipt stores only schema/version, identity digest, selected config
-filename, selected profile, owned files/directories with ordinary modes and
-SHA-256 digests, instruction identity and digest, agent/skill IDs and owned MCP
-key paths with prior digests. It stores no raw OpenCode config, values, secrets
-or another skill lock. Malformed, mismatched or unsupported receipts refuse.
-A changed state folder or source identity has no receipt at its new key, does
-not scan old receipts and cannot adopt matching existing output.
+schema 2 receipt stores only schema version, integration mode, identity digest,
+selected config filename, selected profile, owned native payload files with
+modes and SHA-256 digests, owned native directories, backing-owned directory
+paths with modes, instruction identity and digest, agent/skill IDs and owned MCP
+key paths with prior digests. It stores no absolute source/target paths, raw
+link targets, resource bodies, config values, secrets or another skill lock.
+Exact native link targets are derived from trusted source root, state folder,
+pair identity and native-relative path.
+
+Genuine schema 1 receipts are verified copy-only inputs: check and doctor
+validate them read-only, and a real apply migrates them to schema 2 after
+verifying old native ownership. Unknown versions/fields and inconsistent
+mode/ownership combinations refuse. Malformed, mismatched or unsupported
+receipts refuse without writing. A changed state folder or source identity has
+no receipt at its new key, does not scan old receipts and cannot adopt matching
+existing output or backing trees.
 
 Before first apply, absent receipts and absent or unrelated selected output are
-clean; existing intended owned slots without authority are unmanaged collisions.
-Apply validates all recorded owned files, directories and config spans before
-changing them. It removes only unchanged previously owned stale files or MCP
-objects during explicit apply, including deleted sources or profile switches.
-Shared `agents`/`skills`/`chameleon` parents and the selected root are not wholly
-owned even when created by apply; fully managed guidance and skill payload trees
-and known owned directories remain protected. Empty owned directories may remain
-owned. The shared config file is retained rather than deleted. Unmanaged or
-changed output blocks the entire plan before writes.
+clean; existing intended owned slots without authority are unmanaged collisions,
+including unmanaged links. Apply validates all recorded owned native files,
+links, directories, backing files and backing directories, and config spans
+before changing them. It removes only unchanged previously owned stale native
+entries or MCP objects during explicit apply, including deleted sources or
+profile switches. Shared `agents`/`skills`/`chameleon` parents and the selected
+root are not wholly owned even when created by apply; fully managed guidance and
+skill payload trees and known owned directories remain protected. Empty owned
+native directories and retained empty backing directories may remain owned. The
+shared config file is retained rather than deleted. Unmanaged or changed output
+blocks the entire plan before writes.
 
-Source routing/manifest edits, target directory/file/config writes and the final
-source-state receipt commit through one ordered cross-root plan. Roots use
-stable nonblocking directory locks and all-action preimage checks before content
-writes, then per-action rechecks. The first I/O failure or cancellation stops
-remaining actions and reports root-scoped committed, failed and remaining
-entries without rollback, journals or persisted preimages. Real apply prints a
-fixed stderr notice that OpenCode may reload changed settings and start/connect
-enabled MCPs before calling apply; JSON stdout remains the stable mutation
-report. Dry-run previews the fresh desired export and writes no target, source
-or receipt output.
+Ordered source routing/manifest edits, needed private state and backing
+preparations, target directory, link, file and config writes, verified obsolete
+backing-file removals, and the final source-state receipt commit through one
+ordered cross-root plan. Roots use stable nonblocking directory locks and
+all-action preimage checks before content writes, then per-action rechecks.
+The first I/O failure or cancellation stops remaining actions and reports
+root-scoped committed, failed and remaining entries without rollback, journals
+or persisted preimages. Real apply prints a fixed stderr notice that OpenCode
+may reload changed settings and start/connect enabled MCPs before calling
+apply; JSON stdout remains the stable mutation report. Dry-run previews the
+fresh desired export and writes no target, source or receipt output.
 
 ## Selected-root check and doctor
 
 `check` and `doctor` share one read-only engine and accept `--config-dir` for an
 applied custom root; they add no adapter/profile flags. They inspect the last
-acknowledged receipt-owned output rather than requiring freshness after canonical
-edits; apply dry-run previews the current desired export. Missing or modified
-owned files/directories/config entries, malformed or mismatched receipts,
-selected-root path type/link/case conflicts, config ambiguity, unsupported owned
-structure and unmanaged collisions are errors. Warnings alone exit 0. Checks
-never create directories, receipts, locks or staging files and never invoke
+acknowledged receipt-owned output and backing ownership rather than requiring
+freshness after canonical edits or pending manifest integration changes; apply
+dry-run previews the current desired export. Missing or modified owned
+files/links/directories/backing bytes/modes, unexpected backing entries,
+malformed or mismatched receipts, selected-root path type/link/case conflicts,
+config ambiguity, unsupported owned structure and unmanaged collisions are
+errors. Warnings alone exit 0. Checks never follow native links to read backing
+data, create directories, receipts, locks or staging files and never invoke
 OpenCode, a server, model or network endpoint. They do not claim final effective
 policy because other OpenCode configuration layers may take precedence.
 

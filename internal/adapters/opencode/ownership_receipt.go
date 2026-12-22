@@ -10,23 +10,26 @@ import (
 	"sort"
 
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 var errReceiptEncode = errors.New("encode OpenCode configuration ownership receipt")
 
 // ownershipReceipt is the private, content-free ownership record for one cleaned source/target identity pair.
 type ownershipReceipt struct {
-	SchemaVersion     int                `json:"schema_version"`
-	IdentitySHA256    string             `json:"identity_sha256"`
-	ConfigFilename    string             `json:"config_filename"`
-	Profile           string             `json:"profile"`
-	InstructionPath   string             `json:"instruction_path"`
-	InstructionSHA256 string             `json:"instruction_sha256"`
-	Files             []receiptFile      `json:"files"`
-	Directories       []receiptDirectory `json:"directories"`
-	AgentIDs          []string           `json:"agent_ids"`
-	SkillIDs          []string           `json:"skill_ids"`
-	MCPServers        []receiptMCP       `json:"mcp_servers"`
+	SchemaVersion      int                     `json:"schema_version"`
+	IntegrationMode    harness.IntegrationMode `json:"integration_mode"`
+	IdentitySHA256     string                  `json:"identity_sha256"`
+	ConfigFilename     string                  `json:"config_filename"`
+	Profile            string                  `json:"profile"`
+	InstructionPath    string                  `json:"instruction_path"`
+	InstructionSHA256  string                  `json:"instruction_sha256"`
+	Files              []receiptFile           `json:"files"`
+	Directories        []receiptDirectory      `json:"directories"`
+	BackingDirectories []receiptDirectory      `json:"backing_directories"`
+	AgentIDs           []string                `json:"agent_ids"`
+	SkillIDs           []string                `json:"skill_ids"`
+	MCPServers         []receiptMCP            `json:"mcp_servers"`
 }
 
 // receiptFile records one wholly managed file under the selected configuration root.
@@ -65,12 +68,16 @@ func normalizeReceipt(receipt ownershipReceipt) ownershipReceipt {
 	normalized := receipt
 	normalized.Files = append([]receiptFile(nil), receipt.Files...)
 	normalized.Directories = append([]receiptDirectory(nil), receipt.Directories...)
+	normalized.BackingDirectories = append([]receiptDirectory(nil), receipt.BackingDirectories...)
 	normalized.AgentIDs = append([]string(nil), receipt.AgentIDs...)
 	normalized.SkillIDs = append([]string(nil), receipt.SkillIDs...)
 	normalized.MCPServers = append([]receiptMCP(nil), receipt.MCPServers...)
 	sort.Slice(normalized.Files, func(i, j int) bool { return normalized.Files[i].Path < normalized.Files[j].Path })
 	sort.Slice(normalized.Directories, func(i, j int) bool {
 		return normalized.Directories[i].Path < normalized.Directories[j].Path
+	})
+	sort.Slice(normalized.BackingDirectories, func(i, j int) bool {
+		return normalized.BackingDirectories[i].Path < normalized.BackingDirectories[j].Path
 	})
 	sort.Strings(normalized.AgentIDs)
 	sort.Strings(normalized.SkillIDs)
@@ -80,6 +87,9 @@ func normalizeReceipt(receipt ownershipReceipt) ownershipReceipt {
 	}
 	if normalized.Directories == nil {
 		normalized.Directories = make([]receiptDirectory, 0)
+	}
+	if normalized.BackingDirectories == nil {
+		normalized.BackingDirectories = make([]receiptDirectory, 0)
 	}
 	if normalized.AgentIDs == nil {
 		normalized.AgentIDs = make([]string, 0)
@@ -97,10 +107,12 @@ func normalizeReceipt(receipt ownershipReceipt) ownershipReceipt {
 func receiptSemanticEqual(left, right ownershipReceipt) bool {
 	left = normalizeReceipt(left)
 	right = normalizeReceipt(right)
-	if left.SchemaVersion != right.SchemaVersion || left.IdentitySHA256 != right.IdentitySHA256 ||
+	if left.SchemaVersion != right.SchemaVersion || left.IntegrationMode != right.IntegrationMode ||
+		left.IdentitySHA256 != right.IdentitySHA256 ||
 		left.ConfigFilename != right.ConfigFilename || left.Profile != right.Profile ||
 		left.InstructionPath != right.InstructionPath || left.InstructionSHA256 != right.InstructionSHA256 ||
 		len(left.Files) != len(right.Files) || len(left.Directories) != len(right.Directories) ||
+		len(left.BackingDirectories) != len(right.BackingDirectories) ||
 		len(left.AgentIDs) != len(right.AgentIDs) || len(left.SkillIDs) != len(right.SkillIDs) ||
 		len(left.MCPServers) != len(right.MCPServers) {
 		return false
@@ -112,6 +124,11 @@ func receiptSemanticEqual(left, right ownershipReceipt) bool {
 	}
 	for index := range left.Directories {
 		if left.Directories[index] != right.Directories[index] {
+			return false
+		}
+	}
+	for index := range left.BackingDirectories {
+		if left.BackingDirectories[index] != right.BackingDirectories[index] {
 			return false
 		}
 	}
@@ -148,8 +165,8 @@ func encodeReceipt(receipt ownershipReceipt) ([]byte, error) {
 
 // decodeReceipt parses and validates one strict private receipt document.
 func decodeReceipt(data []byte, path string) (ownershipReceipt, []diagnostic.Diagnostic) {
-	var receipt ownershipReceipt
-	if err := json.Unmarshal(data, &receipt, json.RejectUnknownMembers(true)); err != nil {
+	receipt, ok := decodeReceiptDocument(data)
+	if !ok {
 		return ownershipReceipt{}, invalidReceiptFindings(path)
 	}
 	if findings := validateReceipt(receipt, path); len(findings) > 0 {

@@ -52,6 +52,11 @@ func ReplaceAction(path string, data []byte, existing Snapshot) Action {
 	return Action{Kind: Replace, Path: path, Data: data, Expected: existing}
 }
 
+// SymlinkAction constructs one symlink action for an absent or unchanged existing entry.
+func SymlinkAction(path, target string, existing Snapshot) Action {
+	return Action{Kind: Symlink, Path: path, Target: target, Expected: existing}
+}
+
 // RemoveAction constructs one remove action bound to an expected snapshot.
 func RemoveAction(path string, existing Snapshot) Action {
 	return Action{Kind: Remove, Path: path, Expected: existing}

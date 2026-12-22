@@ -12,7 +12,10 @@ import (
 	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
-var errMissingRenderedConfig = errors.New("rendered OpenCode configuration is missing")
+var (
+	errMissingRenderedConfig      = errors.New("rendered OpenCode configuration is missing")
+	errUnsupportedIntegrationMode = errors.New("unsupported OpenCode integration mode")
+)
 
 // Planner resolves a selected configuration root and plans target reconciliation read-only.
 type Planner struct {
@@ -41,6 +44,10 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 		return apply.TargetPlan{}, err
 	}
 	sourceRoot := filepath.Clean(input.Render.HarnessRoot)
+	mode := input.Render.Manifest.Integration.Mode
+	if !mode.Valid() {
+		return apply.TargetPlan{}, errUnsupportedIntegrationMode
+	}
 	preflight := make([]diagnostic.Diagnostic, 0)
 	if state.Symlink || state.Exists && !state.Directory || state.ParentConflict {
 		preflight = append(preflight, pathConflictFinding(""))
@@ -80,11 +87,13 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 	}
 	return p.planPreparedTarget(ctx, targetPlanState{
 		targetRoot:  targetRoot,
+		sourceRoot:  sourceRoot,
 		state:       state,
 		stateFolder: stateFolder,
 		layout:      layout,
 		desired:     desired,
 		config:      config,
+		mode:        mode,
 		identity:    identity,
 		receiptRead: receiptRead,
 		receipt:     receipt,
@@ -93,11 +102,13 @@ func (p *Planner) PlanTarget(ctx context.Context, input apply.TargetPlanInput) (
 
 type targetPlanState struct {
 	targetRoot  string
+	sourceRoot  string
 	state       source.TargetRootState
 	stateFolder harness.Folder
 	layout      desiredLayout
 	desired     desiredApply
 	config      *renderedConfig
+	mode        harness.IntegrationMode
 	identity    string
 	receiptRead receiptState
 	receipt     *ownershipReceipt
@@ -108,24 +119,32 @@ func (p *Planner) planPreparedTarget(
 	input targetPlanState,
 ) (apply.TargetPlan, error) {
 	findings := make([]diagnostic.Diagnostic, 0)
+	sourceReader, err := p.store.OpenConfinedRoot(ctx, input.sourceRoot)
+	if err != nil {
+		return apply.TargetPlan{}, err
+	}
+	defer func() { _ = sourceReader.Close() }()
 	var reader source.RootReader
 	if input.state.Exists {
-		opened, err := p.store.OpenSelectedTarget(ctx, input.targetRoot)
+		opened, err := p.store.OpenConfinedRoot(ctx, input.targetRoot)
 		if err != nil {
 			return apply.TargetPlan{}, err
 		}
 		reader = opened
 		defer func() { _ = reader.Close() }()
 	}
+	verified := verifiedOwnership{TargetFiles: make(map[string]change.Snapshot), Backing: newBackingObservation()}
 	if input.receipt != nil {
 		if !input.state.Exists {
 			findings = append(findings, missingTargetFindings(*input.receipt)...)
 		} else {
-			ownedFindings, err := verifyOwned(ctx, reader, *input.receipt)
+			result, err := verifyReceiptOwnership(ctx, reader, sourceReader,
+				input.sourceRoot, input.stateFolder, input.identity, *input.receipt)
 			if err != nil {
 				return apply.TargetPlan{}, err
 			}
-			findings = append(findings, ownedFindings...)
+			verified = result
+			findings = append(findings, result.Findings...)
 		}
 	}
 	if reader != nil {
@@ -133,11 +152,25 @@ func (p *Planner) planPreparedTarget(
 		for _, file := range input.layout.Files {
 			desiredFiles = append(desiredFiles, file.Path)
 		}
-		pathFindings, err := validateApplyPaths(ctx, reader, input.receipt, desiredFiles, input.layout.OwnedDirs)
+		links := expectedReceiptLinks(input.receipt, input.sourceRoot, input.stateFolder, input.identity)
+		pathFindings, err := validateApplyPaths(ctx, reader, input.receipt, desiredFiles, input.layout.OwnedDirs, links)
 		if err != nil {
 			return apply.TargetPlan{}, err
 		}
 		findings = append(findings, pathFindings...)
+	}
+	findings = dedupeFindings(findings)
+	if diagnostic.HasErrors(findings) {
+		return apply.TargetPlan{Findings: findings}, nil
+	}
+	sourcePlan, sourceFindings, err := planSourcePayload(ctx, sourceReader, input.stateFolder,
+		input.identity, input.mode, input.layout, input.receipt, verified.Backing)
+	if err != nil {
+		return apply.TargetPlan{}, err
+	}
+	findings = append(findings, sourceFindings...)
+	if diagnostic.HasErrors(findings) {
+		return apply.TargetPlan{Findings: dedupeFindings(findings)}, nil
 	}
 	var configResult reconcileResult
 	if reader != nil || input.receipt == nil {
@@ -155,11 +188,11 @@ func (p *Planner) planPreparedTarget(
 		findings = append(findings, adapterFindings...)
 	}
 	if diagnostic.HasErrors(findings) {
-		return apply.TargetPlan{Findings: findings}, nil
+		return apply.TargetPlan{Findings: dedupeFindings(findings)}, nil
 	}
-	targetActions, planFindings, err := buildTargetActions(
-		ctx, input.layout, input.state, reader, input.receipt, configResult,
-	)
+	targetActions, planFindings, err := buildTargetActions(ctx, input.layout, input.state, reader,
+		input.mode, input.receipt, verified.TargetFiles, input.sourceRoot,
+		input.stateFolder, input.identity, configResult)
 	if err != nil {
 		return apply.TargetPlan{}, err
 	}
@@ -167,20 +200,26 @@ func (p *Planner) planPreparedTarget(
 		return apply.TargetPlan{Findings: planFindings}, nil
 	}
 	findings = append(findings, planFindings...)
-	receiptActions, err := buildReceiptActions(
-		input.stateFolder, input.layout, input.desired, input.receipt,
-		input.receiptRead, input.identity, configResult,
-	)
+	replacement := buildOwnershipReceipt(input.layout, input.desired, input.receipt, input.mode,
+		input.identity, sourcePlan.BackingDirs, configResult)
+	receiptAction, err := encodeReceiptAction(input.receiptRead, input.stateFolder,
+		input.identity, input.receipt, replacement)
 	if err != nil {
 		return apply.TargetPlan{}, err
+	}
+	finalActions := make([]change.Action, 0, len(sourcePlan.FinalRemovals)+1)
+	finalActions = append(finalActions, sourcePlan.FinalRemovals...)
+	if receiptAction != nil {
+		finalActions = append(finalActions, *receiptAction)
 	}
 	return apply.TargetPlan{
 		Root: change.RootPlan{
 			Path:               filepath.Clean(input.targetRoot),
 			MissingDirectories: append([]string(nil), input.state.MissingDirectories...),
 		},
+		SourceActions: sourcePlan.SourceActions,
 		TargetActions: targetActions,
-		FinalActions:  receiptActions,
+		FinalActions:  finalActions,
 		Findings:      findings,
 	}, nil
 }

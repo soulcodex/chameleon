@@ -6,7 +6,9 @@ import (
 
 const (
 	// receiptSchemaVersion is the current private receipt schema.
-	receiptSchemaVersion = 1
+	receiptSchemaVersion = 2
+	// legacyReceiptSchemaVersion is the verified copy-only schema 1 receipt.
+	legacyReceiptSchemaVersion = 1
 
 	configJSONName  = "opencode.json"
 	configJSONCName = "opencode.jsonc"
@@ -15,6 +17,7 @@ const (
 	ownedInstructionPath = "chameleon/harness/AGENTS.md"
 
 	receiptNamespace = "native/opencode"
+	backingNamespace = "native/opencode/applied"
 	logicalPrefix    = "native/opencode/"
 
 	ownedHarnessRoot = "chameleon/harness"

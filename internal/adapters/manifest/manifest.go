@@ -108,6 +108,11 @@ func (d *decoder) decodePolicy(root map[string]any) {
 			d.manifest.Router = harness.RouterMode(mode)
 		}
 	}
+	if integration, ok := root["integration"].(map[string]any); ok {
+		if mode, ok := integration["mode"].(string); ok {
+			d.manifest.Integration.Mode = harness.IntegrationMode(mode)
+		}
+	}
 }
 
 func (d *decoder) decodeMarkdown(markdown map[string]any, pointer string) {

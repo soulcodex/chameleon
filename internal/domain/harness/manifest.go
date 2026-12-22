@@ -34,10 +34,11 @@ const (
 
 // Manifest is the typed manifest policy and configured location model.
 type Manifest struct {
-	Markdown  MarkdownPolicy
-	Router    RouterMode
-	Locations Locations
-	MCP       MCPRegistry
+	Markdown    MarkdownPolicy
+	Router      RouterMode
+	Integration IntegrationPolicy
+	Locations   Locations
+	MCP         MCPRegistry
 }
 
 // Locations holds each category's colocated folder and relative options.
@@ -107,8 +108,9 @@ type SkillSource struct {
 // DefaultManifest returns the named defaults used for omitted manifest fields.
 func DefaultManifest() Manifest {
 	return Manifest{
-		Markdown: MarkdownPolicy{Overrides: map[RelativePath]int{}},
-		Router:   RouterFile,
+		Markdown:    MarkdownPolicy{Overrides: map[RelativePath]int{}},
+		Router:      RouterFile,
+		Integration: IntegrationPolicy{Mode: IntegrationSymlink},
 		Locations: Locations{
 			Rules:    CategoryLocation{Folder: DefaultRulesFolder},
 			Agents:   CategoryLocation{Folder: DefaultAgentsFolder},
@@ -124,6 +126,7 @@ func DefaultManifest() Manifest {
 func (m Manifest) Validate() []diagnostic.Diagnostic {
 	findings := make([]diagnostic.Diagnostic, 0)
 	findings = append(findings, validateFolders(m)...)
+	findings = append(findings, validateIntegration(m.Integration)...)
 	findings = append(findings, validateConceptEntries("rules", m.Locations.Rules.Entries)...)
 	findings = append(findings, validateConceptEntries("agents", m.Locations.Agents.Entries)...)
 	findings = append(findings, validateAdapters(m.Locations.Adapters.Entries)...)

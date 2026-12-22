@@ -44,24 +44,26 @@ func TestApplyRefusesUnmanagedCollisionsAndDoesNotAdoptReceiptlessOutput(t *test
 	receipt := findReceiptFile(t, clean.root, syncStateFolder)
 	require.NoError(t, os.Remove(receipt))
 	beforeRoot = treeSnapshot(t, clean.root)
-	beforeTarget = treeSnapshot(t, cleanTarget)
+	beforeTarget = rawTreeSnapshot(t, cleanTarget)
 	for _, args := range [][]string{
 		{testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget},
 		{testDoctorName, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget},
 	} {
 		code, stdout, stderr = clean.run(args...)
 		require.Equal(t, 1, code, "%v exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
-		assert.Contains(t, stdout, applyCollisionFinding)
+		assert.Contains(t, stdout, applyPathConflictFinding)
+		assert.Contains(t, stdout, applyArchitectDiagnosticPath)
 		assert.Equal(t, beforeRoot, treeSnapshot(t, clean.root), "%v changed harness", args)
-		assert.Equal(t, beforeTarget, treeSnapshot(t, cleanTarget), "%v changed target", args)
+		assert.Equal(t, beforeTarget, rawTreeSnapshot(t, cleanTarget), "%v changed target", args)
 	}
 	code, stdout, stderr = clean.run(
 		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget,
 	)
 	require.Equal(t, 1, code, "receiptless apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-	assert.Contains(t, stdout, applyCollisionFinding)
+	assert.Contains(t, stdout, applyPathConflictFinding)
+	assert.Contains(t, stdout, applyArchitectDiagnosticPath)
 	assert.Equal(t, beforeRoot, treeSnapshot(t, clean.root), "receiptless apply adopted matching output")
-	assert.Equal(t, beforeTarget, treeSnapshot(t, cleanTarget), "receiptless apply changed target")
+	assert.Equal(t, beforeTarget, rawTreeSnapshot(t, cleanTarget), "receiptless apply changed target")
 
 	manifest := clean.read(testManifestFile)
 	changed := strings.Replace(manifest, "  state:\n    folder: state-root\n", "  state:\n    folder: state-two\n", 1)
@@ -73,7 +75,7 @@ func TestApplyRefusesUnmanagedCollisionsAndDoesNotAdoptReceiptlessOutput(t *test
 		testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget,
 	)
 	require.Equal(t, 1, code, "changed state check exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-	assert.Contains(t, stdout, applyCollisionFinding)
+	assert.Contains(t, stdout, applyPathConflictFinding)
 	assert.Equal(t, oldState, treeSnapshot(t, filepath.Join(clean.root, syncStateFolder)), "old state scanned or changed")
 	assert.Equal(t, beforeChanged, treeSnapshot(t, clean.root), "check created new state")
 	_, err := os.Lstat(filepath.Join(clean.root, "state-two"))
@@ -82,20 +84,21 @@ func TestApplyRefusesUnmanagedCollisionsAndDoesNotAdoptReceiptlessOutput(t *test
 		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, applyReceiptlessTarget,
 	)
 	require.Equal(t, 1, code, "changed state apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-	assert.Contains(t, stdout, applyCollisionFinding)
+	assert.Contains(t, stdout, applyPathConflictFinding)
 	assert.Equal(t, oldState, treeSnapshot(t, filepath.Join(clean.root, syncStateFolder)), "old state scanned or changed")
 
 	movedRoot := filepath.Join(clean.work, "moved-harness")
 	clean.write(testManifestFile, manifest)
 	require.NoError(t, os.Rename(clean.root, movedRoot))
-	beforeTarget = treeSnapshot(t, cleanTarget)
+	beforeTarget = rawTreeSnapshot(t, cleanTarget)
 	oldState = treeSnapshot(t, filepath.Join(movedRoot, syncStateFolder))
 	code, stdout, stderr = clean.run(
 		testSyncCommand, applyFlag, testRootFlag, "moved-harness", applyConfigDirFlag, applyReceiptlessTarget,
 	)
 	require.Equal(t, 1, code, "relocated source apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-	assert.Contains(t, stdout, applyCollisionFinding)
-	assert.Equal(t, beforeTarget, treeSnapshot(t, cleanTarget), "relocated source adopted target output")
+	assert.Contains(t, stdout, applyPathConflictFinding)
+	assert.Contains(t, stdout, applyArchitectDiagnosticPath)
+	assert.Equal(t, beforeTarget, rawTreeSnapshot(t, cleanTarget), "relocated source adopted target output")
 	assert.Equal(t, oldState, treeSnapshot(t, filepath.Join(movedRoot, syncStateFolder)), "old receipt state scanned or changed")
 }
 

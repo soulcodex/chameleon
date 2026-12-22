@@ -9,6 +9,7 @@ import (
 	"github.com/soulcodex/chameleon/internal/application/check"
 	"github.com/soulcodex/chameleon/internal/application/source"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
+	"github.com/soulcodex/chameleon/internal/domain/harness"
 )
 
 // Inspector owns read-only selected-root ownership and collision checks shared by check and doctor.
@@ -52,8 +53,9 @@ func (i *Inspector) Inspect(
 		return findings, nil
 	}
 	sourceRoot := filepath.Clean(snapshot.Root)
+	stateFolder := snapshot.Manifest.Locations.State
 	identity := identitySHA256(sourceRoot, filepath.Clean(targetRoot))
-	receiptRead, err := readReceipt(ctx, i.store, sourceRoot, snapshot.Manifest.Locations.State, identity)
+	receiptRead, err := readReceipt(ctx, i.store, sourceRoot, stateFolder, identity)
 	if err != nil {
 		return nil, err
 	}
@@ -63,12 +65,12 @@ func (i *Inspector) Inspect(
 		))
 	}
 	if receiptRead.snapshot.Exists {
-		return i.inspectReceipt(ctx, findings, state, targetRoot, receiptRead, identity)
+		return i.inspectReceipt(ctx, findings, state, targetRoot, sourceRoot, stateFolder, receiptRead, identity)
 	}
 	if !state.Exists {
 		return findings, nil
 	}
-	reader, err := i.store.OpenSelectedTarget(ctx, targetRoot)
+	reader, err := i.store.OpenConfinedRoot(ctx, targetRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +87,8 @@ func (i *Inspector) inspectReceipt(
 	findings []diagnostic.Diagnostic,
 	state source.TargetRootState,
 	targetRoot string,
+	sourceRoot string,
+	stateFolder harness.Folder,
 	receiptRead receiptState,
 	identity string,
 ) ([]diagnostic.Diagnostic, error) {
@@ -111,16 +115,22 @@ func (i *Inspector) inspectReceipt(
 	if !state.Exists {
 		return append(findings, missingTargetFindings(receipt)...), nil
 	}
-	reader, err := i.store.OpenSelectedTarget(ctx, targetRoot)
+	reader, err := i.store.OpenConfinedRoot(ctx, targetRoot)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = reader.Close() }()
-	ownedFindings, err := verifyOwned(ctx, reader, receipt)
+	sourceReader, err := i.store.OpenConfinedRoot(ctx, sourceRoot)
 	if err != nil {
 		return nil, err
 	}
-	findings = append(findings, ownedFindings...)
+	defer func() { _ = sourceReader.Close() }()
+	verified, err := verifyReceiptOwnership(ctx, reader, sourceReader, sourceRoot,
+		stateFolder, identity, receipt)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, verified.Findings...)
 	allowedFiles := make(map[string]bool, len(receipt.Files))
 	for _, file := range receipt.Files {
 		allowedFiles[file.Path] = true
@@ -129,12 +139,18 @@ func (i *Inspector) inspectReceipt(
 	for _, directory := range receipt.Directories {
 		allowedDirs[directory.Path] = true
 	}
+	allowedLinks := expectedReceiptLinks(&receipt, sourceRoot, stateFolder, identity)
 	roots := managedRoots(allowedFiles, allowedDirs)
-	treeFindings, err := validateManagedTree(ctx, reader, roots, allowedFiles, allowedDirs)
+	treeFindings, err := validateManagedTree(ctx, reader, roots, allowedFiles, allowedDirs, allowedLinks)
 	if err != nil {
 		return nil, err
 	}
 	findings = append(findings, treeFindings...)
+	agentFindings, err := validateManagedAgentLinks(ctx, reader, allowedLinks)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, agentFindings...)
 	skipFiles, skipDirs := receiptPaths(receipt)
 	adapterFindings, err := i.reconciler.inspect(ctx, inspectInput{
 		TargetRoot:       targetRoot,
@@ -163,6 +179,11 @@ func (i *Inspector) inspectDesired(
 		return nil, err
 	}
 	findings = append(findings, desiredFindings...)
+	agentFindings, err := validateManagedAgentLinks(ctx, reader, nil)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, agentFindings...)
 	adapterFindings, err := i.reconciler.inspect(ctx, inspectInput{
 		TargetRoot: targetRoot,
 		Reader:     reader,
