@@ -169,31 +169,11 @@ lint-deadcode:
 lint-markdown:
     #!/usr/bin/env bash
     set -euo pipefail
-    website_owned_markdown=(
-        "docs/agents.md"
-        "docs/custom-rules.md"
-        "docs/customization.md"
-        "docs/getting-started/installation.md"
-        "docs/index.md"
-        "docs/profiles.md"
-        "docs/skills.md"
-        "docs/vendors.md"
-    )
     failed=0
     while IFS= read -r -d '' file; do
         case "$file" in
             CHANGELOG.md) continue ;;
         esac
-        skip=0
-        for excluded in "${website_owned_markdown[@]}"; do
-            if [[ "$file" == "$excluded" ]]; then
-                skip=1
-                break
-            fi
-        done
-        if [[ "$skip" -eq 1 ]]; then
-            continue
-        fi
         lines="$(awk 'END { print NR }' "$file")"
         if [[ "$lines" -gt 300 ]]; then
             printf 'Markdown file exceeds 300 physical lines (%d): %s\n' "$lines" "$file" >&2

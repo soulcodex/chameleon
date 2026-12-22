@@ -9,9 +9,9 @@ owns the Chameleon CLI, quality tooling, and developer setup.
 - Local tool setup and ownership: `docs/dev/LOCAL_QUALITY_SETUP.md`.
 - Contribution workflow and licensing: `CONTRIBUTING.md`.
 - Current command reference: `docs/commands.md`.
-- Website-owned Markdown under `docs/` and `.mkdocs` belongs to the
-  documentation workstream. Do not format, refactor, or delete it except for
-  Chameleon-owned `docs/commands.md` and `docs/dev/`.
+- Website-owned Markdown under `website/` belongs to the documentation
+  workstream. Do not format, refactor, or delete it. Chameleon owns
+  `docs/commands.md` and `docs/dev/`.
 
 Load only the guidance needed by the task. Do not add competing contribution,
 quality, or setup entrypoints.
@@ -86,8 +86,8 @@ quality, or setup entrypoints.
   `#!/usr/bin/env bash`, source directives for dynamic paths, pure Bash over sed
   where possible, grouped redirections, and no unused variables.
 - Workflow changes must pass `actionlint`. Do not add unit tests that inspect
-  workflow YAML shape. Preserve `.github/workflows/sast.yml`, `docs.yml`,
-  `CODEOWNERS`, Dependabot, and remote protections unless explicitly authorized.
+  workflow YAML shape. Preserve `.github/workflows/sast.yml`, `CODEOWNERS`,
+  Dependabot, and remote protections unless explicitly authorized.
 
 ## Commits and commands
 

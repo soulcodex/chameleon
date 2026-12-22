@@ -212,7 +212,6 @@ Exact exclusions:
 | --- | --- | --- |
 | `CHANGELOG.md` | release-please | Generated release notes. Excluded from formatting and cap. |
 | `website/docs/DESIGN.md` | website workstream | Impeccable token-bearing design schema. Prettier owns formatting. The 300-line cap still applies. |
-| `docs/agents.md`, `docs/custom-rules.md`, `docs/customization.md`, `docs/getting-started/installation.md`, `docs/index.md`, `docs/profiles.md`, `docs/skills.md`, `docs/vendors.md` | website workstream | Website-owned MkDocs source. |
 
 These exact paths are excluded because they are owned outside the CLI
 workstream. No directory-wide `docs/` or `skills/` exclusion is permitted. The
@@ -264,7 +263,7 @@ root stable `X.Y.Z`), added/modified regular `CHANGELOG.md`, and optional modifi
 and one marked `DEFAULT_VERSION="vX.Y.Z"` line matching head manifest, with only that literal
 change allowed. Other paths, renames, links, submodules, mode drift, or installer bytes select
 full. API, pagination, tree/blob, or drift failures exit nonzero. `metadata_only=true` requires
-all four normal jobs `skipped`, `false` requires all four `success`, and policy success plus exact
+all three normal jobs `skipped`, `false` requires all three `success`, and policy success plus exact
 event head binding is always required.
 
 `core-quality` runs pinned setup-go 1.27.5, golangci-lint 2.16.0 action, just
@@ -278,9 +277,8 @@ capabilities, no-new-privileges, container-owned HOME/XDG/GPG/cache).
 once with blocking ShellCheck 0.12.0 style/external-sources on tracked `*.sh`,
 actionlint 1.7.12 on all workflows, and govulncheck 1.11.0 text/symbol on Go
 1.27.5. Semgrep 1.117.0 and secret-only Trivy pin 0.36.0 stay advisory with
-non-blocking SARIF upload. `docs-build` strict MkDocs stays ordinary. `validate`
-runs `always()` and rejects failed, cancelled, skipped, missing or unexpected
-results.
+non-blocking SARIF upload. `validate` runs `always()` and rejects failed,
+cancelled, skipped, missing or unexpected results.
 
 `release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0,
 component-free v tag, draft and only `install.sh` generic extra-file.

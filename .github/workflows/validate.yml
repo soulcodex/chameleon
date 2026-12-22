@@ -229,34 +229,12 @@ jobs:
       security-events: write
     uses: ./.github/workflows/sast.yml
 
-  docs-build:
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install -r docs/.mkdocs/requirements.txt
-
-      - name: Build docs (strict)
-        run: cd docs/.mkdocs && mkdocs build --strict
-
   validate:
     needs:
       - policy
       - core-quality
       - python-quality
       - sast
-      - docs-build
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
@@ -280,12 +258,10 @@ jobs:
           CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
           PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
           SAST_RESULT: ${{ needs.sast.result }}
-          DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
         run: |
           test "$CORE_QUALITY_RESULT" = "success"
           test "$PYTHON_QUALITY_RESULT" = "success"
           test "$SAST_RESULT" = "success"
-          test "$DOCS_BUILD_RESULT" = "success"
 
       - name: Require metadata validation skips
         if: ${{ needs.policy.outputs.metadata_only == 'true' }}
@@ -293,12 +269,10 @@ jobs:
           CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
           PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
           SAST_RESULT: ${{ needs.sast.result }}
-          DOCS_BUILD_RESULT: ${{ needs.docs-build.result }}
         run: |
           test "$CORE_QUALITY_RESULT" = "skipped"
           test "$PYTHON_QUALITY_RESULT" = "skipped"
           test "$SAST_RESULT" = "skipped"
-          test "$DOCS_BUILD_RESULT" = "skipped"
 
   release:
     name: Release lane

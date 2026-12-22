@@ -23,6 +23,3 @@ Thumbs.db
 # Environment files (real ones, not examples)
 *.env
 !*.env.example
-
-# MkDocs build output
-site/
