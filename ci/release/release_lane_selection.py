@@ -20,7 +20,7 @@ from release_lane_records import (
     EXPECTED_REF,
     EXPECTED_REPOSITORY,
     EXPECTED_REPOSITORY_ID,
-    VALIDATE_WORKFLOW_PATH,
+    RELEASE_WORKFLOW_PATH,
     MetadataCandidate,
     MetadataOutputs,
     decode_json,
@@ -199,9 +199,9 @@ def _validate_run_attempt(
         fail(
             f"producer run attempt does not match artifact name: artifact_id={request.artifact_id}"
         )
-    if run.event != "workflow_dispatch" or run.path != VALIDATE_WORKFLOW_PATH:
+    if run.event != "workflow_dispatch" or run.path != RELEASE_WORKFLOW_PATH:
         fail(
-            "producer run is not the trusted validate workflow_dispatch: "
+            "producer run is not the trusted release workflow_dispatch: "
             f"artifact_id={request.artifact_id}"
         )
     if run.head_branch != EXPECTED_BASE_REF or run.head_sha != request.source_sha:

@@ -11,50 +11,12 @@ permissions:
 jobs:
   static-quality:
     name: Static quality
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'schedule' }}
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Prepare ShellCheck 0.12.0
-        run: |
-          archive="$RUNNER_TEMP/shellcheck-v0.12.0.tar.gz"
-          curl --fail --silent --show-error --location \
-            --proto '=https' --proto-redir '=https' \
-            --output "$archive" \
-            "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz"
-          echo "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e  $archive" | sha256sum --check --status
-          mkdir -p "$RUNNER_TEMP/shellcheck"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/shellcheck" --strip-components=1
-
-      - name: Verify ShellCheck 0.12.0
-        run: test "$("$RUNNER_TEMP/shellcheck/shellcheck" --version | awk '$1 == "version:" { print $2 }')" = "0.12.0"
-
-      - name: Run ShellCheck on tracked shell scripts
-        run: git ls-files -z -- '*.sh' | xargs -0 -r "$RUNNER_TEMP/shellcheck/shellcheck" --severity=style --external-sources
-
-      - name: Prepare actionlint 1.7.12
-        run: |
-          archive="$RUNNER_TEMP/actionlint_1.7.12_linux_amd64.tar.gz"
-          curl --fail --silent --show-error --location \
-            --proto '=https' --proto-redir '=https' \
-            --output "$archive" \
-            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check --status
-          tar -xOzf "$archive" actionlint > "$RUNNER_TEMP/actionlint"
-          chmod 755 "$RUNNER_TEMP/actionlint"
-
-      - name: Verify actionlint 1.7.12
-        run: |
-          version="$("$RUNNER_TEMP/actionlint" --version | head -n 1)"
-          test "${version#v}" = "1.7.12"
-
-      - name: Run actionlint on workflows
-        run: |
-          "$RUNNER_TEMP/actionlint"
+    uses: ./.github/workflows/shared.quality-static.yml
+    with:
+      selected: true
 
   go-advisory:
     name: Go vulnerability

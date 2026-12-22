@@ -149,6 +149,7 @@ class SelectArtifactTests(unittest.TestCase):
             "attempt": run_payload(run_attempt=3),
             "event": run_payload(event="push"),
             "path": run_payload(path=".github/workflows/other.yml"),
+            "old-validate-path": run_payload(path=".github/workflows/validate.yml"),
             "branch": run_payload(head_branch="dev"),
             "sha": run_payload(head_sha=OTHER_SHA),
             "repository": run_payload(repository={"id": 42}),

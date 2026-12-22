@@ -8,7 +8,7 @@ on:
         required: true
         type: boolean
       source_run_id:
-        description: Original validated validate workflow run ID
+        description: Original validated release workflow run ID
         required: true
         type: string
       signed_artifact_id:

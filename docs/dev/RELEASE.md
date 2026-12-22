@@ -17,8 +17,8 @@ The lane is inert unless all of these are true on a manual dispatch from
 - the `release` environment and external protections are enabled for the
   selected operation.
 
-The standalone `Homebrew tap` workflow uses the same opt-in variable and fixed
-main/repository context.
+The standalone `dispatch.homebrew-tap.yml` (`Homebrew tap`) workflow uses the
+same opt-in variable and fixed main/repository context.
 
 Source files assume these owner-managed external inputs but do not provision or
 prove them: App client-ID variable `CHAMELEON_AUTOMATION_APP_CLIENT_ID`, App
@@ -35,9 +35,9 @@ rulesets and signing availability remain external activation gates.
 
 ## Dispatch
 
-Run `Validate & Index` manually on `main`. Dispatch always selects full
-validation. After `validate` succeeds, the release job runs serially without
-cancelling normal CI.
+Run `Release` manually on `main`. Dispatch selects full validation through
+reusable `Validate`; after it succeeds, the guarded release lane runs serially
+without cancelling normal CI. A push to `main` runs only validation and never enters the lane.
 
 | Input | Meaning |
 | --- | --- |
@@ -94,7 +94,7 @@ needs no provider credentials. The reusable promotion workflow exports validated
    credentials, then emits only the positive producer attempt and source run
    ID. A second native GET captures that exact producer attempt. Final
    `select-artifact` consumes both captures and repeats artifact admission plus
-   trusted validate `workflow_dispatch` event, path, source, repository and
+   trusted release `workflow_dispatch` event, path, source, repository and
    attempt predicates without requiring producer success. It fetches the exact
    unsigned artifact ID, run and repository, checks identity and digest, and
    verifies the unsigned bundle before import. It requires the exact pinned
@@ -131,7 +131,7 @@ current main SHA with the retained source. The promote job then:
    repository, branch, expiry and digest without provider credentials, then
    emits only positive attempt selectors. Final `select-artifact` consumes both
    captures, repeats artifact admission and requires the trusted
-   `.github/workflows/validate.yml` path, `workflow_dispatch` event, source,
+   `.github/workflows/release.yml` path, `workflow_dispatch` event, source,
    repository IDs and exact producer attempt. Producer run success is not
    required so recovery works after a partial attachment.
 2. Downloads exactly that artifact ID from that run and repository with digest
@@ -183,7 +183,7 @@ The promotion job remains App-free and signing-free. After a successful
 `promote` with `published=true`, including a verified `noop=true` retry, a
 separate source-App job captures and rechecks the trusted current dispatch
 context before minting a source-repository-only `actions:write` token. It
-dispatches `homebrew-tap.yml` at `main` with the validated tag through API
+dispatches `dispatch.homebrew-tap.yml` at `main` with the validated tag through API
 `2026-03-10` and consumes the returned positive `workflow_run_id`. It never
 searches for a run. A separate `GITHUB_TOKEN` step with `actions:read` and
 `checks:read` runs pinned `gh 2.108.0` `run watch --exit-status` on that exact

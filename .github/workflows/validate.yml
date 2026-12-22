@@ -1,32 +1,12 @@
-name: Validate & Index
+name: Validate
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      operation:
-        description: Release operation to run
-        required: false
-        default: prepare
-        type: choice
-        options:
-          - prepare
-          - promote
-      source_run_id:
-        description: Original validated run ID for promote
-        required: false
-        default: ''
-        type: string
-      signed_artifact_id:
-        description: Retained signed artifact ID for promote
-        required: false
-        default: ''
-        type: string
+  workflow_call:
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   policy:
@@ -75,153 +55,61 @@ jobs:
             --repository "$GITHUB_REPOSITORY" \
             --output "$GITHUB_OUTPUT"
 
-  python-quality:
+  go-quality:
+    name: Go quality
     needs: policy
     if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-go.yml
+    with:
+      selected: true
+      go_version: '1.27.5'
+
+  markdown-quality:
+    name: Markdown quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-markdown.yml
+    with:
+      selected: true
+
+  python-quality:
+    name: Python quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/shared.quality-python.yml
     with:
       selected: true
       python_version: '3.12'
 
-  core-quality:
-    name: Core quality
+  static-quality:
+    name: Static quality
     needs: policy
     if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+    uses: ./.github/workflows/shared.quality-static.yml
+    with:
+      selected: true
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5'
-          cache: false
-
-      - name: Install just
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - name: Install rumdl
-        uses: rvben/rumdl@237760b9734bb27a55594226f9a5aa91eeb33d90 # v0.4.2
-        with:
-          version: '0.4.2'
-          install-only: true
-
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16.0
-          install-mode: binary
-          only-new-issues: false
-          skip-cache: true
-
-      - name: Check Go formatting
-        run: test -z "$(gofmt -l cmd internal schemas test)"
-
-      - name: Vet Go packages
-        run: go vet ./...
-
-      - name: Build Chameleon CLI
-        run: just build
-
-      - name: Run Go tests
-        run: just test
-
-      - name: Prepare pinned deadcode
-        run: |
-          root="$GITHUB_WORKSPACE"
-          state="$root/.tools/go-state"
-          mkdir -p "$root/.tools/bin" "$state"/{home,xdg-config,xdg-cache,xdg-data,xdg-state,gopath,gocache,gomodcache,tmp}
-          go_bin="$(command -v go)"
-          go_dir="${go_bin%/*}"
-          env -i \
-            PATH="$go_dir:/usr/bin:/bin" \
-            HOME="$state/home" \
-            XDG_CONFIG_HOME="$state/xdg-config" \
-            XDG_CACHE_HOME="$state/xdg-cache" \
-            XDG_DATA_HOME="$state/xdg-data" \
-            XDG_STATE_HOME="$state/xdg-state" \
-            TMPDIR="$state/tmp" \
-            GOPATH="$state/gopath" \
-            GOCACHE="$state/gocache" \
-            GOMODCACHE="$state/gomodcache" \
-            GOTMPDIR="$state/tmp" \
-            GOENV=off \
-            GOTOOLCHAIN=local \
-            GOWORK=off \
-            GO111MODULE=on \
-            CGO_ENABLED=0 \
-            LC_ALL=C \
-            "$go_bin" telemetry off
-          grep -Eq '^off( [0-9]{4}-[0-9]{2}-[0-9]{2})?$' "$state/xdg-config/go/telemetry/mode"
-          env -i \
-            PATH="$go_dir:/usr/bin:/bin" \
-            HOME="$state/home" \
-            XDG_CONFIG_HOME="$state/xdg-config" \
-            XDG_CACHE_HOME="$state/xdg-cache" \
-            XDG_DATA_HOME="$state/xdg-data" \
-            XDG_STATE_HOME="$state/xdg-state" \
-            TMPDIR="$state/tmp" \
-            GOPATH="$state/gopath" \
-            GOCACHE="$state/gocache" \
-            GOMODCACHE="$state/gomodcache" \
-            GOTMPDIR="$state/tmp" \
-            GOBIN="$root/.tools/bin" \
-            GOENV=off \
-            GOTOOLCHAIN=local \
-            GOWORK=off \
-            GO111MODULE=on \
-            CGO_ENABLED=0 \
-            GOPROXY=https://proxy.golang.org \
-            GOSUMDB=sum.golang.org \
-            LC_ALL=C \
-            "$go_bin" install golang.org/x/tools/cmd/deadcode@v0.54.0
-
-      - name: Check Go deadcode reachability
-        run: just lint-deadcode
-
-      - name: Lint Markdown
-        run: just lint-markdown
-
-      - name: Pull pinned Python 3.12 test image
-        run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
-
-      - name: Run verifier and installer tests in disposable Docker
-        run: |
-          root="$(go env GOROOT)"
-          docker run --rm --pull=never --network=none --read-only \
-            --cap-drop=ALL --security-opt=no-new-privileges \
-            --pids-limit=256 --memory=2g --user=65534:65534 \
-            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
-            -e HOME=/tmp/home \
-            -e XDG_CONFIG_HOME=/tmp/config \
-            -e XDG_DATA_HOME=/tmp/data \
-            -e XDG_CACHE_HOME=/tmp/cache \
-            -e XDG_STATE_HOME=/tmp/state \
-            -e GNUPGHOME=/tmp/gnupg \
-            -e TMPDIR=/tmp \
-            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
-            -e GOROOT=/opt/go \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            --mount "type=bind,source=$PWD,target=/src,readonly" \
-            --mount "type=bind,source=$root,target=/opt/go,readonly" \
-            --workdir /src \
-            --entrypoint /bin/sh \
-            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
-            -c 'set -eu
-          [ "$(id -u)" = 65534 ]
-          [ ! -e /var/run/docker.sock ]
-          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$GNUPGHOME"
-          chmod 700 "$HOME" "$GNUPGHOME"
-          sh -n install.sh
-          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v'
+  release-verifier-integration:
+    name: Release verifier integration
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.integration-release-verifier.yml
+    with:
+      selected: true
+      go_version: '1.27.5'
 
   sast:
+    name: SAST
     needs: policy
     if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
@@ -232,8 +120,11 @@ jobs:
   validate:
     needs:
       - policy
-      - core-quality
+      - go-quality
+      - markdown-quality
       - python-quality
+      - static-quality
+      - release-verifier-integration
       - sast
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -255,42 +146,33 @@ jobs:
       - name: Require full validation successes
         if: ${{ needs.policy.outputs.metadata_only == 'false' }}
         env:
-          CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
+          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
+          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
           PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
+          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
           SAST_RESULT: ${{ needs.sast.result }}
         run: |
-          test "$CORE_QUALITY_RESULT" = "success"
+          test "$GO_QUALITY_RESULT" = "success"
+          test "$MARKDOWN_QUALITY_RESULT" = "success"
           test "$PYTHON_QUALITY_RESULT" = "success"
+          test "$STATIC_QUALITY_RESULT" = "success"
+          test "$RELEASE_VERIFIER_RESULT" = "success"
           test "$SAST_RESULT" = "success"
 
       - name: Require metadata validation skips
         if: ${{ needs.policy.outputs.metadata_only == 'true' }}
         env:
-          CORE_QUALITY_RESULT: ${{ needs.core-quality.result }}
+          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
+          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
           PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
+          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
           SAST_RESULT: ${{ needs.sast.result }}
         run: |
-          test "$CORE_QUALITY_RESULT" = "skipped"
+          test "$GO_QUALITY_RESULT" = "skipped"
+          test "$MARKDOWN_QUALITY_RESULT" = "skipped"
           test "$PYTHON_QUALITY_RESULT" = "skipped"
+          test "$STATIC_QUALITY_RESULT" = "skipped"
+          test "$RELEASE_VERIFIER_RESULT" = "skipped"
           test "$SAST_RESULT" = "skipped"
-
-  release:
-    name: Release lane
-    needs: validate
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'soulcodex/chameleon' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' && needs.validate.result == 'success' }}
-    concurrency:
-      group: chameleon-release-lane
-      cancel-in-progress: false
-    permissions:
-      actions: read
-      checks: read
-      contents: write
-    uses: ./.github/workflows/release.yml
-    with:
-      operation: ${{ inputs.operation || 'prepare' }}
-      source_run_id: ${{ inputs.source_run_id || '' }}
-      signed_artifact_id: ${{ inputs.signed_artifact_id || '' }}
-    secrets:
-      CHAMELEON_RELEASE_APP_PRIVATE_KEY: ${{ secrets.CHAMELEON_AUTOMATION_APP_PRIVATE_KEY }}
-      CHAMELEON_GPG_SIGNING_KEY: ${{ secrets.CHAMELEON_GPG_SIGNING_KEY }}
-      CHAMELEON_GPG_PASSPHRASE: ${{ secrets.CHAMELEON_GPG_PASSPHRASE }}

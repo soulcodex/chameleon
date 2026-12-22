@@ -248,11 +248,12 @@ source shape, and native lint probes are disposable.
 
 ## CI mapping
 
-Unfiltered PR/main triggers run required fail-closed `validate`. `policy` runs first: absent or
-disabled `vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED` and push/main select full validation without
-any PR helper. Opt-in stays unset until later external trust-root gates. An opted-in PR checks out
-only `event.pull_request.base.sha` into `trusted-base` (`persist-credentials:false`), uses Python
-3.12 and step-scoped read-only `GITHUB_TOKEN`, and never loads PR modules or App/release secrets.
+`Validate` runs required fail-closed on unfiltered PRs and is called by `Release` on `main` pushes
+and manual dispatch. `policy` runs first: absent or disabled
+`vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED` and non-PR events select full validation without any PR
+helper. Opt-in stays unset until later external trust-root gates. An opted-in PR checks out only
+`event.pull_request.base.sha` into `trusted-base` (`persist-credentials:false`), uses Python 3.12
+and step-scoped read-only `GITHUB_TOKEN`, and never loads PR modules or App/release secrets.
 `release_policy.py` pins bot 369084751/`chameleon-s-automation[bot]`/`Bot`, repository
 `soulcodex/chameleon`, base `main`, branch `release-please--branches--main`, open same-repo PR,
 event/API repo/head/base/author agreement, complete `per_page=100` paginated files with explicit
@@ -263,7 +264,7 @@ root stable `X.Y.Z`), added/modified regular `CHANGELOG.md`, and optional modifi
 and one marked `DEFAULT_VERSION="vX.Y.Z"` line matching head manifest, with only that literal
 change allowed. Other paths, renames, links, submodules, mode drift, or installer bytes select
 full. API, pagination, tree/blob, or drift failures exit nonzero. `metadata_only=true` requires
-all three normal jobs `skipped`, `false` requires all three `success`, and policy success plus exact
+all six normal callers `skipped`, `false` requires all six `success`, and policy success plus exact
 event head binding is always required.
 
 `release_policy.py` and its HTTP/JSON modules own that read-only snapshot as one
@@ -271,19 +272,18 @@ bounded transaction: response-dependent pagination, immutable commit/tree/blob
 admission and before/after PR agreement. Independent fixed CLI captures alone
 cannot prove the snapshot.
 
-`core-quality` runs pinned setup-go 1.27.5, golangci-lint 2.16.0 action, just
-1.59.0 and rumdl 0.4.2. `just test` prepares product public modules. A private
-owned-state Go install prepares deadcode v0.54.0. `just lint-deadcode` runs
-once, `just lint-markdown` runs, and `ci/release` unittests run with
-`sh -n install.sh` in pinned Python 3.12 Docker (read-only Go 1.27.5 and
-prepared public inputs, network none, UID 65534, read-only source, dropped
-capabilities, no-new-privileges, container-owned HOME/XDG/GPG/cache).
-`python-quality` calls shared Python 3.12 once. `sast` calls reusable `sast.yml`
-once with blocking ShellCheck 0.12.0 style/external-sources on tracked `*.sh`,
-actionlint 1.7.12 on all workflows, and govulncheck 1.11.0 text/symbol on Go
-1.27.5. Semgrep 1.117.0 and secret-only Trivy pin 0.36.0 stay advisory with
-non-blocking SARIF upload. `validate` runs `always()` and rejects failed,
-cancelled, skipped, missing or unexpected results.
+`Validate` calls reusable Go, Markdown, Python, static and release-verifier workflows once each,
+plus `sast.yml`. `shared.quality-go.yml` runs the pinned Go format, vet, golangci-lint, build,
+`just test` and deadcode gates once; `shared.quality-markdown.yml` runs just 1.59.0, rumdl 0.4.2 and
+`just lint-markdown`; `shared.quality-python.yml` runs Python 3.12; `shared.quality-static.yml` runs
+ShellCheck 0.12.0 style/external-sources on tracked `*.sh` and actionlint 1.7.12 on all workflows.
+`shared.integration-release-verifier.yml` prepares public Go modules, then runs `sh -n install.sh`
+and `ci/release` unittests in pinned Python 3.12 Docker (read-only Go 1.27.5 and prepared modules,
+no network, UID 65534, read-only source, dropped capabilities, no-new-privileges, owned
+HOME/XDG/GPG/cache). `sast.yml` keeps govulncheck 1.11.0 on Go 1.27.5 and advisory Semgrep 1.117.0
+and secret-only Trivy 0.36.0 SARIF uploads; its schedule also calls shared static quality, while
+normal validation calls shared static once and SAST scanners once. `validate` runs `always()` and
+rejects failed, cancelled, skipped, missing or unexpected results.
 
 `release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0,
 component-free v tag, draft and only `install.sh` generic extra-file.
