@@ -46,9 +46,8 @@ type TargetRootState struct {
 	MissingDirectories []string
 }
 
-// ConfinedPathRead reports one generic confined path read and its missing directory chain.
+// ConfinedPathRead reports one generic confined path read.
 type ConfinedPathRead struct {
-	Snapshot           change.Snapshot
-	MissingDirectories []string
-	InvalidPath        bool
+	Snapshot    change.Snapshot
+	InvalidPath bool
 }

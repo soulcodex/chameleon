@@ -23,12 +23,11 @@ type ReadStore interface {
 	ReadConfinedPath(ctx context.Context, rootPath, relative string) (source.ConfinedPathRead, error)
 }
 
-// receiptState reports one confined ownership receipt read and its missing directory chain.
+// receiptState reports one confined ownership receipt read.
 type receiptState struct {
 	Path        string
 	InvalidPath bool
 	snapshot    change.Snapshot
-	MissingDirs []string
 }
 
 func resolveTarget(cwd string, selection source.TargetSelection) (string, error) {
@@ -83,8 +82,7 @@ func readReceipt(
 		return receiptState{Path: path, InvalidPath: true}, nil
 	}
 	return receiptState{
-		Path:        path,
-		snapshot:    read.Snapshot,
-		MissingDirs: append([]string(nil), read.MissingDirectories...),
+		Path:     path,
+		snapshot: read.Snapshot,
 	}, nil
 }

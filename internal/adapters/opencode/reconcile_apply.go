@@ -140,38 +140,21 @@ func applyConfigFindings(input reconcileInput, config *configFile) []diagnostic.
 	for _, entry := range input.ownershipReceipt.MCPServers {
 		owned[mcpEntryID(entry.Path)] = true
 	}
-	unownedDesired := make([]mcpValue, 0)
+	unownedIDs := make([]string, 0)
 	for _, server := range input.Desired.MCPServers {
 		if !owned[string(server.ID)] {
-			unownedDesired = append(unownedDesired, server)
+			unownedIDs = append(unownedIDs, string(server.ID))
 		}
 	}
-	if len(unownedDesired) == 0 {
+	if len(unownedIDs) == 0 {
 		return findings
 	}
-	state, mcpFindings := inspectMCPState(config, true)
+	state, mcpFindings := inspectMCPState(config)
 	findings = append(findings, mcpFindings...)
 	if len(mcpFindings) > 0 {
 		return findings
 	}
-	for _, server := range unownedDesired {
-		id := string(server.ID)
-		if legacyMCPCollision(state, id) {
-			findings = append(findings, targetError(
-				codeCollision, configKey(config.filename, "mcp."+id),
-				messageCollision, fixCollision,
-			))
-		}
-		if state.ServersFound {
-			if _, exists := state.ServersEntries[id]; exists {
-				findings = append(findings, targetError(
-					codeCollision, configKey(config.filename, "mcp.servers."+id),
-					messageCollision, fixCollision,
-				))
-			}
-		}
-	}
-	return findings
+	return append(findings, unownedMCPCollisionFindings(config, state, unownedIDs)...)
 }
 
 func dedupeFindings(findings []diagnostic.Diagnostic) []diagnostic.Diagnostic {

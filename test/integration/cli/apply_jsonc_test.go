@@ -32,6 +32,20 @@ const preserveConfigJSONC = `{
 }
 `
 
+const preserveMCPOnlyConfigJSONC = `{
+  // keep mcp root comment
+  "$schema": "https://example.invalid/mcp-schema.json", // keep schema annotation
+  "unrelated_number": 111222333444555666777888999000,
+  "mcp": {
+    // preserve legacy unique sibling
+    "legacy-other": {"type":"local","command":["y"],"custom_number": 98765432109876543210},
+    // preserve raw timeout number
+    "timeout": 456789012345678901234567890,
+    // keep trailing note
+  },
+}
+`
+
 func TestApplyPreservesSharedJSONCUnownedDataAndDetectsOwnedDrift(t *testing.T) {
 	f := newSyncFixture(t)
 	targetRel := "jsonc-target"
@@ -163,6 +177,64 @@ func TestApplyPreservesSemanticallyEqualReceiptBytesAndMode(t *testing.T) {
 	infoAfter, err := os.Lstat(receiptPath)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o640), infoAfter.Mode().Perm())
+}
+
+func TestApplyInsertsManagedMCPIntoExistingObjectPreservingRawJSONC(t *testing.T) {
+	f := newSyncFixture(t)
+	targetRel := "jsonc-mcp-object-target"
+	target := filepath.Join(f.work, targetRel)
+	configPath := filepath.Join(target, syncNativeConfigName)
+	writeFile(t, configPath, preserveMCPOnlyConfigJSONC)
+	require.NoError(t, os.Chmod(configPath, 0o600))
+
+	code, stdout, stderr := f.run(
+		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
+	)
+	require.Equal(t, 0, code, applyExitFormat, code, stdout, stderr)
+	config := readFile(t, configPath)
+	info, err := os.Lstat(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "shared mcp configuration mode was not preserved")
+	for _, snippet := range []string{
+		"// keep mcp root comment",
+		"// keep schema annotation",
+		`"unrelated_number": 111222333444555666777888999000`,
+		"// preserve legacy unique sibling",
+		`"legacy-other": {"type":"local","command":["y"],"custom_number": 98765432109876543210}`,
+		"// preserve raw timeout number",
+		`"timeout": 456789012345678901234567890`,
+		"// keep trailing note",
+	} {
+		assert.Contains(t, config, snippet)
+	}
+	var document map[string]any
+	require.NoError(t, json.Unmarshal(standardizeJSONC(t, config), &document))
+	instructions, ok := document["instructions"].([]any)
+	require.True(t, ok)
+	require.Len(t, instructions, 1)
+	assert.Equal(t, filepath.ToSlash(filepath.Join(target, syncChameleonName, syncHarnessFolder, testAgentsFile)), instructions[0])
+	servers := syncConfigServers(t, document)
+	assert.Contains(t, servers, applyLocalTool)
+	assert.Contains(t, servers, applyRemoteTool)
+	mcp, ok := document["mcp"].(map[string]any)
+	require.True(t, ok)
+	assert.Contains(t, mcp, "legacy-other")
+
+	beforeRoot := treeSnapshot(t, f.root)
+	beforeTarget := treeSnapshot(t, target)
+	for _, command := range []string{testCheck, testDoctorName} {
+		code, stdout, stderr = f.run(command, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel)
+		require.Equal(t, 0, code, "%s exit=%d stdout=%q stderr=%q", command, code, stdout, stderr)
+		assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), testChangedHarness, command)
+		assert.Equal(t, beforeTarget, treeSnapshot(t, target), testChangedTarget, command)
+	}
+	code, stdout, stderr = f.run(
+		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
+	)
+	require.Equal(t, 0, code, "mcp repeat apply exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	assert.Contains(t, stdout, syncProposedZero)
+	assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "repeat apply changed harness, receipt or backing")
+	assert.Equal(t, beforeTarget, treeSnapshot(t, target), "repeat apply rewrote shared config")
 }
 
 func standardizeJSONC(t *testing.T, raw string) []byte {

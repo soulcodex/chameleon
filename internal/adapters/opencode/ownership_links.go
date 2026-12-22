@@ -123,52 +123,11 @@ func verifyLinkedOwnership(
 		}
 		snapshots[file.Path] = change.Snapshot{Exists: true, Symlink: true, LinkTarget: target}
 	}
-	for _, directory := range receipt.Directories {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
-		if directory.Path != "" {
-			conflict, err := parentPathConflict(reader, directory.Path)
-			if err != nil {
-				return nil, nil, err
-			}
-			if conflict {
-				findings = append(findings, pathConflictFinding(directory.Path))
-				continue
-			}
-		}
-		info, err := reader.Lstat(directory.Path)
-		if err != nil {
-			if isEscape(err) {
-				findings = append(findings, pathConflictFinding(directory.Path))
-				continue
-			}
-			return nil, nil, err
-		}
-		if !info.Exists {
-			findings = append(findings, ownedMissingFinding(directory.Path))
-			continue
-		}
-		if info.IsSymlink || !info.IsDir {
-			findings = append(findings, pathConflictFinding(directory.Path))
-			continue
-		}
-		if info.Mode.Perm() != directory.Mode {
-			findings = append(findings, ownedModifiedFinding(directory.Path))
-		}
-	}
-	casePaths := make([]string, 0, len(receipt.Files)+len(receipt.Directories))
-	for _, file := range receipt.Files {
-		casePaths = append(casePaths, file.Path)
-	}
-	for _, directory := range receipt.Directories {
-		casePaths = append(casePaths, directory.Path)
-	}
-	caseFindings, err := checkCaseCollisions(reader, casePaths)
+	directoryFindings, err := verifyReceiptDirectoriesAndCase(ctx, reader, receipt)
 	if err != nil {
 		return nil, nil, err
 	}
-	findings = append(findings, caseFindings...)
+	findings = append(findings, directoryFindings...)
 	return snapshots, findings, nil
 }
 

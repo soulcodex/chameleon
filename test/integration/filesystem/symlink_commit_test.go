@@ -70,7 +70,6 @@ func TestCommitSymlinkCreateReplaceRemoveAndExternalSentinel(t *testing.T) {
 	assert.Empty(t, outcome.Failed)
 	assert.Equal(t, external, symlinkTargetFS(t, filepath.Join(root, symlinkSkillsDir, symlinkRegularFileName)))
 	assert.Equal(t, symlinkExternalSentinel, readFS(t, external))
-	assert.Equal(t, external, symlinkTargetFS(t, filepath.Join(root, symlinkSkillsDir, symlinkRegularFileName)))
 	link = filepath.Join(root, symlinkAgentsDir, "architect.md")
 	assert.Equal(t, os.FileMode(0o644), modeFS(t, link, false))
 	assert.Equal(t, "NEW_TARGET\n", readFS(t, link))

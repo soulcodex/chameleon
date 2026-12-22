@@ -12,7 +12,6 @@ import (
 
 // desiredRefs is the lightweight ownership identity needed to detect pre-apply selected-root collisions read-only.
 type desiredRefs struct {
-	Profile      string
 	AgentIDs     []string
 	SkillIDs     []string
 	MCPServerIDs []harness.PortableID
@@ -56,7 +55,6 @@ func desiredFromSnapshot(snapshot check.Snapshot) (desiredRefs, bool) {
 	if !skilldomain.IsUnconfigured(skills) {
 		selection, findings := skilldomain.SelectProfile(skills, nil)
 		if !diagnostic.HasErrors(findings) {
-			refs.Profile = string(selection.Profile)
 			seen := make(map[string]bool, len(selection.Entries))
 			for _, entry := range selection.Entries {
 				if !seen[string(entry.ID)] {

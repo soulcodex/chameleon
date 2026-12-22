@@ -77,7 +77,7 @@ func (m *Mutator) OpenConfinedRoot(ctx context.Context, root string) (source.Roo
 	return &confinedRootReader{root: opened}, nil
 }
 
-// ReadConfinedPath reads one confined relative path below an existing root without following state links.
+// ReadConfinedPath reads and classifies one confined relative path below an existing root without following state links.
 func (m *Mutator) ReadConfinedPath(
 	ctx context.Context,
 	rootPath string,
@@ -90,7 +90,7 @@ func (m *Mutator) ReadConfinedPath(
 	if !ok {
 		return source.ConfinedPathRead{InvalidPath: true}, nil
 	}
-	result := source.ConfinedPathRead{MissingDirectories: make([]string, 0)}
+	result := source.ConfinedPathRead{}
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
 		return source.ConfinedPathRead{}, safeError("open selected source root", err)
@@ -103,9 +103,6 @@ func (m *Mutator) ReadConfinedPath(
 		info, err := root.Lstat(current)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-				for position := index; position < len(parts)-1; position++ {
-					result.MissingDirectories = append(result.MissingDirectories, strings.Join(parts[:position+1], "/"))
-				}
 				return result, nil
 			}
 			return source.ConfinedPathRead{}, safeError("inspect confined path", err)

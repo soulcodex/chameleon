@@ -212,3 +212,39 @@ func TestApplyRefusesReservedMCPServerShapesAndUnmanagedOwnedKeys(t *testing.T) 
 		})
 	}
 }
+
+func TestApplyRefusesReceiptOwnedLegacyMCPSiblingCollision(t *testing.T) {
+	f := newSyncFixture(t)
+	targetRel := "receipt-legacy-mcp-target"
+	target := filepath.Join(f.work, targetRel)
+	code, stdout, stderr := f.run(
+		testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel,
+	)
+	require.Equal(t, 0, code, applyInitialExitFormat, code, stdout, stderr)
+	writeFile(t, filepath.Join(target, applyUnrelatedPath), applyUnrelatedFile)
+	require.NoError(t, os.Chmod(filepath.Join(target, applyUnrelatedPath), 0o600))
+	configPath := filepath.Join(target, syncNativeConfigName)
+	config := readFile(t, configPath)
+	updated := strings.Replace(
+		config,
+		`"mcp": {`,
+		"\"mcp\": {\n    \"local-tool\": {\"type\":\"local\",\"command\":[\"x\"]},",
+		1,
+	)
+	require.NotEqual(t, config, updated)
+	require.NoError(t, os.WriteFile(configPath, []byte(updated), 0o600))
+	beforeRoot := treeSnapshot(t, f.root)
+	beforeTarget := rawTreeSnapshot(t, target)
+	for _, args := range [][]string{
+		{testCheck, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+		{testDoctorName, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+		{testSyncCommand, applyFlag, testRootFlag, syncHarnessDir, applyConfigDirFlag, targetRel},
+	} {
+		code, stdout, stderr = f.run(args...)
+		require.Equal(t, 1, code, applyLoopExitFormat, args, code, stdout, stderr)
+		assert.Contains(t, stdout, applyCollisionFinding)
+		assert.Contains(t, stdout, "native/opencode/opencode.jsonc#mcp.local-tool")
+		assert.Equal(t, beforeRoot, treeSnapshot(t, f.root), "%v changed harness, receipt or backing", args)
+		assert.Equal(t, beforeTarget, rawTreeSnapshot(t, target), "%v changed target or unrelated bytes", args)
+	}
+}

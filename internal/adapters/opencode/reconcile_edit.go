@@ -80,7 +80,7 @@ func editMCP(
 	sort.Strings(stale)
 	current := config
 	for _, id := range stale {
-		state, findings := inspectMCPState(current, true)
+		state, findings := inspectMCPState(current)
 		if len(findings) > 0 {
 			return current.raw, findings, nil
 		}
@@ -105,7 +105,7 @@ func editMCP(
 	sort.Strings(desiredIDs)
 	for _, id := range desiredIDs {
 		value := desiredValues[id]
-		state, findings := inspectMCPState(current, true)
+		state, findings := inspectMCPState(current)
 		if len(findings) > 0 {
 			return current.raw, findings, nil
 		}
@@ -179,7 +179,7 @@ func insertUnownedMCP(
 			return nil, nil, err
 		}
 		current = next
-		state, _ = inspectMCPState(current, true)
+		state, _ = inspectMCPState(current)
 	}
 	if !state.ServersFound {
 		entry, found := current.member(fieldMCP)
@@ -196,7 +196,7 @@ func insertUnownedMCP(
 			return nil, nil, err
 		}
 		current = next
-		state, _ = inspectMCPState(current, true)
+		state, _ = inspectMCPState(current)
 	}
 	if !state.ServersFound || state.ServersObject == nil {
 		return nil, nil, errInvalidEditedConfig
@@ -255,7 +255,7 @@ func finalizeApplyConfig(
 	}
 	result.MCPServers = make([]receiptMCP, 0, len(desired.MCPServers))
 	if len(desired.MCPServers) > 0 {
-		state, mcpFindings := inspectMCPState(config, true)
+		state, mcpFindings := inspectMCPState(config)
 		findings = append(findings, mcpFindings...)
 		if len(mcpFindings) == 0 {
 			for _, server := range desired.MCPServers {

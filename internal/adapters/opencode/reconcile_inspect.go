@@ -113,7 +113,7 @@ func verifyReceiptMCP(config *configFile, receipt ownershipReceipt) []diagnostic
 	if len(receipt.MCPServers) == 0 {
 		return nil
 	}
-	state, mcpFindings := inspectMCPState(config, true)
+	state, mcpFindings := inspectMCPState(config)
 	if len(mcpFindings) > 0 {
 		return mcpFindings
 	}
@@ -166,26 +166,15 @@ func verifyDesiredConfig(targetRoot string, config *configFile, desired desiredR
 	if len(desired.MCPServerIDs) == 0 {
 		return findings
 	}
-	state, mcpFindings := inspectMCPState(config, true)
+	state, mcpFindings := inspectMCPState(config)
 	findings = append(findings, mcpFindings...)
 	if len(mcpFindings) > 0 {
 		return findings
 	}
+	ids := make([]string, 0, len(desired.MCPServerIDs))
 	for _, id := range desired.MCPServerIDs {
-		if legacyMCPCollision(state, string(id)) {
-			findings = append(findings, targetError(
-				codeCollision, configKey(config.filename, "mcp."+string(id)),
-				messageCollision, fixCollision,
-			))
-		}
-		if state.ServersFound {
-			if _, exists := state.ServersEntries[string(id)]; exists {
-				findings = append(findings, targetError(
-					codeCollision, configKey(config.filename, "mcp.servers."+string(id)),
-					messageCollision, fixCollision,
-				))
-			}
-		}
+		ids = append(ids, string(id))
 	}
+	findings = append(findings, unownedMCPCollisionFindings(config, state, ids)...)
 	return findings
 }

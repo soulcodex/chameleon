@@ -50,11 +50,9 @@ func layoutFromRendered(rendered synchronize.RenderResult, config *renderedConfi
 	}
 	files := make([]desiredFile, 0, len(fileMap))
 	for path, file := range fileMap {
-		mode := change.FileModeRegular
-		if file.Executable {
-			mode = change.FileModeExecutable
-		}
-		files = append(files, desiredFile{Path: path, Data: file.Data, Mode: mode})
+		files = append(files, desiredFile{
+			Path: path, Data: file.Data, Mode: change.DesiredFileMode(file.Executable),
+		})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return desiredLayout{

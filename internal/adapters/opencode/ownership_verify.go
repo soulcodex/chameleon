@@ -65,14 +65,29 @@ func verifyOwned(ctx context.Context, reader source.RootReader, receipt ownershi
 			findings = append(findings, ownedModifiedFinding(file.Path))
 		}
 	}
+	directoryFindings, err := verifyReceiptDirectoriesAndCase(ctx, reader, receipt)
+	if err != nil {
+		return nil, nil, err
+	}
+	findings = append(findings, directoryFindings...)
+	return snapshots, findings, nil
+}
+
+// verifyReceiptDirectoriesAndCase checks receipt-owned directory types, modes and case identity read-only.
+func verifyReceiptDirectoriesAndCase(
+	ctx context.Context,
+	reader source.RootReader,
+	receipt ownershipReceipt,
+) ([]diagnostic.Diagnostic, error) {
+	findings := make([]diagnostic.Diagnostic, 0)
 	for _, directory := range receipt.Directories {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if directory.Path != "" {
 			conflict, err := parentPathConflict(reader, directory.Path)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if conflict {
 				findings = append(findings, pathConflictFinding(directory.Path))
@@ -85,7 +100,7 @@ func verifyOwned(ctx context.Context, reader source.RootReader, receipt ownershi
 				findings = append(findings, pathConflictFinding(directory.Path))
 				continue
 			}
-			return nil, nil, err
+			return nil, err
 		}
 		if !info.Exists {
 			findings = append(findings, ownedMissingFinding(directory.Path))
@@ -108,10 +123,10 @@ func verifyOwned(ctx context.Context, reader source.RootReader, receipt ownershi
 	}
 	caseFindings, err := checkCaseCollisions(reader, casePaths)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	findings = append(findings, caseFindings...)
-	return snapshots, findings, nil
+	return findings, nil
 }
 
 // validateManagedTree reports unknown entries inside fully managed guidance and skill payload trees.
