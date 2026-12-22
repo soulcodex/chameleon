@@ -166,6 +166,16 @@ current main SHA with the retained source. The promote job then:
    non-draft state, matching tag and source, and the same asset IDs. An already
    published exact same identity is a verified no-op on retry. Any drift stops.
 
+In both transfer and promote, `release_lane.py publish` delegates to
+`release_lane_transitions.py`. It owns ID-bound missing-only uploads, immediate
+source/tag/draft refresh, existing-asset preservation, readback and the
+retained-byte no-op plus public partial failure identifiers. Fixed upload or
+`PATCH` commands cannot preserve existing assets, avoid tag-addressed or
+clobbered uploads, or implement missing-only retry. The surviving release and
+Homebrew adapters use `github_cli.py` as their shared transport for scrubbed
+tokens, fixed host/API, bounded JSON or binary streaming and incomplete-file
+cleanup. It is not a separate workflow entrypoint.
+
 ## Homebrew completion
 
 The promotion job remains App-free and signing-free. After a successful
@@ -213,6 +223,15 @@ a no-op success. A skipped mandatory update cannot show green, so a disabled,
 invalid or failed Homebrew path remains visibly incomplete and fails the
 release workflow.
 
+`homebrew_release.py` with `homebrew_github.py` owns that bounded published
+snapshot and exact asset-ID acquisition, including before/after identity
+agreement, retained-byte receipt, incomplete-download cleanup, private staging
+and one rename. Fixed download steps cannot enforce that acquisition contract.
+`homebrew_publish.py` with `homebrew_tap_github.py` owns branch/PR recovery,
+original-run identity, unrelated-main preservation, exact-head squash and
+readback, and public partial IDs. Fixed Git, PR or merge commands cannot
+reconcile observed run or branch state without unsafe clobber or rollback.
+
 ## Retained layout and verification
 
 Artifact root contains only `bundle/` and `identity.json`. Unsigned `bundle/`
@@ -233,6 +252,18 @@ python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha SHA
 `smoke.py` runs only inside the pinned isolated Linux Docker environment and
 verifies the real matching-architecture release binary's version output, generic
 `init`/`check`, and generated manifest release-tag schema header.
+
+The shared verifier helpers own local contracts that fixed commands cannot.
+`release_gpg.py` serves bundle and Homebrew verifiers with pinned
+public-certificate validation, temporary public-keyring check and signature
+verification, unconditional cleanup and no private key or network.
+`release_buildinfo.py` with `release_archive.py` owns safe per-target archive
+extraction and cleanup plus offline non-executing `go version -m` source,
+target and module predicates, so producer verification does not grow a
+workflow-owned extraction loop. `smoke.py` owns its matching-architecture
+`version`/`init`/`check`/release-schema CLI journey and temporary harness
+cleanup. Docker isolation and network or root restrictions come from workflow
+caller flags, not its UID and socket checks alone.
 
 ## Recovery and conflict handling
 

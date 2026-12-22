@@ -266,6 +266,11 @@ full. API, pagination, tree/blob, or drift failures exit nonzero. `metadata_only
 all three normal jobs `skipped`, `false` requires all three `success`, and policy success plus exact
 event head binding is always required.
 
+`release_policy.py` and its HTTP/JSON modules own that read-only snapshot as one
+bounded transaction: response-dependent pagination, immutable commit/tree/blob
+admission and before/after PR agreement. Independent fixed CLI captures alone
+cannot prove the snapshot.
+
 `core-quality` runs pinned setup-go 1.27.5, golangci-lint 2.16.0 action, just
 1.59.0 and rumdl 0.4.2. `just test` prepares product public modules. A private
 owned-state Go install prepares deadcode v0.54.0. `just lint-deadcode` runs
