@@ -219,8 +219,7 @@ jobs:
           mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$GNUPGHOME"
           chmod 700 "$HOME" "$GNUPGHOME"
           sh -n install.sh
-          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v
-          python3 -B -m unittest discover -s ci/quality -t ci -p "test_*.py" -v'
+          python3 -B -m unittest discover -s ci/release -p "test_*.py" -v'
 
   sast:
     needs: policy

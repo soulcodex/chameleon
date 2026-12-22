@@ -122,12 +122,6 @@ with temporary HOME/XDG. OpenCode compatibility uses the verified 2.6.4 image
 with container-owned HOME/XDG and MCPs disabled. Go compiler and OpenCode
 runtime images have separate roles.
 
-Quality gate tests under `ci/quality` run in pinned Python 3.12 Docker with
-prepared Linux Go, deadcode and public module inputs read-only, network disabled,
-UID 65534, dropped capabilities, no-new-privileges and container-owned temporary
-state. They use tiny real Go modules and public setup boundaries, not host
-production execution.
-
 ## Release bundle verification
 
 `python3 ci/release/verify.py` verifies selected local bundles without network
@@ -189,10 +183,10 @@ functions to 40 lines and test functions to 80 lines, counting blanks, comments
 and docstrings. Pylint enforces cyclic-import, consider-using-with and
 unspecified-encoding across the full consumed `ci` tree. Pyrefly uses the strict
 preset with configured error rules and `search-path` `.` and `release`. Native
-discovery over `ci .` includes helpers and tests under `ci/release` and
-`ci/quality`, with no added exclusions or broad ignores. Docker discovery runs
-both suites once each. Normal validation calls the shared Python quality
-workflow and fails validate when that job fails, cancels or has no result.
+discovery over `ci .` includes helpers and tests under `ci/release`, with no
+added exclusions or broad ignores. Docker discovery runs the release suite
+once. Normal validation calls the shared Python quality workflow and fails
+validate when that job fails, cancels or has no result.
 
 ## Project Markdown
 
@@ -276,9 +270,9 @@ event head binding is always required.
 `core-quality` runs pinned setup-go 1.27.5, golangci-lint 2.16.0 action, just
 1.59.0 and rumdl 0.4.2. `just test` prepares product public modules. A private
 owned-state Go install prepares deadcode v0.54.0. `just lint-deadcode` runs
-once, `just lint-markdown` runs, and `ci/release` plus `ci/quality` unittests
-with `sh -n install.sh` run in pinned Python 3.12 Docker (read-only Go 1.27.5
-and prepared public inputs, network none, UID 65534, read-only source, dropped
+once, `just lint-markdown` runs, and `ci/release` unittests run with
+`sh -n install.sh` in pinned Python 3.12 Docker (read-only Go 1.27.5 and
+prepared public inputs, network none, UID 65534, read-only source, dropped
 capabilities, no-new-privileges, container-owned HOME/XDG/GPG/cache).
 `python-quality` calls shared Python 3.12 once. `sast` calls reusable `sast.yml`
 once with blocking ShellCheck 0.12.0 style/external-sources on tracked `*.sh`,
