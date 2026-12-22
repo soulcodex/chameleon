@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"sort"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -157,7 +156,9 @@ func (s *Service) Import(ctx context.Context, request ImportRequest) (change.Rep
 	for _, directory := range sortedMissingDirectories(missingDirs) {
 		actions = append(actions, change.DirectoryAction(directory))
 	}
-	actions = append(actions, importPayloadActions(copyTarget, sourceInspection.Files)...)
+	payloadActions := payloadCreateActions(copyTarget, sourceInspection.Files)
+	change.SortActions(payloadActions)
+	actions = append(actions, payloadActions...)
 	actions = append(actions, change.ReplaceAction(manifestName, edit.Data, snapshot.ManifestSnapshot))
 	actions = append(actions, lockAction(snapshot.LockSnapshot, lockBytes))
 	return change.Execute(ctx, s.store, snapshot.Root, request.DryRun, change.Plan{Actions: actions})
@@ -209,18 +210,4 @@ func importPathCollisions(skills harness.SkillLocations, entry harness.SkillEntr
 		}
 	}
 	return conflicts
-}
-
-func importPayloadActions(target harness.ResourcePath, files []skilldomain.PayloadFile) []change.Action {
-	actions := make([]change.Action, 0, len(files))
-	for _, file := range files {
-		action := change.CreateAction(string(target)+"/"+file.Path, file.Content)
-		action.Mode = change.FileModeRegular
-		if file.Executable {
-			action.Mode = change.FileModeExecutable
-		}
-		actions = append(actions, action)
-	}
-	sort.SliceStable(actions, func(i, j int) bool { return actions[i].Path < actions[j].Path })
-	return actions
 }

@@ -3,7 +3,6 @@ package skill
 import (
 	"bytes"
 	"context"
-	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
@@ -177,7 +176,7 @@ func verifyRecoverySelector(
 		finding := conflict(codeRecoverSelector, manifestName, messageRecoverSelector, fixRecoverSelector)
 		return &finding, nil
 	}
-	if !strings.HasPrefix(entry.Source.Ref, "refs/tags/") || candidateRef == "" || candidateRef == entry.Source.Ref {
+	if !skilldomain.TagSelector(entry.Source.Ref) || candidateRef == "" || candidateRef == entry.Source.Ref {
 		return nil, nil
 	}
 	declared, err := acquisition.Resolve(ctx, ResolveRequest{

@@ -12,7 +12,8 @@ const (
 	codeLockEntryMissing        = "lock.entry_missing"
 	codeLockEntryOrphan         = "lock.entry_orphan"
 	codeLockDeclarationMismatch = "lock.declaration_mismatch"
-	codeLockContentDrift        = "lock.content_drift"
+	// CodeLockContentDrift is the public diagnostic code for locked payload content drift.
+	CodeLockContentDrift = "lock.content_drift"
 
 	messageLockMissing             = "Skills lock is missing at the harness root."
 	messageLockEntryMissing        = "Declared skill %s has no skills lock entry."
@@ -67,7 +68,7 @@ func entryEvaluationFindings(entry harness.SkillEntry, evaluation entryEvaluatio
 	}
 	if evaluation.contentDrift {
 		findings = append(findings, diagnostic.NewError(
-			codeLockContentDrift, scan.HarnessBase, diagnostic.Position{}, messageLockContentDrift, fixLockDrift,
+			CodeLockContentDrift, scan.HarnessBase, diagnostic.Position{}, messageLockContentDrift, fixLockDrift,
 		))
 	}
 	return findings

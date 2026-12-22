@@ -32,7 +32,7 @@ func (c *CLI) checkCommand(name, short string) *spf13cobra.Command {
 		Short: short,
 		Args:  spf13cobra.NoArgs,
 		RunE: func(command *spf13cobra.Command, _ []string) error {
-			changed := command.Flags().Changed(configDirFlagName) || command.Root().PersistentFlags().Changed(configDirFlagName)
+			changed := command.Flags().Changed(configDirFlagName)
 			if changed && configDir == "" {
 				return errors.New(errConfigDirPath)
 			}
@@ -49,15 +49,12 @@ func (c *CLI) runCheck(command *spf13cobra.Command, rawFormat, configDir string,
 	if err != nil {
 		return err
 	}
-	rootPath, err := command.Flags().GetString(rootFlagName)
+	root, err := rootSelection(command)
 	if err != nil {
 		return err
 	}
 	request := check.Request{
-		Root: source.RootSelection{
-			Explicit: command.Root().PersistentFlags().Changed(rootFlagName),
-			Path:     rootPath,
-		},
+		Root: root,
 		Target: source.TargetSelection{
 			Explicit: configDirExplicit,
 			Path:     configDir,

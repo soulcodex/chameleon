@@ -2,7 +2,6 @@ package skill
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/soulcodex/chameleon/internal/domain/diagnostic"
 	"github.com/soulcodex/chameleon/internal/domain/harness"
@@ -10,7 +9,7 @@ import (
 
 // PinnedSelector reports whether selector resolves an exact immutable commit or tag pin.
 func PinnedSelector(selector string) bool {
-	return ExactCommitRef(selector) || strings.HasPrefix(selector, refTagsPrefix)
+	return ExactCommitRef(selector) || TagSelector(selector)
 }
 
 // UpdateRemoteLock replaces one declared remote lock entry without altering other entries.
@@ -34,10 +33,7 @@ func UpdateRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, p
 			continue
 		}
 		if index >= 0 {
-			return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
-				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
-				messageLockDuplicateEntry, fixLockInspect,
-			)}
+			return Lock{}, []diagnostic.Diagnostic{lockDuplicateEntryFinding()}
 		}
 		index = entryIndex
 	}
@@ -138,10 +134,7 @@ func RemoveLockEntry(existing Lock, scope, id harness.PortableID) (Lock, bool, [
 			continue
 		}
 		if removed {
-			return Lock{}, false, []diagnostic.Diagnostic{diagnostic.NewError(
-				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
-				messageLockDuplicateEntry, fixLockInspect,
-			)}
+			return Lock{}, false, []diagnostic.Diagnostic{lockDuplicateEntryFinding()}
 		}
 		removed = true
 	}

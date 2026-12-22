@@ -59,7 +59,7 @@ func (s *Service) Restore(ctx context.Context, request RestoreRequest) (change.R
 	}
 	integrity := evidence.IntegrityFindings()
 	for _, finding := range integrity {
-		if finding.Code == "lock.content_drift" && selectedBases[finding.Path] {
+		if finding.Code == skilldomain.CodeLockContentDrift && selectedBases[finding.Path] {
 			continue
 		}
 		conflicts = append(conflicts, finding)

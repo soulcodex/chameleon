@@ -91,12 +91,12 @@ func planStagedSkill(
 				continue
 			}
 			action := change.ReplaceAction(fullPath, file.Content, existingSnapshot(existing))
-			action.Mode = updateFileMode(file.Executable)
+			action.Mode = change.DesiredFileMode(file.Executable)
 			*creates = append(*creates, action)
 			continue
 		}
 		action := change.CreateAction(fullPath, file.Content)
-		action.Mode = updateFileMode(file.Executable)
+		action.Mode = change.DesiredFileMode(file.Executable)
 		*creates = append(*creates, action)
 	}
 	for _, filePath := range sortedExistingPaths(actual.files[item.entry.ID]) {

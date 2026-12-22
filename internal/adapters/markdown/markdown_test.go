@@ -84,7 +84,6 @@ func TestParseStatusMetadataAndAdvisories(t *testing.T) {
 		name       string
 		front      string
 		wantStatus guidance.Status
-		wantError  bool
 	}{
 		{name: "absent means stable", front: "type: Guidance\n", wantStatus: guidance.StatusStable},
 		{name: "null status means stable", front: "type: Guidance\nstatus: null\n", wantStatus: guidance.StatusStable},
@@ -96,17 +95,14 @@ func TestParseStatusMetadataAndAdvisories(t *testing.T) {
 			data := []byte("---\n" + testCase.front + "---\nbody\n")
 			document, findings := markdown.Parse(data, markdownFixturePath)
 			assert.Equal(t, testCase.wantStatus, document.Metadata.Status)
-			hasError := false
 			for _, finding := range findings {
-				if finding.Severity == diagnostic.Error {
-					hasError = true
-				}
+				assert.NotEqual(t, diagnostic.Error, finding.Severity)
 			}
-			assert.Equal(t, testCase.wantError, hasError)
 		})
 	}
 	_, findings := markdown.Parse([]byte("---\ntype: Guidance\nstatus: 7\n---\nbody\n"), markdownFixturePath)
 	require.Len(t, findings, 1)
 	assert.Equal(t, "okf.metadata_type", findings[0].Code)
+	assert.Equal(t, diagnostic.Warning, findings[0].Severity)
 	assert.Contains(t, findings[0].Message, "status")
 }

@@ -161,10 +161,15 @@ func ValidRefSelector(raw string) bool {
 	if !strings.HasPrefix(raw, refPrefix) {
 		return true
 	}
-	if strings.HasPrefix(raw, refHeadsPrefix) || strings.HasPrefix(raw, refTagsPrefix) {
+	if strings.HasPrefix(raw, refHeadsPrefix) || TagSelector(raw) {
 		return raw != refHeadsPrefix && raw != refTagsPrefix && !strings.HasSuffix(raw, repositorySeparator)
 	}
 	return false
+}
+
+// TagSelector reports whether selector uses the Git tag ref prefix.
+func TagSelector(selector string) bool {
+	return strings.HasPrefix(selector, refTagsPrefix)
 }
 
 func isRefStart(character byte) bool {

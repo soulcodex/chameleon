@@ -141,7 +141,12 @@ func (s *Service) Install(ctx context.Context, request InstallRequest) (change.R
 	for _, directory := range sortedMissingDirectories(missingDirs) {
 		actions = append(actions, change.DirectoryAction(directory))
 	}
-	actions = append(actions, installPayloadActions(planned, validated)...)
+	payloadActions := make([]change.Action, 0)
+	for index, item := range planned {
+		payloadActions = append(payloadActions, payloadCreateActions(item.target, validated[index].Files)...)
+	}
+	change.SortActions(payloadActions)
+	actions = append(actions, payloadActions...)
 	if manifestChanged(snapshot.ManifestSnapshot.Data, manifestData) {
 		actions = append(actions, change.ReplaceAction(manifestName, manifestData, snapshot.ManifestSnapshot))
 	}
@@ -242,23 +247,6 @@ func ownershipEntryExists(entries []skilldomain.OwnershipEntry, scope harness.Po
 		}
 	}
 	return false
-}
-
-func installPayloadActions(planned []plannedEntry, validated []validatedPayload) []change.Action {
-	actions := make([]change.Action, 0)
-	for index, item := range planned {
-		target := string(item.target)
-		for _, file := range validated[index].Files {
-			action := change.CreateAction(target+"/"+file.Path, file.Content)
-			action.Mode = change.FileModeRegular
-			if file.Executable {
-				action.Mode = change.FileModeExecutable
-			}
-			actions = append(actions, action)
-		}
-	}
-	sort.SliceStable(actions, func(i, j int) bool { return actions[i].Path < actions[j].Path })
-	return actions
 }
 
 func manifestChanged(original, proposed []byte) bool {

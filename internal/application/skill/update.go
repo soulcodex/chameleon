@@ -2,7 +2,6 @@ package skill
 
 import (
 	"context"
-	"strings"
 
 	"github.com/soulcodex/chameleon/internal/application/change"
 	"github.com/soulcodex/chameleon/internal/application/source"
@@ -173,7 +172,7 @@ func (s *Service) runUpdate(
 			return UpdateReport{}, err
 		}
 		items[index].Candidate = resolved.Commit
-		if strings.HasPrefix(resolved.ResolvedRef, "refs/tags/") {
+		if skilldomain.TagSelector(resolved.ResolvedRef) {
 			items[index].Status = UpdateStatusPinned
 			continue
 		}

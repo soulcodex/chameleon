@@ -17,6 +17,14 @@ const (
 	DirectoryModeDefault fs.FileMode = 0o755
 )
 
+// DesiredFileMode maps executable intent to the desired payload file mode.
+func DesiredFileMode(executable bool) fs.FileMode {
+	if executable {
+		return FileModeExecutable
+	}
+	return FileModeRegular
+}
+
 // ValidDesiredMode reports whether mode is an accepted payload file mode.
 func ValidDesiredMode(mode fs.FileMode) bool {
 	return mode == FileModeRegular || mode == FileModeExecutable

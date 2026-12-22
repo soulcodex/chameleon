@@ -135,17 +135,9 @@ func buildRestoreTargetPlans(inspection InstallInspectResult, items []restoreIte
 func restorePayloadActions(plans []restoreTargetPlan) []change.Action {
 	actions := make([]change.Action, 0)
 	for _, plan := range plans {
-		target := string(plan.item.target)
-		for _, file := range plan.missingFiles {
-			action := change.CreateAction(target+"/"+file.Path, file.Content)
-			action.Mode = change.FileModeRegular
-			if file.Executable {
-				action.Mode = change.FileModeExecutable
-			}
-			actions = append(actions, action)
-		}
+		actions = append(actions, payloadCreateActions(plan.item.target, plan.missingFiles)...)
 	}
-	sort.SliceStable(actions, func(i, j int) bool { return actions[i].Path < actions[j].Path })
+	change.SortActions(actions)
 	return actions
 }
 

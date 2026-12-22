@@ -2,7 +2,6 @@ package skill
 
 import (
 	"bytes"
-	"io/fs"
 	"sort"
 	"strings"
 
@@ -186,7 +185,7 @@ func updateTargetActions(
 		existing, exists := state.files[file.Path]
 		if !exists {
 			action := change.CreateAction(path, file.Content)
-			action.Mode = updateFileMode(file.Executable)
+			action.Mode = change.DesiredFileMode(file.Executable)
 			creates = append(creates, action)
 			continue
 		}
@@ -194,7 +193,7 @@ func updateTargetActions(
 			continue
 		}
 		action := change.ReplaceAction(path, file.Content, existingSnapshot(existing))
-		action.Mode = updateFileMode(file.Executable)
+		action.Mode = change.DesiredFileMode(file.Executable)
 		creates = append(creates, action)
 	}
 	oldNames := make([]string, 0, len(state.files))
@@ -211,13 +210,6 @@ func updateTargetActions(
 		removes = append(removes, change.RemoveAction(targetPath+"/"+name, existingSnapshot(existing)))
 	}
 	return creates, removes, conflicts
-}
-
-func updateFileMode(executable bool) fs.FileMode {
-	if executable {
-		return change.FileModeExecutable
-	}
-	return change.FileModeRegular
 }
 
 func updateTargetConflict(targetPath, relative string) diagnostic.Diagnostic {

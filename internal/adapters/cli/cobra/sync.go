@@ -54,7 +54,7 @@ func (c *CLI) syncCommand() *spf13cobra.Command {
 			if err != nil {
 				return err
 			}
-			configDirChanged := command.Flags().Changed(configDirFlagName) || command.Root().PersistentFlags().Changed(configDirFlagName)
+			configDirChanged := command.Flags().Changed(configDirFlagName)
 			if configDirChanged && !apply {
 				return errors.New(errConfigDirApply)
 			}

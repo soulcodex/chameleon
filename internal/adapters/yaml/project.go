@@ -47,9 +47,6 @@ func (p *valueProjector) project(node *yamlv4.Node, pointer string) any {
 		if len(node.Content) == 0 {
 			return nil
 		}
-		if node.Kind == yamlv4.StreamNode {
-			return p.project(node.Content[0], pointer)
-		}
 		return p.project(node.Content[0], pointer)
 	case yamlv4.MappingNode:
 		result := make(map[string]any, len(node.Content)/mappingEntryWidth)

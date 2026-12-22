@@ -161,10 +161,7 @@ func ExtendRemoteLock(existing Lock, entry harness.SkillEntry, resolvedCommit, p
 	}
 	for _, existingEntry := range existing.Entries {
 		if LockKey(existingEntry) == LockKey(lockEntry) {
-			return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
-				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
-				messageLockDuplicateEntry, fixLockInspect,
-			)}
+			return Lock{}, []diagnostic.Diagnostic{lockDuplicateEntryFinding()}
 		}
 	}
 	entries := append([]LockEntry(nil), existing.Entries...)
@@ -189,10 +186,7 @@ func ExtendLocalLock(existing Lock, entry harness.SkillEntry, scan EntryScan) (L
 	}
 	for _, existingEntry := range existing.Entries {
 		if LockKey(existingEntry) == LockKey(lockEntry) {
-			return Lock{}, []diagnostic.Diagnostic{diagnostic.NewError(
-				codeLockDuplicateEntry, harness.LockFileName, diagnostic.Position{},
-				messageLockDuplicateEntry, fixLockInspect,
-			)}
+			return Lock{}, []diagnostic.Diagnostic{lockDuplicateEntryFinding()}
 		}
 	}
 	entries := append([]LockEntry(nil), existing.Entries...)

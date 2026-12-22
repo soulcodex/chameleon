@@ -1,7 +1,6 @@
 package synchronize
 
 import (
-	"io/fs"
 	"sort"
 	"strings"
 
@@ -53,7 +52,7 @@ func planStage(
 		newReceipt.Files = append(newReceipt.Files, receiptFile{
 			Path:   file.Path,
 			SHA256: desired.digests[file.Path],
-			Mode:   desiredFileMode(file.Executable),
+			Mode:   change.DesiredFileMode(file.Executable),
 		})
 	}
 	receiptBytes, err := encodeStageReceipt(newReceipt)
@@ -145,7 +144,7 @@ func stageFileActions(
 	writes := make([]change.Action, 0, len(desired.files))
 	for _, file := range desired.files {
 		fullPath := string(snapshot.Stage.Path) + "/" + file.Path
-		expectedMode := desiredFileMode(file.Executable)
+		expectedMode := change.DesiredFileMode(file.Executable)
 		priorFile, owned := priorFiles[file.Path]
 		if hasPrior && owned {
 			existing := actual[file.Path]
@@ -255,11 +254,4 @@ func treeEntrySnapshot(entry change.TreeEntry) change.Snapshot {
 		Mode:    entry.Mode.Perm(),
 		Data:    entry.Data,
 	}
-}
-
-func desiredFileMode(executable bool) fs.FileMode {
-	if executable {
-		return change.FileModeExecutable
-	}
-	return change.FileModeRegular
 }
