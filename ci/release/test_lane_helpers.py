@@ -1,12 +1,18 @@
-"""Typed JSON-state access and release-lane CLI argument helpers for tests."""
+"""Release-lane CLI argument helpers and in-process publish invocation."""
 
 from __future__ import annotations
 
+import io
 import json
+import os
 import shutil
+import subprocess
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from typing import cast
+from unittest import mock
 
+import release_lane
+import release_lane_transitions
 from test_lane_fixtures import (
     ARTIFACT_DIGEST,
     ARTIFACT_ID,
@@ -20,36 +26,16 @@ from test_lane_fixtures import (
     TAG,
     UNSIGNED_ARTIFACT_DIGEST,
     UNSIGNED_ARTIFACT_ID,
+    LaneResult,
     LaneWorkspace,
+    read_outputs,
     write_bundle_files,
 )
+from test_lane_stub_gh import StubGhClient
 
 
 def cleanup_workspace(workspace: LaneWorkspace) -> None:
     shutil.rmtree(workspace.root, ignore_errors=True)
-
-
-def obj(value: object) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise RuntimeError("expected a JSON object")
-    return cast("dict[str, object]", value)
-
-
-def nested_obj(root: dict[str, object], *keys: str) -> dict[str, object]:
-    current: object = root
-    for key in keys:
-        current = obj(current)[key]
-    return obj(current)
-
-
-def object_list(value: object) -> list[dict[str, object]]:
-    if not isinstance(value, list):
-        raise RuntimeError("expected a JSON array")
-    return [obj(item) for item in cast("list[object]", value)]
-
-
-def requests(workspace: LaneWorkspace) -> list[dict[str, object]]:
-    return object_list(workspace.read_state()["requests"])
 
 
 def dist_files() -> dict[str, bytes]:
@@ -66,7 +52,7 @@ def bind_unsigned_args(
         "output-dir": str(output_dir),
         "tag": TAG,
         "sha": SOURCE_SHA,
-        "release-id": "77",
+        "release-id": str(RELEASE_ID),
         "repository-id": str(REPOSITORY_ID),
         "run-id": str(RUN_ID),
         "run-attempt": str(RUN_ATTEMPT),
@@ -219,15 +205,29 @@ def publish_args(signed_dir: Path, publish: bool) -> list[str]:
         "--tag",
         TAG,
         "--release-id",
-        "77",
+        str(RELEASE_ID),
     ]
 
 
-def clone_state(state: dict[str, object]) -> dict[str, object]:
-    return cast("dict[str, object]", json.loads(json.dumps(state)))
-
-
-def int_value(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise RuntimeError("expected an integer")
-    return value
+def run_publish(
+    workspace: LaneWorkspace,
+    signed_dir: Path,
+    publish: bool,
+    output_name: str,
+    stub: StubGhClient,
+) -> LaneResult:
+    output_path = workspace.root / output_name
+    if output_path.exists():
+        output_path.unlink()
+    arguments = [*publish_args(signed_dir, publish), "--outputs", str(output_path)]
+    stdout = io.StringIO()
+    stderr = io.StringIO()
+    with (
+        mock.patch.dict(os.environ, workspace.env(), clear=True),
+        mock.patch.object(release_lane_transitions, "GhClient", return_value=stub),
+        redirect_stdout(stdout),
+        redirect_stderr(stderr),
+    ):
+        code = release_lane.main(arguments)
+    result = subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
+    return result, read_outputs(output_path)

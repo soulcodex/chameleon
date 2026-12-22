@@ -171,7 +171,7 @@ def _publish_release(
     request: PublishRequest,
     expected: dict[str, IdentityFile],
     attached: dict[str, AssetRecord],
-) -> dict[str, AssetRecord]:
+) -> None:
     state, existing = _refresh(gh, request, expected)
     validate_release_draft(state.release)
     _require_complete(existing, expected, "pre-publication release", request)
@@ -186,7 +186,6 @@ def _publish_release(
     _require_complete(final_existing, expected, "published release", request)
     if _asset_ids(final_existing) != _asset_ids(existing):
         fail(f"release asset IDs drifted during publication: release_id={request.release_id}")
-    return final_existing
 
 
 def _result(
@@ -222,8 +221,6 @@ def run_publish(request: PublishRequest) -> dict[str, str]:
     else:
         attached = existing
     if request.publish:
-        published_assets = _publish_release(gh, request, expected, attached)
-        _require_complete(published_assets, expected, "published release", request)
+        _publish_release(gh, request, expected, attached)
         return _result(request, True, False)
-    _require_complete(attached, expected, "draft release", request)
     return _result(request, False, False)

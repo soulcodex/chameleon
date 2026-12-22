@@ -1,133 +1,141 @@
-"""Public CLI tests for transition refusal before release-lane side effects."""
+"""Public release-lane tests for transition refusal before side effects."""
 
 from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
 
+from release_lane_api_records import AssetRecord
 from test_lane_fixtures import (
     OTHER_SHA,
-    RELEASE_ID,
-    base_state,
+    SIGNED_FILES,
     create_signed_artifact,
     create_workspace,
-    matching_assets,
 )
-from test_lane_helpers import (
-    cleanup_workspace,
-    int_value,
-    nested_obj,
-    publish_args,
-    requests,
-)
+from test_lane_helpers import cleanup_workspace, run_publish
+from test_lane_stub_gh import LaneState, StubGhClient, lane_assets, lane_state
 
 
 class TransitionRefusalTests(unittest.TestCase):
     def setUp(self) -> None:
         self.workspace = create_workspace()
         self.addCleanup(cleanup_workspace, self.workspace)
-        self.signed_dir, self.signed_name = create_signed_artifact(self.workspace)
-        self.all_assets = matching_assets(self.signed_dir)
-
-    def state_with(self, assets: list[dict[str, object]]) -> dict[str, object]:
-        state = base_state(assets)
-        nested_obj(state, "artifacts", "500")["name"] = self.signed_name
-        return state
+        self.signed_dir, _ = create_signed_artifact(self.workspace)
+        self.all_assets = lane_assets(SIGNED_FILES)
 
     def assert_refused_without_writes(
         self,
         name: str,
-        state: dict[str, object],
+        state: LaneState,
+        diagnostic: str,
         *,
-        allow_no_requests: bool = False,
+        expect_reads: bool = True,
     ) -> None:
-        self.workspace.set_state(state)
-        result, outputs = self.workspace.invoke(publish_args(self.signed_dir, False), f"{name}.txt")
+        stub = StubGhClient(state)
+        result, outputs = run_publish(self.workspace, self.signed_dir, False, f"{name}.txt", stub)
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(result.stderr.strip())
+        self.assertIn(diagnostic, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(outputs, {})
-        recorded = requests(self.workspace)
-        self.assertTrue(
-            all(item["method"] == "GET" for item in recorded)
-            or (allow_no_requests and recorded == [])
-        )
+        self.assertEqual((stub.uploads, stub.patches), ([], []))
+        self.assertEqual((stub.release, stub.assets), (state.release, state.assets))
+        if expect_reads:
+            self.assertTrue(stub.reads)
+        else:
+            self.assertEqual(stub.reads, [])
 
     def test_asset_conflicts_refuse_before_writes(self) -> None:
-        first = dict(self.all_assets[0])
-        extra: dict[str, object] = {
-            "id": 998,
-            "name": "extra.txt",
-            "state": "uploaded",
-            "size": 1,
-            "digest": "sha256:" + "f" * 64,
+        first = self.all_assets[0]
+        extra = AssetRecord(998, "extra.txt", "uploaded", 1, "sha256:" + "f" * 64)
+        cases: dict[str, tuple[tuple[AssetRecord, ...], str]] = {
+            "extra": (
+                (*self.all_assets, extra),
+                "release has more assets than the exact signed bundle",
+            ),
+            "duplicate": (
+                (first, replace(first, asset_id=999), *self.all_assets[2:]),
+                "release contains a duplicate asset",
+            ),
+            "starter": (
+                (replace(first, state="open"), *self.all_assets[1:]),
+                "release asset is not uploaded or is a starter",
+            ),
+            "missing-digest": (
+                (replace(first, digest=None), *self.all_assets[1:]),
+                "release asset is missing its server digest",
+            ),
+            "different-digest": (
+                (replace(first, digest="sha256:" + "d" * 64), *self.all_assets[1:]),
+                "release asset bytes do not match the signed bundle",
+            ),
+            "different-size": (
+                (replace(first, size=first.size + 1), *self.all_assets[1:]),
+                "release asset size does not match the signed bundle",
+            ),
         }
-        cases: dict[str, list[dict[str, object]]] = {
-            "extra": [*self.all_assets, extra],
-            "duplicate": [*self.all_assets[:1], dict(first, id=999), *self.all_assets[1:]],
-            "starter": [dict(first, state="open"), *self.all_assets[1:]],
-            "missing-digest": [dict(first, digest=None), *self.all_assets[1:]],
-            "different-digest": [dict(first, digest="sha256:" + "d" * 64), *self.all_assets[1:]],
-            "different-size": [
-                dict(first, size=int_value(first["size"]) + 1),
-                *self.all_assets[1:],
-            ],
-        }
-        for name, assets in cases.items():
+        for name, (assets, diagnostic) in cases.items():
             with self.subTest(case=name):
-                self.assert_refused_without_writes(name, self.state_with(assets))
+                state = replace(lane_state(), assets=assets)
+                self.assert_refused_without_writes(name, state, diagnostic)
 
     def test_tag_source_and_release_drift_refuse_before_writes(self) -> None:
-        def base() -> dict[str, object]:
-            state = self.state_with([])
-            return state
-
-        annotated = base()
-        nested_obj(annotated, "tag_refs", "v0.1.0")["type"] = "tag"
-        tag_sha = base()
-        nested_obj(tag_sha, "tag_refs", "v0.1.0")["sha"] = OTHER_SHA
-        main_sha = base()
-        nested_obj(main_sha, "main_ref")["sha"] = OTHER_SHA
-        release_tag = base()
-        nested_obj(release_tag, "releases", str(RELEASE_ID))["tag_name"] = "v0.2.0"
-        prerelease = base()
-        nested_obj(prerelease, "releases", str(RELEASE_ID))["prerelease"] = True
-        published_at = base()
-        nested_obj(published_at, "releases", str(RELEASE_ID))["published_at"] = (
-            "2026-12-21T00:00:00Z"
-        )
-        cases = {
-            "annotated-tag": annotated,
-            "tag-sha": tag_sha,
-            "main-sha": main_sha,
-            "release-tag": release_tag,
-            "prerelease": prerelease,
-            "draft-published-at": published_at,
+        base = lane_state()
+        cases: dict[str, tuple[LaneState, str]] = {
+            "annotated-tag": (
+                replace(base, tag_ref=replace(base.tag_ref, object_type="tag")),
+                "release tag must be a lightweight commit tag",
+            ),
+            "tag-sha": (
+                replace(base, tag_ref=replace(base.tag_ref, sha=OTHER_SHA)),
+                "release tag does not point at the validated source",
+            ),
+            "main-sha": (
+                replace(base, main_ref=replace(base.main_ref, sha=OTHER_SHA)),
+                "current main ref does not match the validated source SHA",
+            ),
+            "release-tag": (
+                replace(base, release=replace(base.release, tag="v0.2.0")),
+                "GitHub release tag does not match",
+            ),
+            "prerelease": (
+                replace(base, release=replace(base.release, prerelease=True)),
+                "GitHub release is a prerelease",
+            ),
+            "draft-published-at": (
+                replace(
+                    base,
+                    release=replace(base.release, published_at="2026-12-21T00:00:00Z"),
+                ),
+                "draft release has published_at set",
+            ),
         }
-        for name, state in cases.items():
+        for name, (state, diagnostic) in cases.items():
             with self.subTest(case=name):
-                self.assert_refused_without_writes(f"drift-{name}", state)
+                self.assert_refused_without_writes(f"drift-{name}", state, diagnostic)
 
     def test_local_bundle_tamper_refuses_before_any_github_call(self) -> None:
-        self.workspace.set_state(self.state_with(self.all_assets))
+        state = replace(lane_state(), assets=self.all_assets)
         (self.signed_dir / "bundle" / "SHA256SUMS").write_bytes(b"tampered\n")
-        result, outputs = self.workspace.invoke(publish_args(self.signed_dir, False))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(result.stderr.strip())
-        self.assertNotIn("Traceback", result.stderr)
-        self.assertEqual(outputs, {})
-        self.assertEqual(requests(self.workspace), [])
+        self.assert_refused_without_writes(
+            "tampered",
+            state,
+            "artifact bundle files do not match the identity size and SHA256 records",
+            expect_reads=False,
+        )
 
     def test_identity_drift_refuses_before_writes(self) -> None:
-        state = self.state_with(self.all_assets)
+        state = replace(lane_state(), assets=self.all_assets)
         identity_path = self.signed_dir / "identity.json"
         identity = json.loads(identity_path.read_text(encoding="utf-8"))
         identity["producer_run_attempt"] = 9
         identity_path.write_text(json.dumps(identity), encoding="utf-8")
-        self.assert_refused_without_writes("identity-attempt", state, allow_no_requests=True)
-        self.assertEqual(
-            nested_obj(self.workspace.read_state(), "assets")[str(RELEASE_ID)],
-            self.all_assets,
+        self.assert_refused_without_writes(
+            "identity-attempt",
+            state,
+            "identity artifact name does not match identity fields",
+            expect_reads=False,
         )
 
 
