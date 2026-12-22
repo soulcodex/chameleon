@@ -52,6 +52,8 @@ def _add_selection_parsers(sub: argparse._SubParsersAction[argparse.ArgumentPars
     ):
         select_release.add_argument(f"--{name}", default="")
     select_release.add_argument("--source-sha", default="")
+    select_release.add_argument("--candidate-only", action="store_true")
+    select_release.add_argument("--captures", default=None, type=Path)
     _add_output_option(select_release)
     select_artifact = sub.add_parser("select-artifact")
     select_artifact.add_argument("--stage", required=True)
@@ -156,7 +158,9 @@ def _select_release(args: argparse.Namespace) -> dict[str, str]:
         args.release_sha,
         args.version,
     )
-    return selection.run_select_release(outputs, args.source_sha)
+    return selection.run_select_release(
+        outputs, args.source_sha, candidate_only=args.candidate_only, captures=args.captures
+    )
 
 
 def _select_artifact(args: argparse.Namespace) -> dict[str, str]:

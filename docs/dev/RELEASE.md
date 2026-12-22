@@ -60,12 +60,19 @@ needs no provider credentials. The reusable promotion workflow exports validated
    contents, pull-request and issue write permissions only. It runs pinned
    release-please 17.13.1 through release-please-action 5.0.4 against `main`.
    The App token is not a job output and no other job references it.
-2. Action outputs are candidates only. A root release must be the only output,
-   use a canonical stable `vX.Y.Z` tag, exact validated source SHA and positive
-   ID. REST readback must confirm that ID, tag, `draft: true`, `prerelease:
-   false`, null `published_at`, zero assets, and a lightweight commit tag at the
-   validated SHA. Annotated tags are rejected. PR-only or no-op runs exit
-   without building. Missing or mixed outputs stop.
+2. Action outputs are candidates only. An explicit candidate-only
+   `select-release` phase validates the fixed App slug, sole root output,
+   canonical stable `vX.Y.Z` tag, exact validated source SHA and positive ID
+   before any response-derived endpoint. Only when it emits a selected candidate
+   does the metadata job capture the fixed repository, current main ref, that
+   release ID, its single-page asset list and tag ref with explicit native
+   `gh api` GETs into private job-local `RUNNER_TEMP` files. The final
+   `select-release` phase consumes the original action outputs and those
+   captures without provider credentials. It requires `draft: true`,
+   `prerelease: false`, null `published_at`, zero assets, and a lightweight
+   commit tag at the validated SHA. Annotated tags are rejected. PR-only or
+   no-op runs emit `release_created=false` without captures or building.
+   Missing or mixed outputs stop before captures.
 3. The build job checks out the exact source SHA with complete tags and
    `persist-credentials: false`, verifies local HEAD, lightweight tag, source and
    clean status, then runs `goreleaser release --skip=sign,publish`. GoReleaser

@@ -5,11 +5,23 @@ from __future__ import annotations
 from pathlib import Path
 
 from github_cli import MAX_RESPONSE_BYTES
-from release_lane_api_records import parse_ref, parse_repository, validate_main_ref
-from release_lane_records import EXPECTED_REF, fail
+from release_lane_api_records import (
+    parse_assets,
+    parse_ref,
+    parse_release,
+    parse_repository,
+    validate_lightweight_tag,
+    validate_main_ref,
+    validate_release_draft,
+    validate_release_reference,
+)
+from release_lane_records import EXPECTED_REF, MetadataCandidate, fail
 
 REPOSITORY_CAPTURE = "repository.json"
 MAIN_REF_CAPTURE = "main-ref.json"
+RELEASE_CAPTURE = "release.json"
+ASSETS_CAPTURE = "assets.json"
+TAG_REF_CAPTURE = "tag-ref.json"
 
 
 def _read_capture(directory: Path, name: str) -> bytes:
@@ -28,3 +40,16 @@ def validate_context_captures(directory: Path, source_sha: str) -> None:
     parse_repository(_read_capture(directory, REPOSITORY_CAPTURE))
     main_ref = parse_ref(_read_capture(directory, MAIN_REF_CAPTURE), EXPECTED_REF)
     validate_main_ref(main_ref, source_sha)
+
+
+def validate_release_captures(directory: Path, candidate: MetadataCandidate) -> None:
+    if not candidate.selected or candidate.release_id is None:
+        fail("release captures require a selected candidate")
+    validate_context_captures(directory, candidate.source_sha)
+    release = parse_release(_read_capture(directory, RELEASE_CAPTURE))
+    validate_release_reference(release, candidate.release_id, candidate.tag)
+    validate_release_draft(release)
+    if parse_assets(_read_capture(directory, ASSETS_CAPTURE)):
+        fail("selected draft release must have zero assets before build")
+    tag_ref = parse_ref(_read_capture(directory, TAG_REF_CAPTURE), f"refs/tags/{candidate.tag}")
+    validate_lightweight_tag(tag_ref, candidate.tag, candidate.source_sha)

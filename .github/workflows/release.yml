@@ -233,12 +233,9 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      - name: Select exact draft release
-        id: select
+      - name: Evaluate release metadata candidate
+        id: candidate
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_HOST: github.com
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           RELEASE_CREATED: ${{ steps.metadata.outputs.release_created }}
           RELEASES_CREATED: ${{ steps.metadata.outputs.releases_created }}
@@ -251,6 +248,7 @@ jobs:
           SOURCE_SHA: ${{ needs.context.outputs.source_sha }}
         run: |
           python3 -B ci/release/release_lane.py select-release \
+            --candidate-only \
             --app-slug "$APP_SLUG" \
             --release-created "$RELEASE_CREATED" \
             --releases-created "$RELEASES_CREATED" \
@@ -261,6 +259,75 @@ jobs:
             --release-sha "$RELEASE_SHA" \
             --version "$RELEASE_VERSION" \
             --source-sha "$SOURCE_SHA" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture validated draft release state
+        if: ${{ steps.candidate.outputs.release_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/metadata-captures
+          RELEASE_ID: ${{ steps.candidate.outputs.release_id }}
+          TAG: ${{ steps.candidate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100&page=1" \
+            > "$CAPTURE_DIR/assets.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+
+      - name: Select exact draft release
+        id: select
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RELEASE_CREATED: ${{ steps.metadata.outputs.release_created }}
+          RELEASES_CREATED: ${{ steps.metadata.outputs.releases_created }}
+          PATHS_RELEASED: ${{ steps.metadata.outputs.paths_released }}
+          PRS_CREATED: ${{ steps.metadata.outputs.prs_created }}
+          RELEASE_ID: ${{ steps.metadata.outputs.id }}
+          TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.metadata.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          SOURCE_SHA: ${{ needs.context.outputs.source_sha }}
+          CAPTURE_DIR: ${{ runner.temp }}/metadata-captures
+        run: |
+          python3 -B ci/release/release_lane.py select-release \
+            --app-slug "$APP_SLUG" \
+            --release-created "$RELEASE_CREATED" \
+            --releases-created "$RELEASES_CREATED" \
+            --paths-released "$PATHS_RELEASED" \
+            --prs-created "$PRS_CREATED" \
+            --release-id "$RELEASE_ID" \
+            --tag-name "$TAG_NAME" \
+            --release-sha "$RELEASE_SHA" \
+            --version "$RELEASE_VERSION" \
+            --source-sha "$SOURCE_SHA" \
+            --captures "$CAPTURE_DIR" \
             --outputs "$GITHUB_OUTPUT"
 
   build:

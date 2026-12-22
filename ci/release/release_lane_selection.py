@@ -15,7 +15,7 @@ from release_lane_api_records import (
     validate_release_reference,
 )
 from release_lane_artifacts import load_and_verify_artifact
-from release_lane_captures import validate_context_captures
+from release_lane_captures import validate_context_captures, validate_release_captures
 from release_lane_gh import GhClient
 from release_lane_records import (
     ARTIFACT_STATES,
@@ -24,6 +24,7 @@ from release_lane_records import (
     EXPECTED_REPOSITORY,
     EXPECTED_REPOSITORY_ID,
     VALIDATE_WORKFLOW_PATH,
+    MetadataCandidate,
     MetadataOutputs,
     decode_json,
     evaluate_metadata_outputs,
@@ -131,26 +132,34 @@ def run_context(event_bytes: bytes, inputs: ContextInput, captures: Path) -> dic
     return values
 
 
-def run_select_release(outputs: MetadataOutputs, source_sha: str) -> dict[str, str]:
-    candidate = evaluate_metadata_outputs(outputs, source_sha)
-    if not candidate.selected or candidate.release_id is None:
+def _release_outputs(candidate: MetadataCandidate) -> dict[str, str]:
+    if not candidate.selected:
         return {"release_created": "false"}
-    gh = GhClient()
-    gh.get_repository()
-    validate_main_ref(gh.get_main_ref(), source_sha)
-    release = gh.get_release(candidate.release_id)
-    validate_release_reference(release, candidate.release_id, candidate.tag)
-    validate_release_draft(release)
-    if gh.list_release_assets(candidate.release_id):
-        fail("selected draft release must have zero assets before build")
-    validate_lightweight_tag(gh.get_tag_ref(candidate.tag), candidate.tag, source_sha)
+    if candidate.release_id is None:
+        fail("selected release candidate has no release ID")
     return {
         "release_created": "true",
         "release_id": str(candidate.release_id),
         "tag": candidate.tag,
         "version": candidate.version,
-        "source_sha": source_sha,
+        "source_sha": candidate.source_sha,
     }
+
+
+def run_select_release(
+    outputs: MetadataOutputs,
+    source_sha: str,
+    *,
+    candidate_only: bool = False,
+    captures: Path | None = None,
+) -> dict[str, str]:
+    candidate = evaluate_metadata_outputs(outputs, source_sha)
+    if candidate_only or not candidate.selected:
+        return _release_outputs(candidate)
+    if captures is None:
+        fail("selected release validation requires captures")
+    validate_release_captures(captures, candidate)
+    return _release_outputs(candidate)
 
 
 def _validate_artifact(artifact: ArtifactRecord, request: SelectArtifactRequest) -> tuple[int, str]:
