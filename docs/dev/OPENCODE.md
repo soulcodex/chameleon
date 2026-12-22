@@ -37,7 +37,7 @@ copied harness.
 ## Manifest integration policy
 
 Top-level `integration.mode` selects explicit apply output: `symlink` or
-`copy`. Omitted `integration` or omitted `mode` means `symlink`; fresh init
+`copy`. Omitted `integration` or omitted `mode` means `symlink`. Fresh init
 scaffolds emit `integration: {mode: symlink}` explicitly. Unknown strings,
 `null` and wrong types violate the strict schema before any write or target
 inspection. No command flag selects integration mode and there is no unknown
@@ -50,16 +50,16 @@ Only managed leaves are symbolic links: `agents/<id>.md`,
 the cleaned absolute backing-file path under the configured state folder:
 `<state>/native/opencode/applied/<pair-identity>/<native-relative-path>`. The
 pair identity is the same cleaned source/target digest used by the receipt.
-Backing files preserve 0644/0755 payload modes; link permissions are not payload
+Backing files preserve 0644/0755 payload modes. Link permissions are not payload
 evidence. Links are never directory links and backing trees are never shared
 between target identities.
 
 Only explicit apply creates or advances backing bytes. Ordinary sync continues
-to stage real regular files under `<state>/staging/opencode`; canonical edits
+to stage real regular files under `<state>/staging/opencode`. Canonical edits
 and staging never change applied links or backing files. Apply updates stable
 pair-specific backing paths in place. There are no generations, garbage
 collection or duplicate backing files in copy mode. A source or target root
-move changes identity; old receipts, links and backing trees are not discovered
+move changes identity. Old receipts, links and backing trees are not discovered
 or adopted.
 
 In `copy` mode native payload files are real regular files with existing copy
@@ -67,9 +67,9 @@ behavior, and a fresh copy apply creates no backing payload. Verified
 symlink-to-copy transition replaces native links with regular files first, then
 removes only unchanged receipt-owned backing files and retains known empty
 backing directories as owned for safe reuse. Copy-to-symlink reuses only those
-owned empty directories; no directory removal or recursive cleanup is added.
+owned empty directories. No directory removal or recursive cleanup is added.
 Users retain the state folder while links are active. Supported link platforms
-are existing Linux and macOS; no Windows or Darwin runtime guarantee is added.
+are existing Linux and macOS. No Windows or Darwin runtime guarantee is added.
 
 ## Rendered layout
 
@@ -196,13 +196,13 @@ no receipt at its new key, does not scan old receipts and cannot adopt matching
 existing output or backing trees.
 
 Before first apply, absent receipts and absent or unrelated selected output are
-clean; existing intended owned slots without authority are unmanaged collisions,
+clean. Existing intended owned slots without authority are unmanaged collisions,
 including unmanaged links. Apply validates all recorded owned native files,
 links, directories, backing files and backing directories, and config spans
 before changing them. It removes only unchanged previously owned stale native
 entries or MCP objects during explicit apply, including deleted sources or
 profile switches. Shared `agents`/`skills`/`chameleon` parents and the selected
-root are not wholly owned even when created by apply; fully managed guidance and
+root are not wholly owned even when created by apply. Fully managed guidance and
 skill payload trees and known owned directories remain protected. Empty owned
 native directories and retained empty backing directories may remain owned. The
 shared config file is retained rather than deleted. Unmanaged or changed output
@@ -217,7 +217,7 @@ The first I/O failure or cancellation stops remaining actions and reports
 root-scoped committed, failed and remaining entries without rollback, journals
 or persisted preimages. Real apply prints a fixed stderr notice that OpenCode
 may reload changed settings and start/connect enabled MCPs before calling
-apply; JSON stdout remains the stable mutation report. Dry-run previews the
+apply. JSON stdout remains the stable mutation report. Dry-run previews the
 fresh desired export and writes no target, source or receipt output.
 
 ## Selected-root check and doctor
@@ -225,7 +225,7 @@ fresh desired export and writes no target, source or receipt output.
 `check` and `doctor` share one read-only engine and accept `--config-dir` for an
 applied custom root; they add no adapter/profile flags. They inspect the last
 acknowledged receipt-owned output and backing ownership rather than requiring
-freshness after canonical edits or pending manifest integration changes; apply
+freshness after canonical edits or pending manifest integration changes. Apply
 dry-run previews the current desired export. Missing or modified owned
 files/links/directories/backing bytes/modes, unexpected backing entries,
 malformed or mismatched receipts, selected-root path type/link/case conflicts,

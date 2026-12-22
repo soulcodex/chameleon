@@ -268,7 +268,7 @@ An empty explicit path is invalid. Ordinary sync rejects `--config-dir`. Use
 Apply preserves existing target global `AGENTS.md` and unrelated target files
 and settings. Manifest `integration.mode` selects layout: default `symlink`
 links only managed native leaves to state-owned backing files under
-`<state>/native/opencode/applied/<pair-identity>/`; explicit `copy` writes
+`<state>/native/opencode/applied/<pair-identity>/`. Explicit `copy` writes
 regular files. Ordinary sync never advances applied links or backing bytes.
 A new target creates `opencode.jsonc`. If both `opencode.json`
 and `opencode.jsonc` exist, ambiguity refuses before writes. An existing shared
@@ -284,15 +284,15 @@ deleted sources or profile switches. Verified mode switches preserve unrelated
 bytes and retain known empty backing directories as owned. Shared parents and
 the selected root are not wholly owned. Apply stores one private schema 2
 receipt per cleaned source and target pair under
-`<state>/native/opencode/<identity>.json`; schema 1 copy receipts stay
+`<state>/native/opencode/<identity>.json`. Schema 1 copy receipts stay
 read-only under `check` and migrate on real apply. A changed state folder or
 source identity does not scan or adopt old receipts or backing trees.
 
 Real apply prints this notice on stderr:
 `Warning: OpenCode may reload changed settings and start or connect enabled MCP servers.`
 Dry-run writes nothing. Explicit apply performs no automatic rollback or adoption. A first
-I/O failure or cancellation stops and reports exact committed, failed, and remaining actions;
-source preparations may already advance existing linked bytes before a later target failure.
+I/O failure or cancellation stops and reports exact committed, failed, and remaining actions.
+Source preparations may already advance existing linked bytes before a later target failure.
 
 `check --config-dir <root>` inspects last acknowledged receipt-owned output.
 It does not require fresh export or prove final effective policy because other

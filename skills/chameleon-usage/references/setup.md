@@ -23,7 +23,7 @@ Default router mode is `file`. It writes `ROUTER.md` and one owned section in
 `AGENTS.md` between managed markers. It preserves bytes outside those markers
 and existing line endings. Missing `AGENTS.md` gets a minimal heading and the
 owned section. `--omit-router-file` embeds routing in `AGENTS.md` and writes no
-`ROUTER.md`. Default integration mode is `symlink`; `copy` is the explicit
+`ROUTER.md`. Default integration mode is `symlink`. `copy` is the explicit
 alternative.
 
 A fresh manifest has these fields and defaults. Keep its generated
