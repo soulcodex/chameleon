@@ -280,10 +280,11 @@ ShellCheck 0.12.0 style/external-sources on tracked `*.sh` and actionlint 1.7.12
 `shared.integration-release-verifier.yml` prepares public Go modules, then runs `sh -n install.sh`
 and `ci/release` unittests in pinned Python 3.12 Docker (read-only Go 1.27.5 and prepared modules,
 no network, UID 65534, read-only source, dropped capabilities, no-new-privileges, owned
-HOME/XDG/GPG/cache). `sast.yml` keeps govulncheck 1.11.0 on Go 1.27.5 and advisory Semgrep 1.117.0
-and secret-only Trivy 0.36.0 SARIF uploads; its schedule also calls shared static quality, while
-normal validation calls shared static once and SAST scanners once. `validate` runs `always()` and
-rejects failed, cancelled, skipped, missing or unexpected results.
+HOME/XDG/GPG/cache). `sast.yml` keeps govulncheck 1.11.0 on Go 1.27.5, Semgrep 1.190.0 on
+explicitly selected Python 3.12 and secret-only Trivy 0.36.0. Semgrep scan failures block the job;
+only SARIF uploads are advisory. Its schedule also calls shared static quality, while normal
+validation calls shared static once and SAST scanners once. `validate` runs `always()` and rejects
+failed, cancelled, skipped, missing or unexpected results.
 
 `release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0,
 component-free v tag, draft and only `install.sh` generic extra-file.
