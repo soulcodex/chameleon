@@ -1,151 +1,83 @@
-# 🧩 agentic
+<!-- rumdl-disable MD033 -->
+<h1 align="center">
+  <img src="website/documentation/src/assets/brand/chameleon-sticker.webp"
+       alt="Chameleon" width="240">
+</h1>
 
-**Vendor-agnostic configs. Production-minded architecture.**
+<p align="center">
+  <a href="go.mod"><img
+    src="https://img.shields.io/badge/Go-1.27.5-0969da"
+    alt="Go: 1.27.5"></a>
+  <a href="LICENSE"><img
+    src="https://img.shields.io/badge/License-Apache--2.0-0969da"
+    alt="License: Apache-2.0"></a>
+</p>
+<!-- rumdl-enable MD033 -->
 
-An opinionated library of composable AGENTS, profiles, skills, and vendor adapters.
-Pick a profile, run one command, and every AI tool in your project reads the same
-clear, maintainable source of truth.
-
-![CI](https://github.com/soulcodex/agentic/actions/workflows/validate.yml/badge.svg)
-![Coverage](https://codecov.io/gh/soulcodex/agentic/graph/badge.svg?branch=main)
-
----
-
-## The Problem
-
-**Without agentic**
-
-```
-my-project/
-├── CLAUDE.md
-├── .github/
-│   └── copilot-instructions.md
-├── .cursor/rules/
-│   └── *.mdc
-└── .gemini/
-    └── system.md
-```
-
-**With agentic**
-
-```
-my-project/
-├── AGENTS.md                        ← source of truth
-├── CLAUDE.md                        ← symlink
-├── GEMINI.md                        ← symlink
-├── .github/
-│   ├── copilot-instructions.md      ← symlink
-│   └── instructions/                ← symlink
-├── .cursor/
-│   └── rules/                       ← symlink
-├── .gemini/
-│   ├── system.md                    ← symlink
-│   └── skills/                      ← symlink
-├── .claude/
-│   └── skills/                      ← symlink
-├── .agents/
-│   └── skills/                      ← symlink
-├── .opencode/
-│   ├── skills/                      ← symlink
-│   └── agents/                      ← symlink (if agents enabled)
-├── .codex/
-│   └── agents/                      ← symlink (if agents enabled)
-└── .agentic/
-    ├── config.yaml                  ← locked config
-    ├── profile.yaml                 ← customize per-project
-    ├── mcp.yaml                     ← optional (created via init/custom flow)
-    ├── providers.yaml               ← optional (created via init/custom flow)
-    ├── agents.yaml                  ← optional (created via init/custom flow)
-    ├── project-skills/              ← optional (project-local custom skills)
-    ├── fragments/                   ← on-demand context
-    ├── skills/                      ← deployed skills
-    ├── agents/                      ← optional generated provider artifacts
-    └── vendor-files/                ← generated once
-        ├── claude/
-        ├── copilot/
-        ├── codex/
-        ├── gemini/
-        └── cursor/
-```
-
-Instructions drift and contradict each other. Every new project starts from scratch. Adding a new AI tool means updating N files manually.
-
----
+Chameleon is a Go-native CLI for maintaining a portable personal agent
+harness. It keeps rules, agents, MCP definitions, and skills in one
+`chameleon.yaml` manifest and stages tool-specific views through adapters.
+OpenCode is the first supported adapter.
 
 ## Install
 
-```bash
-curl -sSL https://raw.githubusercontent.com/soulcodex/agentic/main/install.sh | bash
+Chameleon runs on macOS and Linux on amd64 and arm64. Install with cURL + Bash:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/soulcodex/chameleon/v0.1.0/install.sh | bash
 ```
 
-Installs the `agentic` CLI to `~/.local/bin`. Requires `bash`, `just`, `yq`, `jq` — run `just setup` from the library directory to check prerequisites.
+Or install with Homebrew:
 
----
-
-## Deploy to a project
-
-```bash
-# See what profiles are available
-agentic list profiles
-
-# Deploy — assembles AGENTS.md, generates vendor files, deploys skills
-agentic deploy typescript-hexagonal-microservice ~/code/my-api claude
+```sh
+brew install soulcodex/tap/chameleon
 ```
 
-Run `agentic sync` from within any project to regenerate from the local profile.
+The installer checks the selected archive against the release `SHA256SUMS`,
+which detects corruption but does not authenticate the publisher. For
+signature verification, download and inspect the script, then run
+`sh install.sh --strict-signature`. The script and pinned key fingerprint are
+the trust root.
 
----
+## Quick start
 
-## Commands
+Preview and initialize a fresh harness, check it offline, then preview and
+stage ordinary output. This quick start is an OpenCode example. The `sync`
+commands select `--adapter opencode` explicitly:
 
 ```bash
-agentic deploy <profile> [target] <vendors>   # full deploy pipeline
-agentic compose <profile> [target]            # assemble AGENTS.md only
-agentic init [target]                         # scaffold local .agentic skeleton
-agentic switch [target] <vendors>             # switch active AI tool
-agentic sync [target]                         # regenerate from local profile
-agentic list profiles|skills|vendors          # list available resources
+chameleon init my-harness --dry-run
+chameleon init my-harness
+chameleon --root my-harness check
+chameleon --root my-harness sync --adapter opencode --dry-run
+chameleon --root my-harness sync --adapter opencode
 ```
 
-→ [Full command reference](https://agentic.soulcodex.link/commands)
+Ordinary `sync` validates and stages adapter output under the harness state
+folder without reading or changing installed tool configuration. Native changes
+require an explicit `sync --apply`, which reconciles the selected adapter
+configuration root. For OpenCode, apply can reload OpenCode settings and start
+or connect enabled MCP servers. See [OpenCode configuration](docs/dev/OPENCODE.md)
+for apply, ownership, reload, and MCP behavior.
 
----
+## Documentation
 
-## Profiles
-
-24 ready-made profiles covering TypeScript, Go, Python, PHP, HCL — frontend SPAs, microservices, CLIs, full-stack, Module Federation, and AWS Terraform modules.
-
-→ [Browse all profiles](https://agentic.soulcodex.link/profiles)
-
----
-
-## Supported AI Tools
-
-Claude, GitHub Copilot, Gemini CLI, OpenAI Codex, Opencode, Cursor (rules-only) — all from one `AGENTS.md`.
-
-→ [Vendor details](https://agentic.soulcodex.link/vendors)
-
----
-
-## Customise
-
-Edit `.agentic/profile.yaml` and run `agentic sync` to update your project.
-Edit `.agentic/mcp.yaml` to declare MCP servers once and seed vendor formats.
-Add project-specific skills in `.agentic/project-skills/`.
-
-→ [Customization guide](https://agentic.soulcodex.link/customization) · [Custom rules](https://agentic.soulcodex.link/custom-rules)
-
----
+- [Documentation](https://docs.chameleon.soulcodex.link)
+- [Command reference](docs/commands.md)
+- [Usage skill](skills/chameleon-usage/SKILL.md)
+- [Local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md)
+- [Quality gates](docs/dev/QUALITY.md)
+- [OpenCode configuration](docs/dev/OPENCODE.md)
 
 ## Contributing
 
-Contributions are welcome — new fragments, profiles, and skills.
-See the contributing guide for authoring rules, quality checks, and commit conventions.
-
-→ [Contributing guide](.github/CONTRIBUTING.md)
-
----
+See [Contributing](CONTRIBUTING.md) for contribution workflow and local
+quality expectations.
 
 ## License
 
-[MIT](LICENSE)
+New Chameleon code is licensed under Apache-2.0. See [LICENSE](LICENSE) and
+[NOTICE](NOTICE). Agentic material retained in this repository remains under
+the MIT License. Its historical grant is preserved in [NOTICE](NOTICE).
+Third-party components keep their own licenses. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

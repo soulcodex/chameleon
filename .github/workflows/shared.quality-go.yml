@@ -1,0 +1,126 @@
+name: Go quality
+
+on:
+  workflow_call:
+    inputs:
+      selected:
+        description: Whether Go quality is selected for this pull request
+        required: true
+        type: boolean
+      go_version:
+        description: Go version supplied by the caller
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  go-quality:
+    name: Go quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Report unselected Go quality no-op
+        if: ${{ !inputs.selected }}
+        run: echo "Go quality not selected for this pull request"
+
+      - name: Check out repository
+        if: ${{ inputs.selected }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go ${{ inputs.go_version }}
+        if: ${{ inputs.selected }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go_version }}
+          cache: false
+
+      - name: Install just
+        if: ${{ inputs.selected }}
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.59.0'
+
+      - name: Run golangci-lint
+        if: ${{ inputs.selected }}
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          install-mode: binary
+          only-new-issues: false
+          skip-cache: true
+
+      - name: Check Go formatting
+        if: ${{ inputs.selected }}
+        run: test -z "$(gofmt -l cmd internal schemas test)"
+
+      - name: Vet Go packages
+        if: ${{ inputs.selected }}
+        run: go vet ./...
+
+      - name: Build Chameleon CLI
+        if: ${{ inputs.selected }}
+        run: just build
+
+      - name: Run Go tests
+        if: ${{ inputs.selected }}
+        run: just test
+
+      - name: Prepare pinned deadcode
+        if: ${{ inputs.selected }}
+        run: |
+          root="$GITHUB_WORKSPACE"
+          state="$root/.tools/go-state"
+          mkdir -p "$root/.tools/bin" "$state"/{home,xdg-config,xdg-cache,xdg-data,xdg-state,gopath,gocache,gomodcache,tmp}
+          go_bin="$(command -v go)"
+          go_dir="${go_bin%/*}"
+          env -i \
+            PATH="$go_dir:/usr/bin:/bin" \
+            HOME="$state/home" \
+            XDG_CONFIG_HOME="$state/xdg-config" \
+            XDG_CACHE_HOME="$state/xdg-cache" \
+            XDG_DATA_HOME="$state/xdg-data" \
+            XDG_STATE_HOME="$state/xdg-state" \
+            TMPDIR="$state/tmp" \
+            GOPATH="$state/gopath" \
+            GOCACHE="$state/gocache" \
+            GOMODCACHE="$state/gomodcache" \
+            GOTMPDIR="$state/tmp" \
+            GOENV=off \
+            GOTOOLCHAIN=local \
+            GOWORK=off \
+            GO111MODULE=on \
+            CGO_ENABLED=0 \
+            LC_ALL=C \
+            "$go_bin" telemetry off
+          grep -Eq '^off( [0-9]{4}-[0-9]{2}-[0-9]{2})?$' "$state/xdg-config/go/telemetry/mode"
+          env -i \
+            PATH="$go_dir:/usr/bin:/bin" \
+            HOME="$state/home" \
+            XDG_CONFIG_HOME="$state/xdg-config" \
+            XDG_CACHE_HOME="$state/xdg-cache" \
+            XDG_DATA_HOME="$state/xdg-data" \
+            XDG_STATE_HOME="$state/xdg-state" \
+            TMPDIR="$state/tmp" \
+            GOPATH="$state/gopath" \
+            GOCACHE="$state/gocache" \
+            GOMODCACHE="$state/gomodcache" \
+            GOTMPDIR="$state/tmp" \
+            GOBIN="$root/.tools/bin" \
+            GOENV=off \
+            GOTOOLCHAIN=local \
+            GOWORK=off \
+            GO111MODULE=on \
+            CGO_ENABLED=0 \
+            GOPROXY=https://proxy.golang.org \
+            GOSUMDB=sum.golang.org \
+            LC_ALL=C \
+            "$go_bin" install golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      - name: Check Go deadcode reachability
+        if: ${{ inputs.selected }}
+        run: just lint-deadcode

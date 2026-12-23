@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chameleon standalone MCP server declaration",
+  "description": "Standalone MCP YAML entrypoint that reuses the canonical mcp_server definition from chameleon.schema.json.",
+  "$ref": "chameleon.schema.json#/$defs/mcp_server"
+}

@@ -1,0 +1,43 @@
+class Chameleon < Formula
+  desc "Portable personal agent-harness manager"
+  homepage "https://github.com/soulcodex/chameleon"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "{{URL_DARWIN_ARM64}}"
+      sha256 "{{SHA256_DARWIN_ARM64}}"
+    end
+
+    on_intel do
+      url "{{URL_DARWIN_AMD64}}"
+      sha256 "{{SHA256_DARWIN_AMD64}}"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "{{URL_LINUX_ARM64}}"
+      sha256 "{{SHA256_LINUX_ARM64}}"
+    end
+
+    on_intel do
+      url "{{URL_LINUX_AMD64}}"
+      sha256 "{{SHA256_LINUX_AMD64}}"
+    end
+  end
+
+  def install
+    bin.install "chameleon"
+    doc.install "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"
+    (pkgshare/"third_party").install "third_party/licenses"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/chameleon --version")
+    repository = testpath/"repository"
+    system bin/"chameleon", "init", repository
+    assert_predicate repository/"chameleon.yaml", :file?
+    system bin/"chameleon", "check", "--root", repository
+  end
+end

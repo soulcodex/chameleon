@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chameleon shared schema definitions",
+  "description": "Shared draft 2020-12 definitions reused by the embedded Chameleon schema suite.",
+  "$defs": {
+    "portable_id": {
+      "type": "string",
+      "description": "A lower-case portable identifier for a declared scope, profile, agent, skill or MCP server.",
+      "pattern": "^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$",
+      "examples": [
+        "team-review"
+      ]
+    },
+    "relative_path": {
+      "type": "string",
+      "description": "A portable relative path with safe segments and no traversal, absolute prefix or control filename restriction.",
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*)(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$",
+      "examples": [
+        "rules/example.md"
+      ]
+    },
+    "repository_path": {
+      "type": "string",
+      "description": "A remote repository path where dot names the repository root or a portable relative path selects a nested tree.",
+      "pattern": "^(?:\\.|[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*)$",
+      "examples": [
+        ".",
+        "skills/remote-review"
+      ]
+    },
+    "https_repository": {
+      "type": "string",
+      "description": "A sanitized HTTPS Git repository URL without userinfo, query or fragment.",
+      "format": "uri",
+      "pattern": "^https://[^/@\\s?#]+(?:/[^\\s?#]*)?$",
+      "examples": [
+        "https://example.invalid/team/skills.git"
+      ]
+    },
+    "git_ref": {
+      "type": "string",
+      "description": "A portable Git ref selector without traversal or a leading dash.",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+      "not": {
+        "pattern": "(?:^|/)\\.\\.(?:/|$)"
+      },
+      "examples": [
+        "refs/heads/main"
+      ]
+    }
+  }
+}

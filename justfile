@@ -1,244 +1,211 @@
-# Agentic Library — Command Runner
-# Requires: just, bash, yq, jq
-# Install: brew install just yq jq
+# Chameleon — Command Runner
+# Bootstrap pinned developer tools with: scripts/setup.sh --install
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set dotenv-load := false
 
 LIBRARY_ROOT := justfile_directory()
+TOOLS_BIN := LIBRARY_ROOT / ".tools" / "bin"
+MODULE_PATH := "github.com/soulcodex/chameleon"
+BUILDVERSION_PATH := MODULE_PATH + "/internal/pkg/buildversion"
+
+export PATH := TOOLS_BIN + ":" + env_var_or_default("PATH", "")
+export GOTOOLCHAIN := "local"
 
 # Show available commands
 default:
     @just --list
 
-# ─── Discovery ────────────────────────────────────────────────────────────────
+# Check or install pinned local developer tools (scripts/setup.sh [--install])
+setup *args:
+    @"{{LIBRARY_ROOT}}/scripts/setup.sh" {{args}}
 
-# List all available composition profiles
-list-profiles:
-    @echo "Available profiles:"
-    @for f in "{{LIBRARY_ROOT}}/profiles/"*.yaml; do \
-        name=$(basename "$f" .yaml); \
-        desc=$(yq '.meta.description' "$f" | tr -d '\n' | cut -c1-80); \
-        printf "  %-45s %s\n" "$name" "$desc"; \
-    done
+# Build the Chameleon CLI into bin/chameleon
+build:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{LIBRARY_ROOT}}"
+    schema_source_ref="${CHAMELEON_SCHEMA_SOURCE_REF:-}"
+    ldflags="-X {{BUILDVERSION_PATH}}.source=dev -X {{BUILDVERSION_PATH}}.channel=dev"
+    if [[ -n "$schema_source_ref" ]]; then
+        if [[ ! "$schema_source_ref" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF must be a full lowercase commit ID.\n' >&2
+            exit 1
+        fi
+        resolved="$(git -C "$root" rev-parse --verify --quiet "${schema_source_ref}^{commit}")" || {
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF does not name a local commit.\n' >&2
+            exit 1
+        }
+        if [[ "$resolved" != "$schema_source_ref" ]]; then
+            printf 'CHAMELEON_SCHEMA_SOURCE_REF must resolve to the exact full commit ID.\n' >&2
+            exit 1
+        fi
+        worktree_schemas=""
+        for path in "$root"/schemas/*.schema.json; do
+            if [[ ! -f "$path" ]]; then
+                printf 'Canonical schema suite is missing from schemas/.\n' >&2
+                exit 1
+            fi
+            worktree_schemas+="${path#"$root"/}"$'\n'
+        done
+        commit_schemas="$(git -C "$root" ls-tree -r --name-only "$schema_source_ref" -- schemas | while IFS= read -r path; do
+            if [[ "$path" == schemas/*.schema.json ]]; then
+                printf '%s\n' "$path"
+            fi
+        done)"
+        sorted_worktree="$(printf '%s' "$worktree_schemas" | LC_ALL=C sort)"
+        sorted_commit="$(printf '%s\n' "$commit_schemas" | LC_ALL=C sort)"
+        if [[ "$sorted_worktree" != "$sorted_commit" ]]; then
+            printf 'Canonical schema suite file set differs from CHAMELEON_SCHEMA_SOURCE_REF.\n' >&2
+            exit 1
+        fi
+        while IFS= read -r rel; do
+            if [[ -z "$rel" ]]; then
+                continue
+            fi
+            work_hash="$(git -C "$root" hash-object -- "$rel")"
+            commit_hash="$(git -C "$root" rev-parse "$schema_source_ref:$rel")"
+            if [[ "$work_hash" != "$commit_hash" ]]; then
+                printf 'Canonical schema suite differs from CHAMELEON_SCHEMA_SOURCE_REF: %s\n' "$rel" >&2
+                exit 1
+            fi
+        done <<< "$sorted_worktree"
+        ldflags+=" -X {{BUILDVERSION_PATH}}.schemaSourceRef=${schema_source_ref}"
+    fi
+    mkdir -p "${root}/bin"
+    go build \
+        -ldflags "$ldflags" \
+        -o "${root}/bin/chameleon" \
+        ./cmd/chameleon
 
-# List all available skills
-list-skills:
-    @echo "Available skills:"
-    @find "{{LIBRARY_ROOT}}/skills" -name "SKILL.md" | sort | while read -r f; do \
-        dir=$(dirname "$f"); \
-        group=$(basename "$(dirname "$dir")"); \
-        name=$(basename "$dir"); \
-        desc=$(grep '^description:' "$f" -A2 | head -3 | tail -1 | sed 's/^ *//' | cut -c1-60); \
-        printf "  %-12s %-25s %s\n" "$group" "$name" "$desc"; \
-    done
-
-# List all available fragments
-list-fragments:
-    @echo "Available fragments:"
-    @find "{{LIBRARY_ROOT}}/agents" -name "*.md" | sort | while read -r f; do \
-        rel="${f#{{LIBRARY_ROOT}}/agents/}"; \
-        printf "  %s\n" "${rel%.md}"; \
-    done
-
-# ─── Composition ──────────────────────────────────────────────────────────────
-
-# Assemble AGENTS.md into a target project from a named profile
-# Usage: just compose typescript-hexagonal-microservice /path/to/project
-compose profile target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/compose.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --profile "{{profile}}" \
-        --target "{{target}}"
-
-# Validate an assembled AGENTS.md in a target project
-# Usage: just validate /path/to/project
-validate target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/validate.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}"
-
-# Check if a project's config has drifted from the current library
-# Usage: just sync-check /path/to/project
-sync-check target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/sync-check.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}"
-
-# Regenerate a project from its local profile (.agentic/profile.yaml)
-# Usage: just sync /path/to/project
-sync target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/sync.sh" \
-        --target "{{target}}"
-
-# Scaffold .agentic skeleton for custom profile workflows
-# Usage: just init /path/to/project
-init target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/init.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}" \
-        --no-sync
-
-# Compose with symlinks instead of copying files (POSIX only — not supported on Windows)
-# Usage: just compose-linked typescript-hexagonal-microservice /path/to/project
-compose-linked profile target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/compose.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --profile "{{profile}}" \
-        --target "{{target}}" \
-        --link
-
-# Full deploy using symlinks (POSIX only)
-# Usage: just deploy-linked typescript-hexagonal-microservice /path/to/project claude
-deploy-linked profile target vendors skills="all":
-    @just compose-linked "{{profile}}" "{{target}}"
-    @"{{LIBRARY_ROOT}}/tooling/lib/vendor-gen.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}" \
-        --vendors "{{vendors}}" \
-        --link
-    @"{{LIBRARY_ROOT}}/tooling/lib/deploy-skills.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}" \
-        --skills "{{skills}}" \
-        --vendor "{{vendors}}" \
-        --link
-    @just vendor-switch "{{target}}" "{{vendors}}"
-
-# Re-create broken symlinks from agentic_root stored in .agentic/config.yaml
-# Usage: just sync-links /path/to/project
-sync-links target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/sync-links.sh" \
-        --target "{{target}}"
-
-# ─── Vendor Generation ────────────────────────────────────────────────────────
-
-# Generate vendor-specific files from a target project's AGENTS.md
-# Usage: just vendor-gen /path/to/project
-# Usage: just vendor-gen /path/to/project claude,copilot
-vendor-gen target vendors="all":
-    @"{{LIBRARY_ROOT}}/tooling/lib/vendor-gen.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}" \
-        --vendors "{{vendors}}"
-
-# Switch active AI vendor(s) via symlinks (supports multiple: claude,copilot)
-# Usage: just vendor-switch /path/to/project gemini
-# Usage: just vendor-switch /path/to/project claude,copilot
-# Usage: just vendor-switch /path/to/project list
-vendor-switch target vendor:
-    @"{{LIBRARY_ROOT}}/tooling/lib/vendor-switch.sh" \
-        --library "{{LIBRARY_ROOT}}" --target "{{target}}" "{{vendor}}"
-
-# ─── Skills ───────────────────────────────────────────────────────────────────
-
-# Deploy skills to a target project
-# Usage: just deploy-skills /path/to/project code-review,add-tests claude
-# Usage: just deploy-skills /path/to/project all opencode
-deploy-skills target skills="all" vendor="":
-    @"{{LIBRARY_ROOT}}/tooling/lib/deploy-skills.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --target "{{target}}" \
-        --skills "{{skills}}" \
-        --vendor "{{vendor}}"
-
-# ─── Full Pipeline ────────────────────────────────────────────────────────────
-
-# Full deploy: compose (lean) + vendor-gen + deploy skills + activate vendors
-# Usage: just deploy typescript-hexagonal-microservice /path/to/project claude
-# Usage: just deploy typescript-hexagonal-microservice /path/to/project claude,opencode code-review,write-adr
-deploy profile target vendors skills="all":
-    @just compose "{{profile}}" "{{target}}"
-    @just vendor-gen "{{target}}" "{{vendors}}"
-    @just deploy-skills "{{target}}" "{{skills}}" "{{vendors}}"
-    @# Activate all specified vendors
-    @just vendor-switch "{{target}}" "{{vendors}}"
-    @echo ""
-    @echo "Deployed profile '{{profile}}' to {{target}}"
-    @echo "Active vendors: {{vendors}}"
-
-# Compose monolithic AGENTS.md with all fragment content inlined
-# Usage: just compose-full typescript-hexagonal-microservice /path/to/project
-compose-full profile target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/compose.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --profile "{{profile}}" \
-        --target "{{target}}" \
-        --full
-
-# Full deploy with monolithic AGENTS.md (all fragment content inlined)
-# Usage: just deploy-full typescript-hexagonal-microservice /path/to/project claude
-# Usage: just deploy-full typescript-hexagonal-microservice /path/to/project claude,opencode code-review,write-adr
-deploy-full profile target vendors skills="all":
-    @just compose-full "{{profile}}" "{{target}}"
-    @just vendor-gen "{{target}}" "{{vendors}}"
-    @just deploy-skills "{{target}}" "{{skills}}" "{{vendors}}"
-    @# Activate all specified vendors
-    @just vendor-switch "{{target}}" "{{vendors}}"
-    @echo ""
-    @echo "Deployed profile '{{profile}}' (full mode) to {{target}}"
-    @echo "Active vendors: {{vendors}}"
-
-# ─── Index ────────────────────────────────────────────────────────────────────
-
-# Rebuild index/skills.json and index/fragments.json
-index:
-    @"{{LIBRARY_ROOT}}/tooling/lib/index.sh" \
-        --library "{{LIBRARY_ROOT}}"
-    @echo "Index rebuilt: index/skills.json, index/fragments.json"
-
-# ─── Quality ──────────────────────────────────────────────────────────────────
-
-# Check prerequisites and install missing tools (macOS: via Homebrew; Linux: guided)
-setup:
-    @"{{LIBRARY_ROOT}}/tooling/lib/setup.sh"
-
-# Validate all fragments, profiles, and vendor adapters
-lint:
-    @"{{LIBRARY_ROOT}}/tooling/lib/lint.sh" \
-        --library "{{LIBRARY_ROOT}}"
-
-# Run the integration test suite
+# Run the complete Chameleon Go suite in pinned disposable Docker
 test:
-    @"{{LIBRARY_ROOT}}/tooling/lib/test.sh" \
-        --library "{{LIBRARY_ROOT}}"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{LIBRARY_ROOT}}"
+    image="docker.io/library/golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e"
+    if ! command -v docker >/dev/null 2>&1; then
+        printf 'Docker CLI is required to run Go tests; host test fallback is disabled.\n' >&2
+        exit 1
+    fi
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        docker pull "$image"
+    fi
+    cache="$root/.tools/go-test"
+    mkdir -p "$cache/home" "$cache/config" "$cache/cache" "$cache/data" "$cache/state" \
+        "$cache/gomodcache" "$cache/gocache" "$cache/gopath"
+    env -i PATH="${PATH}" \
+        HOME="$cache/home" \
+        XDG_CONFIG_HOME="$cache/config" \
+        XDG_CACHE_HOME="$cache/cache" \
+        XDG_DATA_HOME="$cache/data" \
+        XDG_STATE_HOME="$cache/state" \
+        GOENV=off \
+        GOTELEMETRY=off \
+        GOTOOLCHAIN=local \
+        GOWORK=off \
+        GOPROXY=https://proxy.golang.org,direct \
+        GOSUMDB=sum.golang.org \
+        GOMODCACHE="$cache/gomodcache" \
+        GOCACHE="$cache/gocache" \
+        GOPATH="$cache/gopath" \
+        GOFLAGS="-mod=readonly" \
+        go mod download
+    docker run --rm --pull=never --network=none --read-only --cap-drop=ALL \
+        --security-opt=no-new-privileges --pids-limit=384 --memory=3g \
+        --user=65534:65534 --sysctl=net.ipv4.ip_unprivileged_port_start=0 \
+        --add-host=api.github.com:127.0.0.1 \
+        --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g,mode=1777 \
+        --mount "type=bind,source=$root,target=/src,readonly" \
+        --mount "type=bind,source=$cache/gomodcache,target=/modules,readonly" \
+        -e HOME=/tmp/home \
+        -e XDG_CONFIG_HOME=/tmp/config \
+        -e XDG_DATA_HOME=/tmp/data \
+        -e XDG_CACHE_HOME=/tmp/cache \
+        -e XDG_STATE_HOME=/tmp/state \
+        -e GOENV=off \
+        -e GOTELEMETRY=off \
+        -e GOTOOLCHAIN=local \
+        -e GOPROXY=off \
+        -e GOSUMDB=off \
+        -e GOWORK=off \
+        -e "GOFLAGS=-mod=readonly -buildvcs=false" \
+        -e GOMODCACHE=/modules \
+        -e GOCACHE=/tmp/gocache \
+        -e GOPATH=/tmp/gopath \
+        -e CGO_ENABLED=1 \
+        -e GOMAXPROCS=2 \
+        --workdir /src \
+        --entrypoint /bin/sh \
+        "$image" \
+        -c 'go test -count=1 -p=2 ./... && go test -race -count=1 -p=2 ./...'
 
-# ─── Installation ─────────────────────────────────────────────────────────────
+# Run Go and Markdown quality gates
+lint:
+    @just lint-go
+    @just lint-markdown
 
-# Install the global agentic CLI
-# Usage: just install (default: ~/.local/bin)
-# Usage: just install global (installs to /usr/local/bin with sudo)
-install target="local":
-    @"{{LIBRARY_ROOT}}/tooling/lib/install.sh" install "{{target}}"
+# Run Go formatting, vet, golangci-lint and deadcode reachability checks
+lint-go:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unformatted="$(gofmt -l cmd internal schemas test)"
+    if [[ -n "$unformatted" ]]; then
+        printf 'Unformatted Go files:\n%s\n' "$unformatted" >&2
+        exit 1
+    fi
+    go vet ./...
+    golangci-lint config verify
+    golangci-lint run ./...
+    just lint-deadcode
 
-# Uninstall the global agentic CLI
-# Usage: just uninstall (default: ~/.local/bin)
-# Usage: just uninstall global (removes from /usr/local/bin)
-uninstall target="local":
-    @"{{LIBRARY_ROOT}}/tooling/lib/install.sh" uninstall "{{target}}"
+# Run production deadcode reachability gate across supported release targets
+lint-deadcode:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    "{{LIBRARY_ROOT}}/ci/quality/deadcode.sh"
 
-# ─── Utilities ────────────────────────────────────────────────────────────────
+# Check Markdown format, lint, and the 300 physical-line project cap
+lint-markdown:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    failed=0
+    while IFS= read -r -d '' file; do
+        case "$file" in
+            CHANGELOG.md) continue ;;
+        esac
+        lines="$(awk 'END { print NR }' "$file")"
+        if [[ "$lines" -gt 300 ]]; then
+            printf 'Markdown file exceeds 300 physical lines (%d): %s\n' "$lines" "$file" >&2
+            failed=1
+        fi
+    done < <(git ls-files -z --cached --others --exclude-standard -- '*.md' '*.mdx')
+    if [[ "$failed" -ne 0 ]]; then
+        exit 1
+    fi
+    rumdl check .
+    rumdl fmt --check .
 
-# Show what would be composed for a profile without writing any files (dry run)
-# Usage: just dry-run typescript-hexagonal-microservice
-dry-run profile:
-    @"{{LIBRARY_ROOT}}/tooling/lib/compose.sh" \
-        --library "{{LIBRARY_ROOT}}" \
-        --profile "{{profile}}" \
-        --target /dev/stdout \
-        --dry-run
+# Format Chameleon Markdown files with pinned rumdl
+fmt-markdown:
+    @rumdl fmt .
 
-# Manage MCP servers in a target project (interactive wizard)
-# Usage: just mcp-add /path/to/project
-mcp-add target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/mcp.sh" --action add --target "{{target}}"
+# Install the independent pnpm documentation workspace from its lockfile
+docs-install:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" install --frozen-lockfile
 
-# Remove an MCP server from a target project
-# Usage: just mcp-remove /path/to/project github
-mcp-remove target name:
-    @"{{LIBRARY_ROOT}}/tooling/lib/mcp.sh" --action remove --target "{{target}}" --name "{{name}}"
+# Run the documentation development server on loopback port 4351
+docs-dev:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" dev:docs
 
-# List MCP servers configured in a target project
-# Usage: just mcp-list /path/to/project
-mcp-list target:
-    @"{{LIBRARY_ROOT}}/tooling/lib/mcp.sh" --action list --target "{{target}}"
+# Build documentation for the local preview
+docs-build:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" build
+
+# Check documentation types, components and source lint
+docs-check:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" check
+
+# Serve the built documentation with search on loopback port 4352
+docs-preview:
+    pnpm --dir "{{LIBRARY_ROOT}}/website" preview

@@ -1,155 +1,178 @@
-name: Validate & Index
+name: Validate
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
+  policy:
+    name: Release metadata policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      metadata_only: ${{ steps.classify.outputs.metadata_only || 'false' }}
+      head_sha: ${{ steps.classify.outputs.head_sha || steps.full.outputs.head_sha }}
+    steps:
+      - name: Select full validation
+        id: full
+        if: ${{ github.event_name != 'pull_request' || vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED != 'true' }}
+        env:
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test -n "$HEAD_SHA"
+          printf 'metadata_only=false\nhead_sha=%s\n' "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out trusted base policy
+        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted-base
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python 3.12 for policy
+        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Classify release metadata PR
+        id: classify
+        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B trusted-base/ci/release/release_policy.py \
+            --event "$GITHUB_EVENT_PATH" \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --repository "$GITHUB_REPOSITORY" \
+            --output "$GITHUB_OUTPUT"
+
+  go-quality:
+    name: Go quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-go.yml
+    with:
+      selected: true
+      go_version: '1.27.5'
+
+  markdown-quality:
+    name: Markdown quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-markdown.yml
+    with:
+      selected: true
+
+  python-quality:
+    name: Python quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-python.yml
+    with:
+      selected: true
+      python_version: '3.12'
+
+  static-quality:
+    name: Static quality
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-static.yml
+    with:
+      selected: true
+
+  release-verifier-integration:
+    name: Release verifier integration
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.integration-release-verifier.yml
+    with:
+      selected: true
+      go_version: '1.27.5'
+
+  sast:
+    name: SAST
+    needs: policy
+    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/sast.yml
+
   validate:
+    needs:
+      - policy
+      - go-quality
+      - markdown-quality
+      - python-quality
+      - static-quality
+      - release-verifier-integration
+      - sast
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install just
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-
-      - name: Install yq
+      - name: Require valid policy selection
+        env:
+          POLICY_RESULT: ${{ needs.policy.result }}
+          POLICY_HEAD: ${{ needs.policy.outputs.head_sha }}
+          METADATA_ONLY: ${{ needs.policy.outputs.metadata_only }}
+          EVENT_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          wget -qO /usr/local/bin/yq \
-            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
-          chmod +x /usr/local/bin/yq
+          test "$POLICY_RESULT" = "success"
+          test -n "$EVENT_HEAD"
+          test "$POLICY_HEAD" = "$EVENT_HEAD"
+          test "$METADATA_ONLY" = "true" || test "$METADATA_ONLY" = "false"
 
-      - name: Install jq
-        run: sudo apt-get install -y jq
-
-      - name: Lint fragments, profiles, and adapters
-        run: just lint
-
-      - name: Install kcov
-        id: cache-kcov
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4.2.2
-        with:
-          path: /tmp/kcov-install
-          key: kcov-${{ runner.os }}-v43
-          restore-keys: |
-            kcov-${{ runner.os }}-
-
-      - name: Build and install kcov (cache miss)
-        if: steps.cache-kcov.outputs.cache-hit != 'true'
+      - name: Require full validation successes
+        if: ${{ needs.policy.outputs.metadata_only == 'false' }}
+        env:
+          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
+          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
+          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
+          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            binutils-dev \
-            build-essential \
-            cmake \
-            git \
-            libcurl4-openssl-dev \
-            libdw-dev \
-            libelf-dev \
-            libiberty-dev \
-            libssl-dev \
-            libstdc++-12-dev \
-            zlib1g-dev
+          test "$GO_QUALITY_RESULT" = "success"
+          test "$MARKDOWN_QUALITY_RESULT" = "success"
+          test "$PYTHON_QUALITY_RESULT" = "success"
+          test "$STATIC_QUALITY_RESULT" = "success"
+          test "$RELEASE_VERIFIER_RESULT" = "success"
+          test "$SAST_RESULT" = "success"
 
-          git clone --depth 1 --branch v43 https://github.com/SimonKagstrom/kcov.git /tmp/kcov-src
-          cmake -S /tmp/kcov-src -B /tmp/kcov-build -DCMAKE_BUILD_TYPE=Release
-          cmake --build /tmp/kcov-build --parallel
-          cmake --install /tmp/kcov-build --prefix /tmp/kcov-install
-
-      - name: Add kcov to PATH
-        run: echo "/tmp/kcov-install/bin" >> "$GITHUB_PATH"
-
-      - name: Verify kcov
-        run: kcov --version
-
-      - name: Run integration tests with coverage
+      - name: Require metadata validation skips
+        if: ${{ needs.policy.outputs.metadata_only == 'true' }}
+        env:
+          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
+          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
+          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
+          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
+          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
         run: |
-          rm -rf coverage
-          kcov \
-            --include-path="${PWD}/tooling/lib" \
-            --exclude-path="${PWD}/tests,${PWD}/coverage" \
-            ./coverage \
-            ./tooling/lib/test.sh --library "${PWD}"
-
-      - name: Read total coverage
-        id: coverage
-        run: |
-          cobertura_file="$(find coverage -type f -name 'cobertura.xml' | head -n1)"
-          if [[ -z "$cobertura_file" ]]; then
-            echo "Error: cobertura.xml not found under coverage/." >&2
-            echo "Coverage directory contents:" >&2
-            find coverage -maxdepth 4 -type f >&2 || true
-            exit 1
-          fi
-          line_rate="$(grep -m1 -o 'line-rate=\"[0-9.]*\"' "$cobertura_file" | cut -d'"' -f2)"
-          if [[ -z "$line_rate" ]]; then
-            echo "Error: line-rate not found in $cobertura_file" >&2
-            exit 1
-          fi
-          coverage_percent="$(awk "BEGIN { printf \"%.2f\", ${line_rate} * 100 }")"
-          echo "cobertura_file=${cobertura_file}" >> "$GITHUB_OUTPUT"
-          echo "line_rate=${line_rate}" >> "$GITHUB_OUTPUT"
-          echo "coverage_percent=${coverage_percent}" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Test Coverage"
-            echo ""
-            echo "Cobertura file: \`$cobertura_file\`"
-            echo "Total line coverage: ${coverage_percent}%"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "Coverage: ${coverage_percent}%"
-
-      - name: Upload coverage to Codecov
-        continue-on-error: true
-        uses: codecov/codecov-action@0b35c9ecc4f0529d0eb674914510c22f85b196b4 # v7.1.0
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ${{ steps.coverage.outputs.cobertura_file }}
-          fail_ci_if_error: false
-
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: kcov-html-report
-          path: coverage/
-          if-no-files-found: error
-
-      - name: Rebuild indexes
-        run: just index
-
-      - name: Check index files are up to date
-        run: |
-          # generated_at is a wall-clock timestamp that always differs in CI.
-          # Restore it to the committed value before diffing so only substantive
-          # changes (added/removed fragments or skills) cause a failure.
-          for file in index/fragments.json index/skills.json; do
-            committed_at=$(git show HEAD:"$file" | jq -r '.generated_at')
-            jq --arg t "$committed_at" '.generated_at = $t' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-          done
-          if ! git diff --quiet index/; then
-            echo "Index files are out of date. Run 'just index' and commit the result."
-            git diff index/
-            exit 1
-          fi
-
-  docs-build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install -r docs/.mkdocs/requirements.txt
-
-      - name: Build docs (strict)
-        run: cd docs/.mkdocs && mkdocs build --strict
+          test "$GO_QUALITY_RESULT" = "skipped"
+          test "$MARKDOWN_QUALITY_RESULT" = "skipped"
+          test "$PYTHON_QUALITY_RESULT" = "skipped"
+          test "$STATIC_QUALITY_RESULT" = "skipped"
+          test "$RELEASE_VERIFIER_RESULT" = "skipped"
+          test "$SAST_RESULT" = "skipped"

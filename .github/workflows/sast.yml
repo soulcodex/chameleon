@@ -1,10 +1,7 @@
 name: SAST
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: "0 6 * * 1"
 
@@ -12,26 +9,53 @@ permissions:
   contents: read
 
 jobs:
-  shellcheck:
-    name: ShellCheck
+  static-quality:
+    name: Static quality
+    if: ${{ github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shared.quality-static.yml
+    with:
+      selected: true
+
+  go-advisory:
+    name: Go vulnerability
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      checks: write
-      pull-requests: write
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+      GOFLAGS: '-mod=readonly'
+      GOTELEMETRY: 'off'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Run ShellCheck
-        uses: reviewdog/action-shellcheck@a94d585085f1f5215ae65f4de34e7bbd0523d550 # v1.33.0
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-check
-          path: "."
-          pattern: "*.sh"
-          exclude: "./.git/*"
-          check_all_files_with_shebangs: "true"
-          shellcheck_flags: "--external-sources"
+          persist-credentials: false
+
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Install govulncheck 1.11.0
+        env:
+          GOBIN: ${{ runner.temp }}/go-tools
+        run: |
+          mkdir -p "$GOBIN"
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Verify govulncheck 1.11.0
+        env:
+          GOBIN: ${{ runner.temp }}/go-tools
+        run: test "$(go version -m "$GOBIN/govulncheck" | awk '$1 == "mod" && $2 == "golang.org/x/vuln" { print $3 }')" = "v1.11.0"
+
+      - name: Run govulncheck
+        env:
+          GOBIN: ${{ runner.temp }}/go-tools
+        run: |
+          "$GOBIN/govulncheck" ./...
 
   semgrep:
     name: Semgrep
@@ -41,16 +65,27 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install Semgrep
-        run: pip install semgrep==1.117.0
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Semgrep 1.190.0
+        run: python -m pip install semgrep==1.190.0
+
+      - name: Verify Semgrep 1.190.0
+        run: test "$(semgrep --version)" = "1.190.0"
 
       - name: Run Semgrep scan
         run: semgrep scan --config auto --timeout 600 --sarif --sarif-output semgrep.sarif .
 
       - name: Upload SARIF to GitHub Security
         if: always()
-        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
 
@@ -62,13 +97,15 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Run Trivy (secrets + misconfig)
+      - name: Run Trivy (secrets)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
-          scanners: secret,misconfig
+          scanners: secret
           format: sarif
           output: trivy.sarif
           exit-code: "0"
@@ -76,6 +113,7 @@ jobs:
 
       - name: Upload SARIF to GitHub Security
         if: always()
-        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif

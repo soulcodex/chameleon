@@ -1,0 +1,81 @@
+version: 2
+
+project_name: chameleon
+
+builds:
+  - id: chameleon
+    main: ./cmd/chameleon
+    binary: chameleon
+    env:
+      - CGO_ENABLED=0
+      - GOENV=off
+      - GOPROXY=off
+      - GOSUMDB=off
+      - GOTOOLCHAIN=local
+      - GOFLAGS=-mod=readonly
+      - GOWORK=off
+    flags:
+      - -trimpath
+    ldflags:
+      - -X github.com/soulcodex/chameleon/internal/pkg/buildversion.version={{ .Version }}
+      - -X github.com/soulcodex/chameleon/internal/pkg/buildversion.source={{ .FullCommit }}
+      - -X github.com/soulcodex/chameleon/internal/pkg/buildversion.channel={{ if .IsSnapshot }}dev{{ else }}release{{ end }}
+      - -X github.com/soulcodex/chameleon/internal/pkg/buildversion.schemaSourceRef={{ .FullCommit }}
+    targets:
+      - darwin_amd64
+      - darwin_arm64
+      - linux_amd64
+      - linux_arm64
+    hooks:
+      pre:
+        - cmd: go-licenses save ./cmd/chameleon --ignore=github.com/soulcodex/chameleon --save_path dist/notices/{{ .Os }}_{{ .Arch }}/licenses
+          env:
+            - GOOS={{ .Os }}
+            - GOARCH={{ .Arch }}
+            - CGO_ENABLED=0
+            - GOENV=off
+            - GOPROXY=off
+            - GOSUMDB=off
+            - GOTOOLCHAIN=local
+            - GOFLAGS=-mod=readonly
+            - GOWORK=off
+          output: true
+
+archives:
+  - id: chameleon
+    formats: [tar.gz]
+    files:
+      - LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES.md
+      - src: "dist/notices/{{ .Os }}_{{ .Arch }}/licenses/**/*"
+        dst: third_party/licenses
+      - src: "{{ .Env.GOROOT }}/LICENSE"
+        dst: third_party/licenses/go/LICENSE
+      - src: "{{ .Env.GOROOT }}/PATENTS"
+        dst: third_party/licenses/go/PATENTS
+
+checksum:
+  name_template: SHA256SUMS
+
+signs:
+  - id: checksum
+    artifacts: checksum
+    cmd: gpg
+    signature: "${artifact}.sig"
+    args:
+      - --batch
+      - --no-tty
+      - --yes
+      - --local-user
+      - "{{ .Env.CHAMELEON_GPG_SIGNING_FINGERPRINT }}!"
+      - --output
+      - "${signature}"
+      - --detach-sign
+      - "${artifact}"
+
+changelog:
+  disable: true
+
+release:
+  disable: true

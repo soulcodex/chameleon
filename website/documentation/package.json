@@ -1,0 +1,25 @@
+{
+  "name": "@chameleon/documentation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "WEBSITE_DEPLOYMENT_TARGET=development astro dev --host 127.0.0.1 --port 4351",
+    "check": "astro sync && eslint src astro.config.ts --max-warnings=0 && astro check",
+    "build": "pnpm check && astro build",
+    "preview": "astro preview --host 127.0.0.1 --port 4352",
+    "validate:html": "html-validate 'dist/**/*.html'",
+    "validate:links": "linkinator '**/*.html' --server-root dist --recurse --check-fragments --check-css --timeout 10000 --skip '^https?://(?!(localhost|127\\.0\\.0\\.1)(:|/))|^http://127\\.0\\.0\\.1:4352/'",
+    "cloudflare:dev": "wrangler dev --local --ip 127.0.0.1 --port 4353 --inspector-port 9253",
+    "cloudflare:dry-run": "wrangler deploy --env production --dry-run --outdir .wrangler/production"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/mdx": "8.1.0",
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.4.13"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "typescript": "6.0.3"
+  }
+}

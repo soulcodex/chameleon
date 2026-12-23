@@ -2,6 +2,12 @@
 .DS_Store
 Thumbs.db
 
+# Local developer tools and build output
+.tools/
+/bin/chameleon
+/dist/
+.rumdl_cache/
+
 # Editor
 .vscode/
 .idea/
@@ -17,12 +23,3 @@ Thumbs.db
 # Environment files (real ones, not examples)
 *.env
 !*.env.example
-
-# Library-internal generated vendor files (used by --link mode)
-_generated/
-
-# MkDocs build output
-site/
-
-# Agentic — local plan files (managed by write-plan / persist-plan skills)
-.agentic/plans/

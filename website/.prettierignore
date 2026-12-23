@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+node_modules/
+documentation/dist/
+documentation/.astro/
+documentation/.wrangler/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/

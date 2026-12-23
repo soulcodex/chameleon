@@ -1,0 +1,44 @@
+---
+title: 'Tu harness, a tu manera'
+description: 'Reúne tus reglas, agentes, definiciones MCP y skills en un repositorio propio y genera la configuración de tus herramientas mediante adaptadores.'
+sidebar:
+  label: Introducción
+---
+
+import Introduction from '@/components/Introduction.astro';
+
+<Introduction>
+Reúne las reglas, los prompts de tus agentes, las definiciones MCP y las skills
+en un repositorio propio. Ese conjunto es tu harness. Chameleon lo gestiona y
+sus adaptadores generan la configuración para las herramientas que utilizas.
+
+Edita tus archivos, valídalos sin conexión y revisa la configuración generada antes de aplicarla.
+
+</Introduction>
+
+## Crea tu primer harness
+
+[Instala Chameleon](/es/getting-started/installation/) con Homebrew o el script de
+instalación para Linux y macOS. Sigue la guía [Tu primer harness](/es/getting-started/quickstart/)
+para crear el repositorio, añadir una regla y preparar la configuración de un adaptador.
+
+La guía [Qué archivos gestiona Chameleon](/es/concepts/ownership/) explica dónde
+se guardan tus archivos, dónde se prepara la configuración y cuándo se aplica.
+
+## Configura tu forma de trabajar
+
+- [Reglas bajo demanda](/es/custom-rules/): indica cuándo debe consultarse cada instrucción.
+- [Agentes](/es/agents/): define sus roles y prompts por separado de los modelos y permisos.
+- [Servidores MCP](/es/guides/mcp/): configura sus definiciones y referencias a credenciales sin
+  iniciarlos.
+- [Skills, ámbitos y perfiles](/es/skills/): instala paquetes completos y elige cuáles usar en cada
+  contexto.
+- [Adaptadores](/es/reference/adapters/): consulta cómo se convierte tu harness en la configuración
+  de cada herramienta.
+
+## Consulta una referencia o resuelve un problema
+
+Encontrarás las opciones de la CLI en [Comandos](/es/commands/), los campos de
+`chameleon.yaml` en [Manifiesto](/es/reference/manifest/) y los resultados de
+validación en [Diagnósticos](/es/reference/diagnostics/). Si un comando falla o
+encuentra un conflicto, consulta [Resolución de problemas](/es/troubleshooting/).

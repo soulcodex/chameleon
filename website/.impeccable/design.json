@@ -1,0 +1,516 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T00:53:24.614Z",
+  "title": "Design System: Chameleon",
+  "extensions": {
+    "colorMeta": {
+      "outline": {
+        "role": "neutral",
+        "displayName": "Ink Outline",
+        "tonalRamp": [
+          "oklch(0.15 0.0102 78.11)",
+          "oklch(0.26 0.0176 78.11)",
+          "oklch(0.38 0.0258 78.11)",
+          "oklch(0.49 0.0271 78.11)",
+          "oklch(0.61 0.0271 78.11)",
+          "oklch(0.72 0.0253 78.11)",
+          "oklch(0.84 0.0145 78.11)",
+          "oklch(0.95 0.0045 78.11)"
+        ]
+      },
+      "teal-1": {
+        "role": "primary",
+        "displayName": "Teal 1",
+        "tonalRamp": [
+          "oklch(0.15 0.0434 181.35)",
+          "oklch(0.26 0.0753 181.35)",
+          "oklch(0.38 0.1100 181.35)",
+          "oklch(0.49 0.1158 181.35)",
+          "oklch(0.61 0.1158 181.35)",
+          "oklch(0.72 0.1081 181.35)",
+          "oklch(0.84 0.0617 181.35)",
+          "oklch(0.95 0.0193 181.35)"
+        ]
+      },
+      "teal-2": {
+        "role": "primary",
+        "displayName": "Teal 2",
+        "tonalRamp": [
+          "oklch(0.15 0.0439 179.04)",
+          "oklch(0.26 0.0760 179.04)",
+          "oklch(0.38 0.1111 179.04)",
+          "oklch(0.49 0.1170 179.04)",
+          "oklch(0.61 0.1170 179.04)",
+          "oklch(0.72 0.1092 179.04)",
+          "oklch(0.84 0.0624 179.04)",
+          "oklch(0.95 0.0195 179.04)"
+        ]
+      },
+      "teal-3": {
+        "role": "primary",
+        "displayName": "Teal 3",
+        "tonalRamp": [
+          "oklch(0.15 0.0432 177.18)",
+          "oklch(0.26 0.0749 177.18)",
+          "oklch(0.38 0.1095 177.18)",
+          "oklch(0.49 0.1152 177.18)",
+          "oklch(0.61 0.1152 177.18)",
+          "oklch(0.72 0.1076 177.18)",
+          "oklch(0.84 0.0615 177.18)",
+          "oklch(0.95 0.0192 177.18)"
+        ]
+      },
+      "mint": {
+        "role": "primary",
+        "displayName": "Mint Selection",
+        "tonalRamp": [
+          "oklch(0.15 0.0405 139.69)",
+          "oklch(0.26 0.0701 139.69)",
+          "oklch(0.38 0.1025 139.69)",
+          "oklch(0.49 0.1079 139.69)",
+          "oklch(0.61 0.1079 139.69)",
+          "oklch(0.72 0.1007 139.69)",
+          "oklch(0.84 0.0576 139.69)",
+          "oklch(0.95 0.0180 139.69)"
+        ]
+      },
+      "lime-1": {
+        "role": "secondary",
+        "displayName": "Lime 1",
+        "tonalRamp": [
+          "oklch(0.15 0.0450 117.82)",
+          "oklch(0.26 0.0780 117.82)",
+          "oklch(0.38 0.1140 117.82)",
+          "oklch(0.49 0.1200 117.82)",
+          "oklch(0.61 0.1200 117.82)",
+          "oklch(0.72 0.1120 117.82)",
+          "oklch(0.84 0.0640 117.82)",
+          "oklch(0.95 0.0200 117.82)"
+        ]
+      },
+      "lime-2": {
+        "role": "secondary",
+        "displayName": "Lime 2",
+        "tonalRamp": [
+          "oklch(0.15 0.0450 118.36)",
+          "oklch(0.26 0.0780 118.36)",
+          "oklch(0.38 0.1140 118.36)",
+          "oklch(0.49 0.1200 118.36)",
+          "oklch(0.61 0.1200 118.36)",
+          "oklch(0.72 0.1120 118.36)",
+          "oklch(0.84 0.0640 118.36)",
+          "oklch(0.95 0.0200 118.36)"
+        ]
+      },
+      "cream-1": {
+        "role": "neutral",
+        "displayName": "Reading Cream",
+        "tonalRamp": [
+          "oklch(0.15 0.0043 84.58)",
+          "oklch(0.26 0.0074 84.58)",
+          "oklch(0.38 0.0108 84.58)",
+          "oklch(0.49 0.0114 84.58)",
+          "oklch(0.61 0.0114 84.58)",
+          "oklch(0.72 0.0107 84.58)",
+          "oklch(0.84 0.0061 84.58)",
+          "oklch(0.95 0.0019 84.58)"
+        ]
+      },
+      "cream-2": {
+        "role": "neutral",
+        "displayName": "Warm Cream",
+        "tonalRamp": [
+          "oklch(0.15 0.0231 79.68)",
+          "oklch(0.26 0.0401 79.68)",
+          "oklch(0.38 0.0586 79.68)",
+          "oklch(0.49 0.0617 79.68)",
+          "oklch(0.61 0.0617 79.68)",
+          "oklch(0.72 0.0576 79.68)",
+          "oklch(0.84 0.0329 79.68)",
+          "oklch(0.95 0.0103 79.68)"
+        ]
+      },
+      "peach": {
+        "role": "secondary",
+        "displayName": "Peach",
+        "tonalRamp": [
+          "oklch(0.15 0.0358 59.71)",
+          "oklch(0.26 0.0621 59.71)",
+          "oklch(0.38 0.0908 59.71)",
+          "oklch(0.49 0.0955 59.71)",
+          "oklch(0.61 0.0955 59.71)",
+          "oklch(0.72 0.0892 59.71)",
+          "oklch(0.84 0.0509 59.71)",
+          "oklch(0.95 0.0159 59.71)"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "Coral",
+        "tonalRamp": [
+          "oklch(0.15 0.0450 24.55)",
+          "oklch(0.26 0.0780 24.55)",
+          "oklch(0.38 0.1140 24.55)",
+          "oklch(0.49 0.1200 24.55)",
+          "oklch(0.61 0.1200 24.55)",
+          "oklch(0.72 0.1120 24.55)",
+          "oklch(0.84 0.0640 24.55)",
+          "oklch(0.95 0.0200 24.55)"
+        ]
+      },
+      "gray": {
+        "role": "neutral",
+        "displayName": "Artwork Gray",
+        "tonalRamp": [
+          "oklch(0.15 0.0017 56.35)",
+          "oklch(0.26 0.0029 56.35)",
+          "oklch(0.38 0.0043 56.35)",
+          "oklch(0.49 0.0045 56.35)",
+          "oklch(0.61 0.0045 56.35)",
+          "oklch(0.72 0.0042 56.35)",
+          "oklch(0.84 0.0024 56.35)",
+          "oklch(0.95 0.0007 56.35)"
+        ]
+      },
+      "surface-raised-dark": {
+        "role": "neutral",
+        "displayName": "Surface Raised Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0060 63.91)",
+          "oklch(0.26 0.0104 63.91)",
+          "oklch(0.38 0.0152 63.91)",
+          "oklch(0.49 0.0160 63.91)",
+          "oklch(0.61 0.0160 63.91)",
+          "oklch(0.72 0.0149 63.91)",
+          "oklch(0.84 0.0085 63.91)",
+          "oklch(0.95 0.0027 63.91)"
+        ]
+      },
+      "surface-raised-light": {
+        "role": "neutral",
+        "displayName": "Surface Raised Light",
+        "tonalRamp": [
+          "oklch(0.15 0.0088 81.67)",
+          "oklch(0.26 0.0153 81.67)",
+          "oklch(0.38 0.0224 81.67)",
+          "oklch(0.49 0.0236 81.67)",
+          "oklch(0.61 0.0236 81.67)",
+          "oklch(0.72 0.0220 81.67)",
+          "oklch(0.84 0.0126 81.67)",
+          "oklch(0.95 0.0039 81.67)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0044 79.68)",
+          "oklch(0.26 0.0076 79.68)",
+          "oklch(0.38 0.0111 79.68)",
+          "oklch(0.49 0.0117 79.68)",
+          "oklch(0.61 0.0117 79.68)",
+          "oklch(0.72 0.0109 79.68)",
+          "oklch(0.84 0.0063 79.68)",
+          "oklch(0.95 0.0020 79.68)"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Muted Light",
+        "tonalRamp": [
+          "oklch(0.15 0.0052 68.26)",
+          "oklch(0.26 0.0090 68.26)",
+          "oklch(0.38 0.0132 68.26)",
+          "oklch(0.49 0.0138 68.26)",
+          "oklch(0.61 0.0138 68.26)",
+          "oklch(0.72 0.0129 68.26)",
+          "oklch(0.84 0.0074 68.26)",
+          "oklch(0.95 0.0023 68.26)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Line Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0053 67.79)",
+          "oklch(0.26 0.0091 67.79)",
+          "oklch(0.38 0.0133 67.79)",
+          "oklch(0.49 0.0140 67.79)",
+          "oklch(0.61 0.0140 67.79)",
+          "oklch(0.72 0.0131 67.79)",
+          "oklch(0.84 0.0075 67.79)",
+          "oklch(0.95 0.0023 67.79)"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Line Light",
+        "tonalRamp": [
+          "oklch(0.15 0.0044 80.10)",
+          "oklch(0.26 0.0076 80.10)",
+          "oklch(0.38 0.0111 80.10)",
+          "oklch(0.49 0.0117 80.10)",
+          "oklch(0.61 0.0117 80.10)",
+          "oklch(0.72 0.0109 80.10)",
+          "oklch(0.84 0.0062 80.10)",
+          "oklch(0.95 0.0019 80.10)"
+        ]
+      },
+      "warning-dark": {
+        "role": "neutral",
+        "displayName": "Warning Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0087 69.44)",
+          "oklch(0.26 0.0151 69.44)",
+          "oklch(0.38 0.0221 69.44)",
+          "oklch(0.49 0.0232 69.44)",
+          "oklch(0.61 0.0232 69.44)",
+          "oklch(0.72 0.0217 69.44)",
+          "oklch(0.84 0.0124 69.44)",
+          "oklch(0.95 0.0039 69.44)"
+        ]
+      },
+      "note-dark": {
+        "role": "neutral",
+        "displayName": "Note Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0076 151.10)",
+          "oklch(0.26 0.0132 151.10)",
+          "oklch(0.38 0.0194 151.10)",
+          "oklch(0.49 0.0204 151.10)",
+          "oklch(0.61 0.0204 151.10)",
+          "oklch(0.72 0.0190 151.10)",
+          "oklch(0.84 0.0109 151.10)",
+          "oklch(0.95 0.0034 151.10)"
+        ]
+      },
+      "note-light": {
+        "role": "neutral",
+        "displayName": "Note Light",
+        "tonalRamp": [
+          "oklch(0.15 0.0067 153.31)",
+          "oklch(0.26 0.0117 153.31)",
+          "oklch(0.38 0.0171 153.31)",
+          "oklch(0.49 0.0180 153.31)",
+          "oklch(0.61 0.0180 153.31)",
+          "oklch(0.72 0.0168 153.31)",
+          "oklch(0.84 0.0096 153.31)",
+          "oklch(0.95 0.0030 153.31)"
+        ]
+      },
+      "syntax-accent-dark": {
+        "role": "primary",
+        "displayName": "Syntax Accent Dark",
+        "tonalRamp": [
+          "oklch(0.15 0.0180 176.78)",
+          "oklch(0.26 0.0313 176.78)",
+          "oklch(0.38 0.0457 176.78)",
+          "oklch(0.49 0.0481 176.78)",
+          "oklch(0.61 0.0481 176.78)",
+          "oklch(0.72 0.0449 176.78)",
+          "oklch(0.84 0.0257 176.78)",
+          "oklch(0.95 0.0080 176.78)"
+        ]
+      },
+      "syntax-accent-light": {
+        "role": "primary",
+        "displayName": "Syntax Accent Light",
+        "tonalRamp": [
+          "oklch(0.15 0.0189 174.47)",
+          "oklch(0.26 0.0328 174.47)",
+          "oklch(0.38 0.0479 174.47)",
+          "oklch(0.49 0.0505 174.47)",
+          "oklch(0.61 0.0505 174.47)",
+          "oklch(0.72 0.0471 174.47)",
+          "oklch(0.84 0.0269 174.47)",
+          "oklch(0.95 0.0084 174.47)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "Starlight document titles."
+      },
+      "page-title-small": {
+        "displayName": "Page Title Small",
+        "purpose": "Document titles at or below 30rem."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Second-level Markdown section headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Third-level Markdown section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Paragraphs and list content within the reading measure."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Desktop sidebar links and the search trigger."
+      },
+      "toolbar": {
+        "displayName": "Toolbar",
+        "purpose": "Code-language labels and the inherited Copy control size."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Fenced code examples."
+      }
+    },
+    "shadows": [
+      {
+        "name": "search-dialog-dark",
+        "value": "0px 25px 7px hsla(0, 0%, 0%, 0.03), 0px 16px 6px hsla(0, 0%, 0%, 0.1), 0px 9px 5px hsla(223, 13%, 10%, 0.33), 0px 4px 4px hsla(0, 0%, 0%, 0.75), 0px 4px 2px hsla(0, 0%, 0%, 0.25)",
+        "purpose": "Inherited Starlight large shadow for the dark search dialog."
+      },
+      {
+        "name": "search-dialog-light",
+        "value": "0px 25px 7px rgba(0, 0, 0, 0.01), 0px 16px 6px hsla(0, 0%, 0%, 0.03), 0px 9px 5px hsla(223, 13%, 10%, 0.08), 0px 4px 4px hsla(0, 0%, 0%, 0.16), 0px 4px 2px hsla(0, 0%, 0%, 0.04)",
+        "purpose": "Inherited Starlight large shadow for the light search dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "sidebar-caret",
+        "value": "transform 0.2s ease-in-out",
+        "purpose": "Inherited Starlight sidebar-group caret rotation."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-header",
+        "value": "30rem"
+      },
+      {
+        "name": "introduction-columns",
+        "value": "38rem"
+      },
+      {
+        "name": "persistent-sidebar",
+        "value": "50rem"
+      },
+      {
+        "name": "right-table-of-contents",
+        "value": "72rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "First-harness action",
+      "kind": "button",
+      "refersTo": "first-harness-action",
+      "description": "The mint first-harness link with the implemented arrow and visible focus.",
+      "html": "<a class=\"ds-intro-action\" href=\"/getting-started/quickstart/\">Create your first harness<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" aria-hidden=\"true\"><path d=\"M4 12h16m-6-6 6 6-6 6\"></path></svg></a>",
+      "css": ".ds-intro-action{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:0.75rem;min-height:48px;margin-top:1rem;padding:0.65rem 1rem;border-radius:0.5rem;background:var(--chameleon-selection,#abe29e);color:var(--chameleon-outline,#0d0600);font-size:1.0625rem;line-height:1.75;font-weight:600;text-decoration:none}.ds-intro-action:hover{background:var(--chameleon-mint,#abe29e)}.ds-intro-action:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;}.ds-intro-action svg{flex:none}"
+    },
+    {
+      "name": "Copy control",
+      "kind": "button",
+      "refersTo": "copy-control",
+      "description": "The persistent source-copy button in its resting state.",
+      "html": "<button class=\"ds-copy\" type=\"button\" aria-label=\"Copy commands\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"12\" height=\"12\" rx=\"2\"></rect><path d=\"M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1\"></path></svg><span>Copy</span></button>",
+      "css": ".ds-copy{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;min-width:6rem;min-height:44px;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:0.25rem;background:transparent;color:var(--chameleon-text,#fbf7ef);font-size:0.8125rem;line-height:1.4;font-weight:400;cursor:pointer}.ds-copy svg{flex:none}.ds-copy:hover,.ds-copy[data-copied]{background:var(--chameleon-selection,#abe29e);color:var(--chameleon-outline,#0d0600)}.ds-copy:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;outline-offset:-2px}.ds-copy:disabled{cursor:progress}"
+    },
+    {
+      "name": "Copy confirmation",
+      "kind": "button",
+      "refersTo": "copy-control-copied",
+      "description": "The copied state uses a checkmark, the Copied label and mint fill.",
+      "html": "<button class=\"ds-copy\" type=\"button\" data-copied aria-label=\"Copy commands\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" aria-hidden=\"true\"><path d=\"m5 12 4 4L19 6\"></path></svg><span>Copied</span></button>",
+      "css": ".ds-copy{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;min-width:6rem;min-height:44px;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:0.25rem;background:transparent;color:var(--chameleon-text,#fbf7ef);font-size:0.8125rem;line-height:1.4;font-weight:400;cursor:pointer}.ds-copy svg{flex:none}.ds-copy:hover,.ds-copy[data-copied]{background:var(--chameleon-selection,#abe29e);color:var(--chameleon-outline,#0d0600)}.ds-copy:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;outline-offset:-2px}.ds-copy:disabled{cursor:progress}"
+    },
+    {
+      "name": "Sidebar navigation",
+      "kind": "nav",
+      "refersTo": "sidebar-link",
+      "description": "Compact documentation links with the mint current-page state.",
+      "html": "<nav class=\"ds-sidebar\" aria-label=\"Documentation\"><h2 class=\"ds-sidebar-heading\">Start</h2><ul class=\"ds-sidebar-list\"><li><a class=\"ds-sidebar-link\" href=\"/\" aria-current=\"page\">Overview</a></li><li><a class=\"ds-sidebar-link\" href=\"/getting-started/installation/\">Installation</a></li><li><a class=\"ds-sidebar-link\" href=\"/getting-started/quickstart/\">Your first personal harness</a></li></ul></nav>",
+      "css": ".ds-sidebar{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);background:var(--chameleon-surface-raised,color-mix(in srgb,#fbf7ef 7%,#0d0600));color:var(--chameleon-text,#fbf7ef);padding:1rem;width:min(16.5rem,100%)}.ds-sidebar-heading{font-size:1rem;font-weight:600;line-height:1.4;margin:0;padding:0.2em 0.5rem}.ds-sidebar-list{list-style:none;padding:0 0 0 0.5rem;margin:0 0 0 0.5rem;border-inline-start:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600))}.ds-sidebar-link{display:block;border-radius:0.25rem;padding:0.3em 0.5rem;color:var(--chameleon-text,#fbf7ef);font-size:0.875rem;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}.ds-sidebar-link:hover{color:var(--chameleon-text,#fbf7ef)}.ds-sidebar-link:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;}.ds-sidebar-link[aria-current=\"page\"]{background:var(--chameleon-selection,#abe29e);color:var(--chameleon-outline,#0d0600);font-weight:600}@media(max-width:49.999rem){.ds-sidebar-link{font-size:1.0625rem}.ds-sidebar-heading{font-size:1.125rem}}"
+    },
+    {
+      "name": "Desktop search trigger",
+      "kind": "button",
+      "refersTo": "search-trigger",
+      "description": "The bordered Starlight search trigger with an inline keyboard hint.",
+      "html": "<button class=\"ds-search-trigger\" type=\"button\" aria-keyshortcuts=\"Control+K\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z\"/></svg><span>Search</span><kbd class=\"ds-search-key\">Ctrl K</kbd></button>",
+      "css": ".ds-search-trigger{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:flex;align-items:center;gap:0.5rem;width:100%;max-width:22rem;height:2.5rem;border:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600));border-radius:0.5rem;padding-inline:0.75rem 0.5rem;background:var(--chameleon-surface,#0d0600);color:var(--chameleon-text,#fbf7ef);font-size:0.875rem;line-height:1.75;cursor:pointer}.ds-search-trigger:hover{border-color:var(--chameleon-text,#fbf7ef);color:var(--chameleon-text,#fbf7ef)}.ds-search-trigger:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;}.ds-search-key{margin-inline-start:auto;border-radius:0.25rem;padding-inline:0.375rem;background:var(--chameleon-surface-raised,color-mix(in srgb,#fbf7ef 7%,#0d0600));font-family:inherit;font-size:0.75rem}"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "The Pagefind field uses the surface and line roles with an accent focus border.",
+      "html": "<div class=\"ds-search-field-wrap\"><svg class=\"ds-search-field-icon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z\"/></svg><input class=\"ds-search-field\" type=\"search\" aria-label=\"Search\" placeholder=\"Search\" /></div>",
+      "css": ".ds-search-field-wrap{position:relative;width:100%;color:var(--chameleon-text,#fbf7ef)}.ds-search-field-icon{position:absolute;inset-inline-start:calc(20px * 0.8);top:calc(22px * 0.8);z-index:1;pointer-events:none}.ds-search-field{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:flex;width:100%;height:calc(64px * 0.8);padding:0 calc(70px * 0.8) 0 calc(54px * 0.8);background:var(--chameleon-surface,#0d0600);color:var(--chameleon-text,#fbf7ef);border:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600));border-radius:8px;font-size:calc(21px * 0.8);font-weight:400;appearance:none}.ds-search-field::placeholder{color:var(--chameleon-muted,color-mix(in srgb,#fbf7ef 76%,#0d0600));opacity:1}.ds-search-field:hover{border-color:var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600))}.ds-search-field:focus{border-color:var(--chameleon-link,#3cc0ad)}.ds-search-field:focus-visible{outline:revert}"
+    },
+    {
+      "name": "Code frame",
+      "kind": "custom",
+      "refersTo": "code-frame",
+      "description": "The raised language toolbar and persistent Copy button frame a palette-owned, horizontally scrolling code example.",
+      "html": "<div class=\"ds-code-frame\"><div class=\"ds-code-toolbar\"><span class=\"ds-code-language\">Terminal</span><button class=\"ds-copy\" type=\"button\" aria-label=\"Copy commands\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"12\" height=\"12\" rx=\"2\"></rect><path d=\"M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1\"></path></svg><span>Copy</span></button></div><pre class=\"ds-code-content\" tabindex=\"0\"><code><span class=\"ds-code-command\">brew</span><span class=\"ds-code-arguments\"> install soulcodex/tap/chameleon</span></code></pre></div>",
+      "css": ".ds-copy{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;min-width:6rem;min-height:44px;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:0.25rem;background:transparent;color:var(--chameleon-text,#fbf7ef);font-size:0.8125rem;line-height:1.4;font-weight:400;cursor:pointer}.ds-copy svg{flex:none}.ds-copy:hover,.ds-copy[data-copied]{background:var(--chameleon-selection,#abe29e);color:var(--chameleon-outline,#0d0600)}.ds-copy:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;outline-offset:-2px}.ds-copy:disabled{cursor:progress}.ds-code-frame{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);min-width:0;margin-block:1.5rem;border:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600));border-radius:0.5rem;overflow:hidden;background:var(--chameleon-surface-raised,color-mix(in srgb,#fbf7ef 7%,#0d0600))}.ds-code-toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.35rem 0.5rem 0.35rem 1.25rem;border-bottom:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600));font-size:0.8125rem;line-height:1.4}.ds-code-language{color:var(--chameleon-muted,color-mix(in srgb,#fbf7ef 76%,#0d0600));font-weight:500}.ds-code-content{margin:0;border:0;border-radius:0;padding:1.25rem;overflow-x:auto;--chameleon-code-accent:color-mix(in srgb,var(--chameleon-text,#fbf7ef) 65%,var(--chameleon-teal-1,#3cc0ad));background:var(--chameleon-surface,#0d0600);color:var(--chameleon-text,#fbf7ef);font-size:0.875rem;line-height:1.7;tab-size:2}.ds-code-content code{font-family:var(--sl-font-system-mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,\"Liberation Mono\",\"Courier New\",monospace)}.ds-code-command{color:var(--chameleon-code-accent)}.ds-code-arguments{color:var(--chameleon-text,#fbf7ef)}.ds-code-content:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;outline-offset:-3px}"
+    },
+    {
+      "name": "Pagination link",
+      "kind": "card",
+      "refersTo": "pagination-link",
+      "description": "A flat next-page link with a direction label and larger destination title.",
+      "html": "<a class=\"ds-pagination-link\" href=\"/getting-started/installation/\" rel=\"next\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z\"/></svg><span>Next<br/><span class=\"ds-pagination-title\">Installation</span></span></a>",
+      "css": ".ds-pagination-link{font-family:var(--sl-font,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif);display:flex;align-items:center;justify-content:end;flex-direction:row-reverse;gap:0.5rem;border:1px solid var(--chameleon-line,color-mix(in srgb,#fbf7ef 22%,#0d0600));border-radius:0.5rem;padding:1rem;background:var(--chameleon-surface,#0d0600);color:var(--chameleon-text,#fbf7ef);font-size:1.0625rem;line-height:1.75;text-align:end;text-decoration:none;box-shadow:none;overflow-wrap:anywhere}.ds-pagination-link:hover{border-color:var(--chameleon-text,#fbf7ef)}.ds-pagination-link:focus-visible{outline:2px solid var(--chameleon-link,#3cc0ad);outline-offset:4px;}.ds-pagination-title{color:var(--chameleon-text,#fbf7ef);font-size:1.5rem;line-height:1.25}.ds-pagination-link svg{flex:none}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Calm, readable handbook",
+    "overview": "Chameleon pairs a familiar documentation shell with its original cheerful mascot and wordmark. Warm cream and ink surfaces support sustained reading. The supplied lettering and twelve-color artwork palette establish the identity.\n\nSystem typography, underlined prose links and a restrained spacing rhythm keep guidance easy to follow. Navigation, examples and visible interaction states carry the interface. Tonal surfaces and fine borders separate content without decorative depth.",
+    "keyCharacteristics": [
+      "Original artwork and lettering retain their colors, proportions and illustrated edges.",
+      "Cream and ink reading themes share mint selection and confirmation states.",
+      "System reading type and monospace examples keep the hierarchy familiar.",
+      "Starlight owns navigation, the table of contents and Pagefind search."
+    ],
+    "rules": [
+      {
+        "name": "The Original Artwork Rule",
+        "body": "Keep the supplied mascot, wordmark, sticker and portrait intact. Preserve the exact twelve source colors, lettering, proportions, transparency and illustrated edges.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading Contrast Rule",
+        "body": "Use ink links on cream and teal links on ink. Keep prose links underlined and use mint with ink text for the current page, the first-harness action and copy confirmation.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading Rhythm Rule",
+        "body": "Keep body copy within the reading measure and preserve the distinction between prose, compact navigation labels and monospace examples.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Reading Surface Rule",
+        "body": "Keep reading panels, code frames and pagination flat. Reserve the inherited dialog shadow and blurred backdrop for search.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use the supplied artwork with its original lettering, colors, aspect ratio and edges.",
+      "Do use the semantic Chameleon theme properties so surfaces, borders, text and focus adapt together.",
+      "Do keep prose links underlined and provide visible keyboard focus for every control.",
+      "Do retain mint with ink text for current navigation and copy confirmation.",
+      "Do keep long code and tables within their own horizontal scroll containers.",
+      "Do use Starlight navigation and Pagefind search with the existing theme mapping."
+    ],
+    "donts": [
+      "Don't redraw, recolor, crop or clean up the supplied artwork or replace its lettering with a font.",
+      "Don't apply the colorful artwork palette to body text without the established theme contrast mapping.",
+      "Don't add decorative shadows to reading panels, code frames or pagination.",
+      "Don't hide copy controls until hover or communicate copy success with color alone.",
+      "Don't stretch the reading column to accommodate long commands or tables.",
+      "Don't introduce remote fonts or a second navigation system."
+    ]
+  }
+}

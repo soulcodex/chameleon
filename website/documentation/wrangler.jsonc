@@ -1,0 +1,21 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "chameleon-documentation-local",
+  "compatibility_date": "2026-12-08",
+  "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "force-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+  "env": {
+    "production": {
+      "name": "chameleon-documentation",
+      "routes": [
+        { "pattern": "docs.chameleon.soulcodex.link", "custom_domain": true },
+      ],
+    },
+  },
+}

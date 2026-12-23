@@ -1,0 +1,94 @@
+:root,
+:root[data-theme='light'] {
+  --sl-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sl-color-white: var(--chameleon-text);
+  --sl-color-black: var(--chameleon-surface);
+  --sl-color-gray-1: var(--chameleon-text);
+  --sl-color-gray-2: var(--chameleon-text);
+  --sl-color-gray-3: var(--chameleon-muted);
+  --sl-color-gray-4: var(--chameleon-muted);
+  --sl-color-gray-5: var(--chameleon-line);
+  --sl-color-gray-6: var(--chameleon-surface-raised);
+  --sl-color-gray-7: var(--chameleon-surface-raised);
+  --sl-color-bg: var(--chameleon-surface);
+  --sl-color-bg-nav: var(--chameleon-surface);
+  --sl-color-bg-sidebar: var(--chameleon-surface-raised);
+  --sl-color-bg-inline-code: var(--chameleon-surface-raised);
+  --sl-color-text: var(--chameleon-text);
+  --sl-color-text-accent: var(--chameleon-link);
+  --sl-color-text-invert: var(--chameleon-outline);
+  --sl-color-accent: var(--chameleon-link);
+  --sl-color-accent-low: var(--chameleon-note);
+  --sl-color-accent-high: var(--chameleon-link);
+  --sl-color-bg-accent: var(--chameleon-selection);
+  --sl-color-hairline: var(--chameleon-line);
+  --sl-color-hairline-light: var(--chameleon-line);
+  --sl-color-hairline-shade: var(--chameleon-surface-raised);
+  --sl-color-banner-bg: var(--chameleon-warning);
+  --sl-color-banner-text: var(--chameleon-text);
+  --sl-color-blue: var(--chameleon-link);
+  --sl-color-blue-low: var(--chameleon-note);
+  --sl-color-blue-high: var(--chameleon-text);
+  --sl-color-orange: var(--chameleon-text);
+  --sl-color-orange-low: var(--chameleon-warning);
+  --sl-color-orange-high: var(--chameleon-text);
+  --sl-nav-height: 4.75rem;
+  --sl-sidebar-width: 16.5rem;
+  --sl-content-width: 47rem;
+  --sl-text-body: 1.0625rem;
+  --sl-text-body-sm: 0.875rem;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.6rem;
+  --sl-text-h3: 1.25rem;
+  --sl-line-height: 1.75;
+  --sl-line-height-headings: 1.25;
+}
+
+html {
+  accent-color: var(--chameleon-link);
+}
+::selection {
+  color: var(--chameleon-outline);
+  background: var(--chameleon-mint);
+}
+:focus-visible {
+  outline: 2px solid var(--chameleon-link);
+  outline-offset: 4px;
+}
+.sl-markdown-content a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sl-markdown-content :is(h1, h2, h3) {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sl-markdown-content :is(p, li) {
+  max-width: 70ch;
+}
+.sl-markdown-content :is(pre, table) {
+  max-width: 100%;
+}
+.sl-markdown-content table {
+  font-size: 0.9375rem;
+}
+.sidebar-content a[aria-current='page'] {
+  color: var(--chameleon-outline);
+  background-color: var(--chameleon-selection);
+  font-weight: 600;
+}
+.pagination-links a {
+  box-shadow: none;
+}
+
+@media (max-width: 30rem) {
+  :root {
+    --sl-text-h1: 1.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
