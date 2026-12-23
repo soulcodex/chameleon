@@ -174,7 +174,7 @@ The palette combines warm cream and near-black ink with the teal, mint and warme
 
 ### Named Rules
 
-**The Original Artwork Rule.** Keep the supplied mascot, wordmark, sticker and portrait intact. Preserve the exact twelve source colors, lettering, proportions, transparency and illustrated edges.
+**The Original Artwork Rule.** Keep the supplied mascot, wordmark, sticker and portrait intact. Preserve their source colors, lettering, proportions, transparency and illustrated edges.
 
 **The Reading Contrast Rule.** Use ink links on cream and teal links on ink. Keep prose links underlined and use mint with ink text for the current page, the first-harness action and copy confirmation.
 
@@ -267,7 +267,7 @@ Previous and next links use flat, bordered containers with medium corners and pa
 
 ### Introduction artwork
 
-The original mascot appears at a fixed width (175px) with its aspect ratio intact. The introduction component uses a flexible copy column and a gap from the large spacing token. Its accessible image description names the mascot and green bandana. Keep the existing artwork's complete silhouette.
+The building-blocks mascot appears at a fixed width (175px) with its aspect ratio intact. The introduction component uses a flexible copy column and a gap from the large spacing token. Its accessible image description names the mascot, green bandana and stacked blocks. Keep the artwork's complete silhouette.
 
 ## Do's and Don'ts
 

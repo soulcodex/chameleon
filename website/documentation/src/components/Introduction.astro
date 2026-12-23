@@ -1,5 +1,6 @@
 ---
-import mascot from '@/assets/brand/chameleon-mascot.webp';
+import { Image } from 'astro:assets';
+import mascot from '@/assets/brand/chameleon-blocks-no-wordart-sticker.png';
 import { documentationPath, getLocale } from '@/i18n/locales';
 import { messages } from '@/i18n/messages';
 const locale = getLocale(Astro.locals.starlightRoute.lang);
@@ -27,12 +28,13 @@ const copy = messages[locale];
       </svg>
     </a>
   </div>
-  <img
+  <Image
     class="intro-mascot"
-    src={mascot.src}
-    width={mascot.width}
-    height={mascot.height}
+    src={mascot}
+    width={360}
+    format="webp"
     alt={copy.mascot}
+    loading="eager"
     fetchpriority="high"
   />
 </div>

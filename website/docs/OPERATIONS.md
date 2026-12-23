@@ -1,9 +1,9 @@
 # Website operations
 
-The production origin is `https://docs.chameleon.soulcodex.link/`.
+The public production origin is `https://docs.chameleon.soulcodex.link/`.
 Documentation is an assets-only Cloudflare Worker. Workers Builds is the sole
-routine publisher. Website publishing is
-independent of CLI release tags.
+routine publisher. Website publishing is independent of CLI release tags.
+The documentation does not require Cloudflare Access authentication.
 
 ## Build targets
 
@@ -36,19 +36,71 @@ documentation/.wrangler/production. Use the actual pinned CLI help before operat
 
 | Setting                        | Value                                                                            |
 | ------------------------------ | -------------------------------------------------------------------------------- |
-| Repository / production branch | soulcodex/chameleon / main, verified identity                                    |
+| Repository / production branch | soulcodex/chameleon / main                                                       |
 | Build root                     | website                                                                          |
+| Node / pnpm                    | Workspace .node-version / package.json packageManager                            |
 | Install control                | SKIP_DEPENDENCY_INSTALL=1                                                        |
 | Build command                  | pnpm install --frozen-lockfile && pnpm cloudflare:build:docs                     |
 | Deploy command                 | pnpm exec wrangler deploy --config documentation/wrangler.jsonc --env production |
-| Watch paths                    | All relevant repository changes, including consumed normative inputs             |
+| Watch paths                    | Documentation and shared build inputs listed below                               |
 | Branch builds                  | Disabled                                                                         |
-| Production Worker              | chameleon-documentation, subject to resource ownership checks                    |
+| Build cache                    | Disabled                                                                         |
+| Production Worker              | chameleon-documentation                                                          |
 
 The default config has a local name and no routes. workers.dev and preview URLs
 are disabled. Only the explicit production environment owns the Custom Domain.
-Account/token/GitHub App scope must be reviewed before connecting Builds, which
-can deploy immediately. No secrets belong in source or chat.
+The website workspace owns the lockfile and tool versions. Keep the build root
+at website, rather than the application directory.
+
+A PR merge into main triggers the production publisher when a watched path
+changes. GitHub owns PR review and required checks. Cloudflare owns the Git
+connection, deployment credentials and build settings. Do not add a second
+publisher through GitHub Actions.
+
+### Build watch paths
+
+Configure these include paths in Workers Builds. Paths are relative to the
+repository root. Leave exclude paths empty.
+
+```text
+website/documentation/*
+website/package.json
+website/pnpm-lock.yaml
+website/pnpm-workspace.yaml
+website/.node-version
+website/eslint.config.mjs
+website/tsconfig.json
+website/.gitattributes
+```
+
+Cloudflare's wildcard includes nested documentation paths. Shared dependencies
+and tooling also trigger a build. Ordinary CLI-only changes skip it. Add new
+consumed shared inputs to this list when adding them to the application.
+An independent marketing application owns its own Worker and watch paths.
+
+Cloudflare bypasses path filtering for pushes with zero changed files, 3000 or
+more changed files, or 20 or more commits. See the
+[build watch paths documentation](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
+
+### First deployment and connection
+
+Select the account that owns soulcodex.link. Local remote commands use
+CLOUDFLARE_ACCOUNT_ID to select it. Account IDs and credentials are not stored
+in the application configuration. Keep credential values out of source and chat.
+
+For a Worker without a deployment, the dashboard disables the repository
+connection. Build and validate the reviewed main revision, then publish its first
+deployment with the explicit production deploy command above. Connect Workers
+Builds after that deployment. Use the same production command for future builds.
+
+Review the selected repository, main branch, root, commands, GitHub App access
+and deploy-token scope before connecting. Limit repository access to Chameleon.
+Use a Chameleon deployment token and keep it managed by Cloudflare. Connecting
+Builds can deploy immediately. Keep preview branch builds disabled.
+
+Verify the build's full source SHA and resulting deployment. After connection,
+main merges are the routine publication decision. Disconnect Builds to stop
+automatic publishing during recovery.
 
 ## Host redirect
 
