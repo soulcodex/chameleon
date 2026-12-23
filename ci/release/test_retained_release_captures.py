@@ -6,6 +6,13 @@ import json
 import unittest
 
 from test_artifact_capture_fixtures import create_workspace
+from test_lane_capture_fixtures import (
+    commit_capture_payload,
+    ref_capture_payload,
+    release_capture_payload,
+    repository_capture_payload,
+    write_retained_release_captures,
+)
 from test_lane_fixtures import (
     OTHER_SHA,
     RELEASE_ID,
@@ -19,11 +26,7 @@ from test_lane_helpers import (
     bind_signed_args,
     bind_unsigned_args,
     dist_files,
-    ref_capture_payload,
-    release_capture_payload,
-    repository_capture_payload,
     verify_artifact_args,
-    write_retained_release_captures,
 )
 
 
@@ -99,11 +102,11 @@ class RetainedReleaseCaptureTests(unittest.TestCase):
             "repository": {
                 "repository.json": repository_capture_payload(repository_id=REPOSITORY_ID + 1)
             },
-            "main-source": {"main-ref.json": ref_capture_payload("refs/heads/main", sha=OTHER_SHA)},
             "annotated-tag": {
                 "tag-ref.json": ref_capture_payload(f"refs/tags/{TAG}", object_type="tag")
             },
             "tag-source": {"tag-ref.json": ref_capture_payload(f"refs/tags/{TAG}", sha=OTHER_SHA)},
+            "commit-source": {"commit.json": commit_capture_payload(sha=OTHER_SHA)},
             "release-id": {"release.json": release_capture_payload(release_id=RELEASE_ID + 1)},
             "release-tag": {"release.json": release_capture_payload(tag="v0.9.0")},
             "prerelease": {"release.json": release_capture_payload(prerelease=True)},
@@ -162,7 +165,7 @@ class RetainedReleaseCaptureTests(unittest.TestCase):
         self.assertTrue(result.stderr.strip())
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(outputs, {})
-        for name in ("repository.json", "main-ref.json", "tag-ref.json", "release.json"):
+        for name in ("repository.json", "tag-ref.json", "commit.json", "release.json"):
             with self.subTest(case=f"missing-{name}"):
                 write_retained_release_captures(self.workspace.captures)
                 (self.workspace.captures / name).unlink()

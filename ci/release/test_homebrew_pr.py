@@ -13,22 +13,17 @@ from homebrew_pr_records import (
     EXPECTED_BOT_ID,
     EXPECTED_BOT_LOGIN,
     EXPECTED_BOT_TYPE,
-    FORMULA_DIR,
     FORMULA_PATH,
-    REGULAR_BLOB_MODE,
     TAP_DEFAULT_BRANCH,
     TAP_REPOSITORY,
     TAP_REPOSITORY_ID,
     TAP_REPOSITORY_NODE_ID,
-    TREE_MODE,
     CompareResult,
-    GitTreeEntry,
     MergeResult,
     PullRequestDetail,
     PullRequestFile,
     TapCommit,
     TapRepository,
-    TapTree,
 )
 from homebrew_release_state import PublishedAsset, PublishedRelease, ReleaseSnapshot
 from release_lane_api_records import RefRecord
@@ -73,16 +68,6 @@ def _snapshot(tag: str = TAG) -> ReleaseSnapshot:
         77, tag, version, SOURCE_SHA, False, False, True, "2026-12-21T00:00:00Z"
     )
     return ReleaseSnapshot(EXPECTED_REPOSITORY_ID, EXPECTED_REPOSITORY, release, assets)
-
-
-def _tree(sha: str, formula_sha: str = "b" * 40, dir_sha: str = "d" * 40) -> TapTree:
-    entries = (
-        GitTreeEntry(FORMULA_DIR, TREE_MODE, "tree", dir_sha),
-        GitTreeEntry(FORMULA_PATH, REGULAR_BLOB_MODE, "blob", formula_sha),
-        GitTreeEntry("README.md", REGULAR_BLOB_MODE, "blob", "9" * 40),
-        GitTreeEntry("Valado/formula.rb", REGULAR_BLOB_MODE, "blob", "8" * 40),
-    )
-    return TapTree(sha, False, entries)
 
 
 def _detail() -> PullRequestDetail:
@@ -165,45 +150,26 @@ class HomebrewPolicyTests(unittest.TestCase):
             ):
                 policy.candidate_formula_action(template, snapshot, existing, candidate)
 
-    def test_single_formula_tree_admission_and_parent_agreement(self) -> None:
-        base = _tree("a" * 40)
-        head = _tree("f" * 40, formula_sha="c" * 40, dir_sha="e" * 40)
-        head_leaf, base_leaf = policy.require_single_formula_change(base, head)
+    def test_commit_file_and_blob_admission(self) -> None:
+        self.assertEqual(policy.blob_sha(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
         self.assertEqual(
-            (head_leaf.sha, base_leaf.sha if base_leaf else None), ("c" * 40, "b" * 40)
+            policy.blob_sha(b"test content\n"),
+            "d670460b4b4aece5915caf5c68d12f560a9fe3e4",
         )
-        self.assertEqual(policy.formula_leaf(head), head_leaf)
-        bad_entries = tuple(
-            replace(entry, mode="100755") if entry.path == FORMULA_PATH else entry
-            for entry in head.entries
+        good = PullRequestFile(FORMULA_PATH, "added", "c" * 40, None)
+        policy.validate_commit_files((good,), "c" * 40)
+        policy.validate_commit_files((replace(good, status="modified"),), "c" * 40)
+        bad_cases = (
+            (),
+            (good, replace(good, filename="README.md")),
+            (replace(good, status="removed"),),
+            (replace(good, previous_filename="old.rb"),),
+            (replace(good, sha="d" * 40),),
+            (good, good),
         )
-        missing_dir = tuple(entry for entry in head.entries if entry.path != FORMULA_DIR)
-        extra = tuple(
-            replace(entry, sha="7" * 40) if entry.path == "README.md" else entry
-            for entry in head.entries
-        )
-        cases = (
-            (base, base),
-            (base, replace(head, truncated=True)),
-            (base, TapTree(head.sha, False, bad_entries)),
-            (base, TapTree(head.sha, False, missing_dir)),
-            (base, TapTree(head.sha, False, extra)),
-            (base, replace(head, entries=(*head.entries, head.entries[0]))),
-        )
-        for index, (base_tree, head_tree) in enumerate(cases):
-            with self.subTest(case=index), self.assertRaises(ReleaseLaneError):
-                policy.require_single_formula_change(base_tree, head_tree)
-        policy.require_formula_unchanged(base_leaf, base_leaf, b"same", b"same")
-        for args in (
-            (base_leaf, None, b"same", b"same"),
-            (base_leaf, base_leaf, b"same", b"other"),
-        ):
-            with self.assertRaises(ReleaseLaneError):
-                policy.require_formula_unchanged(*args)
-        policy.require_formula_match(head_leaf, b"candidate", b"candidate")
-        for actual, expected in ((b"candidate", b"other"), (b"", b"candidate")):
-            with self.assertRaises(ReleaseLaneError):
-                policy.require_formula_match(head_leaf, actual, expected)
+        for files in bad_cases:
+            with self.subTest(files=files), self.assertRaises(ReleaseLaneError):
+                policy.validate_commit_files(files, "c" * 40)
 
     def test_pull_request_identity_and_changed_file_admission(self) -> None:
         detail = _detail()

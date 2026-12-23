@@ -1,8 +1,7 @@
-"""Typed fixed-tap repository, Git-data, pull request, and merge API records."""
+"""Typed fixed-tap repository, commit, pull request, and merge API records."""
 
 from __future__ import annotations
 
-import base64
 from dataclasses import dataclass
 
 from release_lane_api_records import RefRecord
@@ -27,10 +26,6 @@ EXPECTED_BOT_ID = 369084751
 EXPECTED_BOT_LOGIN = "chameleon-s-automation[bot]"
 EXPECTED_BOT_TYPE = "Bot"
 FORMULA_PATH = "Formula/chameleon.rb"
-FORMULA_DIR = "Formula"
-REGULAR_BLOB_MODE = "100644"
-TREE_MODE = "040000"
-MODES = {"100644": "blob", "100755": "blob", "120000": "blob", "040000": "tree", "160000": "commit"}
 
 
 @dataclass(frozen=True)
@@ -39,21 +34,6 @@ class TapRepository:
     full_name: str
     node_id: str
     default_branch: str
-
-
-@dataclass(frozen=True)
-class GitTreeEntry:
-    path: str
-    mode: str
-    object_type: str
-    sha: str
-
-
-@dataclass(frozen=True)
-class TapTree:
-    sha: str
-    truncated: bool
-    entries: tuple[GitTreeEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -142,80 +122,36 @@ def parse_matching_refs(data: bytes, expected_ref: str) -> RefRecord | None:
     return found
 
 
-def _validate_tree_path(path: str, label: str) -> None:
-    if not path or "\\" in path or any(not character.isprintable() for character in path):
-        fail(f"{label}.path is not a canonical relative path")
-    if any(part in ("", ".", "..") for part in path.split("/")):
-        fail(f"{label}.path is not a canonical relative path")
-
-
-def parse_tree(data: bytes, expected_sha: str) -> TapTree:
-    obj = expect_object(decode_json(data, "tap tree"), "tap tree")
-    sha = validate_sha(expect_string(obj, "sha", "tap tree"), "tap tree SHA")
-    if sha != expected_sha:
-        fail("tap tree SHA does not match the requested tree")
-    items = expect_array(obj.get("tree"), "tap tree entries")
-    entries: list[GitTreeEntry] = []
-    seen: set[str] = set()
-    for index, item in enumerate(items):
-        label = f"tap tree entry[{index}]"
-        entry = expect_object(item, label)
-        path = expect_string(entry, "path", label)
-        _validate_tree_path(path, label)
-        mode = expect_string(entry, "mode", label)
-        object_type = expect_string(entry, "type", label)
-        if MODES.get(mode) != object_type:
-            fail(f"{label} has an unsupported mode or type")
-        entry_sha = validate_sha(expect_string(entry, "sha", label), f"{label} SHA")
-        if path in seen:
-            fail(f"tap tree contains a duplicate path: {path}")
-        seen.add(path)
-        entries.append(GitTreeEntry(path, mode, object_type, entry_sha))
-    return TapTree(sha, expect_bool(obj, "truncated", "tap tree"), tuple(entries))
-
-
-def parse_commit(data: bytes, expected_sha: str) -> TapCommit:
-    obj = expect_object(decode_json(data, "tap commit"), "tap commit")
-    sha = validate_sha(expect_string(obj, "sha", "tap commit"), "tap commit SHA")
-    if sha != expected_sha:
-        fail("tap commit SHA does not match the requested commit")
-    tree = expect_object(obj.get("tree"), "tap commit.tree")
-    tree_sha = validate_sha(expect_string(tree, "sha", "tap commit.tree"), "commit tree SHA")
-    items = expect_array(obj.get("parents"), "tap commit parents")
+def _parse_parent_shas(items: list[object], label: str) -> tuple[str, ...]:
     parent_shas: list[str] = []
     for index, item in enumerate(items):
-        label = f"tap commit parents[{index}]"
-        parent = expect_object(item, label)
-        parent_shas.append(validate_sha(expect_string(parent, "sha", label), f"{label} SHA"))
-    message = expect_string(obj, "message", "tap commit")
-    if not message:
-        fail("tap commit message is empty")
-    return TapCommit(sha, tree_sha, tuple(parent_shas), message)
+        parent_label = f"{label}[{index}]"
+        parent = expect_object(item, parent_label)
+        parent_shas.append(validate_sha(expect_string(parent, "sha", parent_label), parent_label))
+    return tuple(parent_shas)
 
 
-def parse_blob(data: bytes, expected_sha: str) -> bytes:
-    obj = expect_object(decode_json(data, "tap blob"), "tap blob")
-    sha = validate_sha(expect_string(obj, "sha", "tap blob"), "tap blob SHA")
-    if sha != expected_sha:
-        fail("tap blob SHA does not match the requested blob")
-    if expect_string(obj, "encoding", "tap blob") != "base64":
-        fail("tap blob encoding must be base64")
-    content = expect_string(obj, "content", "tap blob")
-    size = expect_int(obj, "size", "tap blob")
-    if size < 0 or not content.isascii() or "\r" in content:
-        fail("tap blob content or size is not canonical")
-    compact = content.replace("\n", "")
-    try:
-        decoded = base64.b64decode(compact, validate=True)
-    except ValueError:
-        fail("tap blob content is not canonical base64")
-    if len(decoded) != size or base64.b64encode(decoded).decode("ascii") != compact:
-        fail("tap blob content does not match canonical base64 size")
-    return decoded
+def _parse_pull_request_file(value: object, label: str) -> PullRequestFile:
+    obj = expect_object(value, label)
+    previous = obj.get("previous_filename")
+    if previous is not None and (not isinstance(previous, str) or not previous):
+        fail(f"{label}.previous_filename must be a nonempty string or null")
+    return PullRequestFile(
+        expect_string(obj, "filename", label),
+        expect_string(obj, "status", label),
+        validate_sha(expect_string(obj, "sha", label), f"{label} SHA"),
+        previous,
+    )
 
 
-def parse_pull_request_list(data: bytes) -> tuple[PullRequestSummary, ...]:
-    items = expect_array(decode_json(data, "pull request list"), "pull request list")
+def parse_pull_request_file_items(items: list[object]) -> tuple[PullRequestFile, ...]:
+    return tuple(
+        _parse_pull_request_file(item, f"pull request files[{index}]")
+        for index, item in enumerate(items)
+    )
+
+
+def parse_pull_request_list_items(items: list[object]) -> tuple[PullRequestSummary, ...]:
     result: list[PullRequestSummary] = []
     for index, item in enumerate(items):
         label = f"pull request list[{index}]"
@@ -225,22 +161,6 @@ def parse_pull_request_list(data: bytes) -> tuple[PullRequestSummary, ...]:
         if state not in ("open", "closed"):
             fail(f"{label} state is not open or closed")
         result.append(PullRequestSummary(number, state))
-    return tuple(result)
-
-
-def parse_pull_request_files(data: bytes) -> tuple[PullRequestFile, ...]:
-    items = expect_array(decode_json(data, "pull request files"), "pull request files")
-    result: list[PullRequestFile] = []
-    for index, item in enumerate(items):
-        label = f"pull request files[{index}]"
-        obj = expect_object(item, label)
-        previous = obj.get("previous_filename")
-        if previous is not None and (not isinstance(previous, str) or not previous):
-            fail(f"{label}.previous_filename must be a nonempty string or null")
-        filename = expect_string(obj, "filename", label)
-        status = expect_string(obj, "status", label)
-        sha = validate_sha(expect_string(obj, "sha", label), f"{label} SHA")
-        result.append(PullRequestFile(filename, status, sha, previous))
     return tuple(result)
 
 
@@ -294,3 +214,50 @@ def parse_pull_request_detail(data: bytes) -> PullRequestDetail:
         base_repo,
         merge_sha,
     )
+
+
+def parse_compare_result(data: bytes) -> CompareResult:
+    label = "compare result"
+    obj = expect_object(decode_json(data, label), label)
+    return CompareResult(expect_string(obj, "status", label))
+
+
+def parse_merge_result(data: bytes) -> MergeResult:
+    label = "merge result"
+    obj = expect_object(decode_json(data, label), label)
+    sha_value = obj.get("sha")
+    sha = (
+        None
+        if sha_value is None
+        else validate_sha(expect_string(obj, "sha", label), "merge result squash SHA")
+    )
+    message = obj.get("message")
+    if message is not None and not isinstance(message, str):
+        fail("merge result message must be a string or null")
+    return MergeResult(expect_bool(obj, "merged", label), sha, message)
+
+
+def parse_pull_request_number(data: bytes) -> int:
+    label = "created pull request"
+    obj = expect_object(decode_json(data, label), label)
+    return validate_positive_int(expect_int(obj, "number", label), "pull request number")
+
+
+def parse_commit_summary(
+    data: bytes, expected_sha: str
+) -> tuple[TapCommit, tuple[PullRequestFile, ...]]:
+    label = "commit summary"
+    obj = expect_object(decode_json(data, label), label)
+    sha = validate_sha(expect_string(obj, "sha", label), f"{label} SHA")
+    if sha != expected_sha:
+        fail("commit summary SHA does not match the expected commit")
+    commit_obj = expect_object(obj.get("commit"), f"{label}.commit")
+    tree = expect_object(commit_obj.get("tree"), f"{label}.commit.tree")
+    tree_sha = validate_sha(expect_string(tree, "sha", f"{label}.commit.tree"), "commit tree SHA")
+    parents = expect_array(obj.get("parents"), f"{label}.parents")
+    message = expect_string(commit_obj, "message", f"{label}.commit")
+    if not message:
+        fail("commit summary message is empty")
+    files = expect_array(obj.get("files"), f"{label}.files")
+    commit = TapCommit(sha, tree_sha, _parse_parent_shas(parents, "commit parents"), message)
+    return commit, parse_pull_request_file_items(files)

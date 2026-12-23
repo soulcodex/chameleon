@@ -75,7 +75,11 @@ class StrictInstallerTests(unittest.TestCase):
     def _owned_base(self, name: str) -> InstallWorkspace:
         workspace = self._new_workspace(name)
         script = self._prepare_base(workspace, "v0.1.0", DEFAULT_BINARY)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         return workspace
 
@@ -97,7 +101,7 @@ class StrictInstallerTests(unittest.TestCase):
         result = run_installer(
             workspace,
             strict_script,
-            ["--strict-signature", "--bin-dir", str(workspace.bin_dir)],
+            ["--strict-signature", "--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("detached OpenPGP signature verified", result.stdout)

@@ -106,12 +106,11 @@ def _context_args(workspace: ContextWorkspace, **overrides: str) -> list[str]:
     values = {
         "event": str(workspace.event_path),
         "captures": str(workspace.captures),
-        "event-name": "workflow_dispatch",
+        "event-name": "push",
         "repository": REPOSITORY,
         "ref": "refs/heads/main",
         "sha": SOURCE_SHA,
         "automation-enabled": "true",
-        "operation": "prepare",
     }
     values.update(overrides)
     arguments = ["context"]
@@ -132,71 +131,31 @@ class ContextTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         self.workspace = ContextWorkspace(root)
 
-    def test_context_accepts_exact_prepare_promote_and_reusable_call(self) -> None:
+    def test_context_accepts_exact_push_admission(self) -> None:
         repository_path = self.workspace.captures / "repository.json"
         main_ref_path = self.workspace.captures / "main-ref.json"
         repository_bytes = repository_path.read_bytes()
         main_ref_bytes = main_ref_path.read_bytes()
-        prepare, outputs = self.workspace.invoke(_context_args(self.workspace))
-        self.assertEqual(prepare.returncode, 0, prepare.stderr)
-        self.assertEqual(outputs, {"operation": "prepare", "source_sha": SOURCE_SHA})
-        promote, outputs = self.workspace.invoke(
-            _context_args(
-                self.workspace,
-                operation="promote",
-                **{"source-run-id": "1200", "signed-artifact-id": "3400"},
-            )
-        )
-        self.assertEqual(promote.returncode, 0, promote.stderr)
-        self.assertEqual(
-            outputs,
-            {
-                "operation": "promote",
-                "source_sha": SOURCE_SHA,
-                "source_run_id": "1200",
-                "signed_artifact_id": "3400",
-            },
-        )
-        reusable, outputs = self.workspace.invoke(
-            _context_args(
-                self.workspace,
-                operation="",
-                **{"source-run-id": "1200", "signed-artifact-id": "3400"},
-            )
-        )
-        self.assertEqual(reusable.returncode, 0, reusable.stderr)
-        self.assertEqual(
-            outputs,
-            {
-                "source_sha": SOURCE_SHA,
-                "source_run_id": "1200",
-                "signed_artifact_id": "3400",
-            },
-        )
+        result, outputs = self.workspace.invoke(_context_args(self.workspace))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs, {"source_sha": SOURCE_SHA})
         self.assertEqual(repository_path.read_bytes(), repository_bytes)
         self.assertEqual(main_ref_path.read_bytes(), main_ref_bytes)
 
-    def test_context_refuses_wrong_dispatch_identity_and_inputs(self) -> None:
+    def test_context_refuses_wrong_push_identity_and_inputs(self) -> None:
         cases: dict[str, tuple[list[str], dict[str, object] | None]] = {
-            "event-name": (_context_args(self.workspace, **{"event-name": "push"}), None),
+            "event-name": (
+                _context_args(self.workspace, **{"event-name": "workflow_dispatch"}),
+                None,
+            ),
+            "event-name-pr": (
+                _context_args(self.workspace, **{"event-name": "pull_request"}),
+                None,
+            ),
             "ref": (_context_args(self.workspace, ref="refs/heads/feature"), None),
             "repository": (_context_args(self.workspace, repository="someone/else"), None),
             "opt-in": (_context_args(self.workspace, **{"automation-enabled": "TRUE"}), None),
             "sha": (_context_args(self.workspace, sha=SOURCE_SHA[:12]), None),
-            "prepare-ids": (_context_args(self.workspace, **{"source-run-id": "12"}), None),
-            "promote-missing": (
-                _context_args(self.workspace, operation="promote"),
-                None,
-            ),
-            "promote-leading-zero": (
-                _context_args(
-                    self.workspace,
-                    operation="promote",
-                    **{"source-run-id": "012", "signed-artifact-id": "34"},
-                ),
-                None,
-            ),
-            "operation": (_context_args(self.workspace, operation="recover"), None),
             "event-repo": (
                 _context_args(self.workspace),
                 {"repository": {"id": 99, "full_name": REPOSITORY}},

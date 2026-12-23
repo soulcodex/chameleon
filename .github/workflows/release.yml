@@ -3,56 +3,1581 @@ name: Release
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      operation:
-        description: Release operation to run
-        required: false
-        default: prepare
-        type: choice
-        options:
-          - prepare
-          - promote
-      source_run_id:
-        description: Original validated run ID for promote
-        required: false
-        default: ''
-        type: string
-      signed_artifact_id:
-        description: Retained signed artifact ID for promote
-        required: false
-        default: ''
-        type: string
+
+concurrency:
+  group: chameleon-release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validate
+  release-please:
+    name: Version pull request and draft release
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'soulcodex/chameleon' &&
+      github.ref == 'refs/heads/main' &&
+      vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-      security-events: write
-    uses: ./.github/workflows/validate.yml
+    outputs:
+      release_created: ${{ steps.select.outputs.release_created }}
+      release_id: ${{ steps.select.outputs.release_id }}
+      tag: ${{ steps.select.outputs.tag }}
+      version: ${{ steps.select.outputs.version }}
+      source_sha: ${{ steps.select.outputs.source_sha }}
+    steps:
+      - name: Check out validated source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
 
-  release:
-    name: Release lane
-    needs: validate
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'soulcodex/chameleon' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' && needs.validate.result == 'success' }}
-    concurrency:
-      group: chameleon-release-lane
-      cancel-in-progress: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned GitHub CLI
+        env:
+          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
+          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
+            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
+          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
+          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
+          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Capture fixed release context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/context-captures
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+
+      - name: Validate main-push admission
+        id: context
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/context-captures
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          AUTOMATION_ENABLED: ${{ vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED }}
+        run: |
+          python3 -B ci/release/release_lane.py context \
+            --captures "$CAPTURE_DIR" \
+            --event "$GITHUB_EVENT_PATH" \
+            --event-name "$EVENT_NAME" \
+            --repository "$REPOSITORY" \
+            --ref "$REF" \
+            --sha "$SHA" \
+            --automation-enabled "$AUTOMATION_ENABLED" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Mint metadata App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CHAMELEON_AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHAMELEON_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: soulcodex
+          repositories: chameleon
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Require expected App slug before metadata mutation
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: test "$APP_SLUG" = "chameleon-s-automation"
+
+      - name: Run release metadata action
+        id: metadata
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Evaluate release metadata candidate
+        id: candidate
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RELEASE_CREATED: ${{ steps.metadata.outputs.release_created }}
+          RELEASES_CREATED: ${{ steps.metadata.outputs.releases_created }}
+          PATHS_RELEASED: ${{ steps.metadata.outputs.paths_released }}
+          PRS_CREATED: ${{ steps.metadata.outputs.prs_created }}
+          RELEASE_ID: ${{ steps.metadata.outputs.id }}
+          TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.metadata.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py select-release \
+            --candidate-only \
+            --app-slug "$APP_SLUG" \
+            --release-created "$RELEASE_CREATED" \
+            --releases-created "$RELEASES_CREATED" \
+            --paths-released "$PATHS_RELEASED" \
+            --prs-created "$PRS_CREATED" \
+            --release-id "$RELEASE_ID" \
+            --tag-name "$TAG_NAME" \
+            --release-sha "$RELEASE_SHA" \
+            --version "$RELEASE_VERSION" \
+            --source-sha "$SOURCE_SHA" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture validated draft release state
+        if: steps.candidate.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/metadata-captures
+          RELEASE_ID: ${{ steps.candidate.outputs.release_id }}
+          TAG: ${{ steps.candidate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+
+      - name: Select exact draft release
+        id: select
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RELEASE_CREATED: ${{ steps.metadata.outputs.release_created }}
+          RELEASES_CREATED: ${{ steps.metadata.outputs.releases_created }}
+          PATHS_RELEASED: ${{ steps.metadata.outputs.paths_released }}
+          PRS_CREATED: ${{ steps.metadata.outputs.prs_created }}
+          RELEASE_ID: ${{ steps.metadata.outputs.id }}
+          TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.metadata.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+          CAPTURE_DIR: ${{ runner.temp }}/metadata-captures
+        run: |
+          python3 -B ci/release/release_lane.py select-release \
+            --app-slug "$APP_SLUG" \
+            --release-created "$RELEASE_CREATED" \
+            --releases-created "$RELEASES_CREATED" \
+            --paths-released "$PATHS_RELEASED" \
+            --prs-created "$PRS_CREATED" \
+            --release-id "$RELEASE_ID" \
+            --tag-name "$TAG_NAME" \
+            --release-sha "$RELEASE_SHA" \
+            --version "$RELEASE_VERSION" \
+            --source-sha "$SOURCE_SHA" \
+            --captures "$CAPTURE_DIR" \
+            --outputs "$GITHUB_OUTPUT"
+
+  build:
+    name: Build unsigned release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      unsigned_artifact_id: ${{ steps.record.outputs.artifact_id }}
+      unsigned_artifact_digest: ${{ steps.record.outputs.artifact_digest }}
+      artifact_name: ${{ steps.bind.outputs.artifact_name }}
+    steps:
+      - name: Require retained release ID
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+        run: test -n "$RELEASE_ID"
+
+      - name: Check out released source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.source_sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Verify released tag and source
+        env:
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")" = "$RELEASE_SHA"
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = "commit"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Prepare job-local Go environment
+        run: |
+          go_root="$(go env GOROOT)"
+          go_bin="$RUNNER_TEMP/go-bin"
+          mkdir -p "$go_bin" "$RUNNER_TEMP/gomodcache" "$RUNNER_TEMP/gocache" "$RUNNER_TEMP/gopath"
+          {
+            printf 'GOROOT=%s\n' "$go_root"
+            printf 'GOBIN=%s\n' "$go_bin"
+            printf 'GOMODCACHE=%s\n' "$RUNNER_TEMP/gomodcache"
+            printf 'GOCACHE=%s\n' "$RUNNER_TEMP/gocache"
+            printf 'GOPATH=%s\n' "$RUNNER_TEMP/gopath"
+            printf 'PATH=%s:%s\n' "$go_bin" "$PATH"
+          } >> "$GITHUB_ENV"
+
+      - name: Install pinned GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '2.20.6'
+          install-only: true
+
+      - name: Install pinned go-licenses
+        env:
+          GOENV: off
+          GOTOOLCHAIN: local
+          GOTELEMETRY: off
+          GOWORK: off
+        run: go install github.com/google/go-licenses/v2@v2.0.1
+
+      - name: Prepare product Go modules
+        env:
+          GOENV: off
+          GOTOOLCHAIN: local
+          GOTELEMETRY: off
+          GOWORK: off
+          GOFLAGS: -mod=readonly
+        run: go mod download
+
+      - name: Build tagged unsigned release archives
+        env:
+          GORELEASER_CURRENT_TAG: ${{ needs.release-please.outputs.tag }}
+        run: goreleaser release --skip=sign,publish
+
+      - name: Bind unsigned release bundle identity
+        id: bind
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          python3 -B ci/release/release_lane.py bind-unsigned \
+            --dist dist \
+            --output-dir unsigned-artifact \
+            --tag "$TAG" \
+            --sha "$SOURCE_SHA" \
+            --release-id "$RELEASE_ID" \
+            --repository-id 1169489663 \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Extract release binaries for build-info capture
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/verify.py unsigned \
+            --bundle unsigned-artifact/bundle \
+            --tag "$TAG" \
+            --sha "$SOURCE_SHA" \
+            --goroot "$(go env GOROOT)" \
+            --extract-binaries "$RUNNER_TEMP/release-build-info/binaries"
+
+      - name: Capture Go version build info
+        env:
+          GOENV: off
+          GOTOOLCHAIN: local
+          GOPROXY: off
+          GOSUMDB: off
+          GOTELEMETRY: off
+          GOWORK: off
+        run: |
+          captures="$RUNNER_TEMP/release-build-info"
+          go version -m "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.buildinfo.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.sha256.txt"
+
+      - name: Pull pinned verifier image
+        run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
+
+      - name: Verify unsigned release bundle in Docker
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          root="$(go env GOROOT)"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e TMPDIR=/tmp \
+            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
+            -e GOROOT=/opt/go \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TAG -e SOURCE_SHA \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$root,target=/opt/go,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-build-info,target=/captures,readonly" \
+            --workdir /src --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          chmod 700 "$HOME"
+          python3 -B ci/release/verify.py unsigned --bundle unsigned-artifact/bundle --tag "$TAG" --sha "$SOURCE_SHA" --goroot /opt/go --build-info-dir /captures'
+
+      - name: Smoke matching Linux release binary in Docker
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e TMPDIR=/tmp \
+            -e PATH=/usr/local/bin:/usr/bin:/bin \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TAG -e SOURCE_SHA \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --workdir /src --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          chmod 700 "$HOME"
+          python3 -B ci/release/smoke.py --bundle unsigned-artifact/bundle --tag "$TAG" --sha "$SOURCE_SHA"'
+
+      - name: Upload unsigned release bundle
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.bind.outputs.artifact_name }}
+          path: unsigned-artifact
+          if-no-files-found: error
+          overwrite: false
+          include-hidden-files: false
+
+      - name: Record unsigned artifact identity
+        id: record
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: sha256:${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          python3 -B ci/release/release_lane.py record-upload \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --outputs "$GITHUB_OUTPUT"
+
+  sign:
+    name: Sign retained release bundle
+    needs: [release-please, build]
+    if: >-
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+      deployment: false
     permissions:
       actions: read
-      checks: read
+      contents: read
+    outputs:
+      signed_artifact_id: ${{ steps.record.outputs.artifact_id }}
+      signed_artifact_digest: ${{ steps.record.outputs.artifact_digest }}
+      artifact_name: ${{ steps.bind.outputs.artifact_name }}
+    steps:
+      - name: Require retained release ID and unsigned artifact
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          ARTIFACT_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.unsigned_artifact_digest }}
+        run: |
+          test -n "$RELEASE_ID"
+          test -n "$ARTIFACT_ID"
+          test -n "$ARTIFACT_DIGEST"
+
+      - name: Check out exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.source_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify checked-out source
+        env:
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Install pinned GitHub CLI
+        env:
+          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
+          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
+            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
+          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
+          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
+          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Create isolated GnuPG home
+        env:
+          GNUPGHOME: ${{ runner.temp }}/gnupg
+        run: install -d -m 700 "$GNUPGHOME"
+
+      - name: Validate public signing fingerprints
+        env:
+          PRIMARY_FINGERPRINT: ${{ vars.CHAMELEON_GPG_PRIMARY_FINGERPRINT }}
+          SIGNING_FINGERPRINT: ${{ vars.CHAMELEON_GPG_SIGNING_FINGERPRINT }}
+        run: |
+          python3 -B ci/release/release_signing.py fingerprints \
+            --primary-fingerprint "$PRIMARY_FINGERPRINT" \
+            --signing-fingerprint "$SIGNING_FINGERPRINT"
+
+      - name: Capture fixed unsigned artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/actions/artifacts/$ARTIFACT_ID" \
+            > "$CAPTURE_DIR/artifact.json"
+
+      - name: Validate unsigned artifact metadata
+        id: artifact
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.unsigned_artifact_digest }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py select-artifact \
+            --stage unsigned \
+            --artifact-id "$ARTIFACT_ID" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-sha "$SOURCE_SHA" \
+            --expected-digest "$ARTIFACT_DIGEST" \
+            --captures "$CAPTURE_DIR" \
+            --metadata-only \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture unsigned artifact producer run attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          SOURCE_RUN_ID: ${{ steps.artifact.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.artifact.outputs.producer_run_attempt }}
+        run: |
+          set -euo pipefail
+          test -d "$CAPTURE_DIR"
+          test ! -e "$CAPTURE_DIR/run-attempt.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/actions/runs/$SOURCE_RUN_ID/attempts/$PRODUCER_RUN_ATTEMPT" \
+            > "$CAPTURE_DIR/run-attempt.json"
+
+      - name: Verify unsigned artifact producer binding
+        id: select
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.unsigned_artifact_digest }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py select-artifact \
+            --stage unsigned \
+            --artifact-id "$ARTIFACT_ID" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-sha "$SOURCE_SHA" \
+            --expected-digest "$ARTIFACT_DIGEST" \
+            --captures "$CAPTURE_DIR" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Fetch exact retained unsigned artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned_artifact_id }}
+          path: unsigned-artifact
+          repository: soulcodex/chameleon
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+
+      - name: Verify retained unsigned identity and layout
+        id: verify
+        env:
+          ARTIFACT_NAME: ${{ steps.select.outputs.artifact_name }}
+          ARTIFACT_DIGEST: ${{ steps.select.outputs.artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py verify-artifact \
+            --stage unsigned \
+            --artifact-dir unsigned-artifact \
+            --artifact-name "$ARTIFACT_NAME" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --producer-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Extract retained unsigned binaries for build-info capture
+        env:
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/verify.py unsigned \
+            --bundle unsigned-artifact/bundle \
+            --tag "$TAG" \
+            --sha "$SOURCE_SHA" \
+            --goroot "$(go env GOROOT)" \
+            --extract-binaries "$RUNNER_TEMP/release-build-info/binaries"
+
+      - name: Capture Go version build info
+        env:
+          GOENV: off
+          GOTOOLCHAIN: local
+          GOPROXY: off
+          GOSUMDB: off
+          GOTELEMETRY: off
+          GOWORK: off
+        run: |
+          captures="$RUNNER_TEMP/release-build-info"
+          go version -m "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.buildinfo.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.sha256.txt"
+
+      - name: Pull pinned verifier image
+        run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
+
+      - name: Verify retained unsigned bundle before signing in Docker
+        env:
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+        run: |
+          root="$(go env GOROOT)"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e TMPDIR=/tmp \
+            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
+            -e GOROOT=/opt/go \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TAG -e SOURCE_SHA \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$root,target=/opt/go,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-build-info,target=/captures,readonly" \
+            --workdir /src --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          chmod 700 "$HOME"
+          python3 -B ci/release/verify.py unsigned --bundle unsigned-artifact/bundle --tag "$TAG" --sha "$SOURCE_SHA" --goroot /opt/go --build-info-dir /captures'
+
+      - name: Import configured signing subkey
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
+        env:
+          GNUPGHOME: ${{ runner.temp }}/gnupg
+        with:
+          gpg_private_key: ${{ secrets.CHAMELEON_GPG_SIGNING_KEY }}
+          passphrase: ${{ secrets.CHAMELEON_GPG_PASSPHRASE }}
+          fingerprint: ${{ vars.CHAMELEON_GPG_SIGNING_FINGERPRINT }}
+          git_config_global: false
+          git_user_signingkey: false
+          git_commit_gpgsign: false
+          git_tag_gpgsign: false
+          git_push_gpgsign: false
+
+      - name: Capture isolated GnuPG signing availability
+        env:
+          GNUPGHOME: ${{ runner.temp }}/gnupg
+          SECRET_LISTING: ${{ runner.temp }}/gpg-secret-keys.colon
+        run: |
+          test -d "$GNUPGHOME"
+          test ! -L "$GNUPGHOME"
+          env -i \
+            PATH="$PATH" \
+            HOME="$GNUPGHOME" \
+            GNUPGHOME="$GNUPGHOME" \
+            TMPDIR="$RUNNER_TEMP" \
+            LC_ALL=C \
+            LANG=C \
+            gpg --no-options --batch --no-tty --no-autostart \
+              --no-auto-key-retrieve --auto-key-locate clear \
+              --with-colons --with-fingerprint --with-subkey-fingerprint \
+              --list-secret-keys --homedir "$GNUPGHOME" > "$SECRET_LISTING"
+
+      - name: Verify isolated GnuPG signing availability
+        env:
+          PRIMARY_FINGERPRINT: ${{ vars.CHAMELEON_GPG_PRIMARY_FINGERPRINT }}
+          SIGNING_FINGERPRINT: ${{ vars.CHAMELEON_GPG_SIGNING_FINGERPRINT }}
+          SECRET_LISTING: ${{ runner.temp }}/gpg-secret-keys.colon
+        run: |
+          python3 -B ci/release/release_signing.py check-secret \
+            --secret-listing "$SECRET_LISTING" \
+            --primary-fingerprint "$PRIMARY_FINGERPRINT" \
+            --signing-fingerprint "$SIGNING_FINGERPRINT"
+
+      - name: Sign retained checksum manifest
+        env:
+          GNUPGHOME: ${{ runner.temp }}/gnupg
+          SIGNING_FINGERPRINT: ${{ vars.CHAMELEON_GPG_SIGNING_FINGERPRINT }}
+        run: |
+          gpg --no-options --batch --no-tty --no-autostart --no-auto-key-retrieve \
+            --auto-key-locate clear \
+            --homedir "$GNUPGHOME" \
+            --local-user "${SIGNING_FINGERPRINT}!" \
+            --output "$RUNNER_TEMP/SHA256SUMS.sig" \
+            --detach-sign "$GITHUB_WORKSPACE/unsigned-artifact/bundle/SHA256SUMS"
+
+      - name: Bind signed release bundle identity
+        id: bind
+        env:
+          UNSIGNED_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+          UNSIGNED_DIGEST: ${{ needs.build.outputs.unsigned_artifact_digest }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          python3 -B ci/release/release_lane.py bind-signed \
+            --unsigned-artifact-dir unsigned-artifact \
+            --signature "$RUNNER_TEMP/SHA256SUMS.sig" \
+            --output-dir signed-artifact \
+            --unsigned-artifact-id "$UNSIGNED_ID" \
+            --unsigned-artifact-digest "$UNSIGNED_DIGEST" \
+            --run-id "$RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture public key and signed manifest evidence
+        env:
+          GPG_PUBLIC: ${{ runner.temp }}/gpg-public
+          GPG_CAPTURES: ${{ runner.temp }}/release-gpg
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --import release/public.asc
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --with-colons --with-fingerprint --with-subkey-fingerprint \
+            --check-sigs > "$GPG_CAPTURES/public-key-check-sigs.txt"
+          status=0
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --status-fd 1 \
+            --verify "$GITHUB_WORKSPACE/signed-artifact/bundle/SHA256SUMS.sig" \
+            "$GITHUB_WORKSPACE/signed-artifact/bundle/SHA256SUMS" \
+            > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+
+      - name: Verify signed release bundle in Docker
+        env:
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+        run: |
+          root="$(go env GOROOT)"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e TMPDIR=/tmp \
+            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
+            -e GOROOT=/opt/go \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TAG -e SOURCE_SHA \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$root,target=/opt/go,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-build-info,target=/build-info,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-gpg,target=/gpg,readonly" \
+            --workdir /src --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          chmod 700 "$HOME"
+          python3 -B ci/release/verify.py bundle --bundle signed-artifact/bundle --tag "$TAG" --sha "$SOURCE_SHA" --goroot /opt/go --build-info-dir /build-info --gpg-captures /gpg'
+
+      - name: Upload signed release bundle
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.bind.outputs.artifact_name }}
+          path: signed-artifact
+          if-no-files-found: error
+          overwrite: false
+          include-hidden-files: false
+
+      - name: Record signed artifact identity
+        id: record
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: sha256:${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          python3 -B ci/release/release_lane.py record-upload \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --outputs "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish verified release
+    needs: [release-please, build, sign]
+    if: >-
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.build.result == 'success' &&
+      needs.sign.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
       contents: write
-    uses: ./.github/workflows/shared.release-lane.yml
-    with:
-      operation: ${{ inputs.operation || 'prepare' }}
-      source_run_id: ${{ inputs.source_run_id || '' }}
-      signed_artifact_id: ${{ inputs.signed_artifact_id || '' }}
-    secrets:
-      CHAMELEON_RELEASE_APP_PRIVATE_KEY: ${{ secrets.CHAMELEON_AUTOMATION_APP_PRIVATE_KEY }}
-      CHAMELEON_GPG_SIGNING_KEY: ${{ secrets.CHAMELEON_GPG_SIGNING_KEY }}
-      CHAMELEON_GPG_PASSPHRASE: ${{ secrets.CHAMELEON_GPG_PASSPHRASE }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_HOST: github.com
+      GH_CONFIG_DIR: ${{ github.workspace }}/../gh-config
+      GH_PROMPT_DISABLED: "1"
+    steps:
+      - name: Require retained release ID and signed artifact
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+        run: |
+          test -n "$RELEASE_ID"
+          test -n "$ARTIFACT_ID"
+          test -n "$ARTIFACT_DIGEST"
+
+      - name: Check out exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.source_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify checked-out source
+        env:
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Install pinned GitHub CLI
+        env:
+          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
+          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
+            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
+          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
+          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
+          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Capture fixed signed artifact metadata
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/actions/artifacts/$ARTIFACT_ID" \
+            > "$CAPTURE_DIR/artifact.json"
+
+      - name: Validate signed artifact metadata
+        id: artifact
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py select-artifact \
+            --stage signed \
+            --artifact-id "$ARTIFACT_ID" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-sha "$SOURCE_SHA" \
+            --expected-digest "$ARTIFACT_DIGEST" \
+            --captures "$CAPTURE_DIR" \
+            --metadata-only \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture signed artifact producer run attempt
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          SOURCE_RUN_ID: ${{ steps.artifact.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.artifact.outputs.producer_run_attempt }}
+        run: |
+          set -euo pipefail
+          test -d "$CAPTURE_DIR"
+          test ! -e "$CAPTURE_DIR/run-attempt.json"
+          gh api --method GET \
+            --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/actions/runs/$SOURCE_RUN_ID/attempts/$PRODUCER_RUN_ATTEMPT" \
+            > "$CAPTURE_DIR/run-attempt.json"
+
+      - name: Select exact retained signed artifact
+        id: select
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/artifact-captures
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ github.run_id }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py select-artifact \
+            --stage signed \
+            --artifact-id "$ARTIFACT_ID" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-sha "$SOURCE_SHA" \
+            --expected-digest "$ARTIFACT_DIGEST" \
+            --captures "$CAPTURE_DIR" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Download exact retained signed artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.signed_artifact_id }}
+          path: signed-artifact
+          repository: soulcodex/chameleon
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+
+      - name: Validate retained signed local identity
+        id: verify-local
+        env:
+          ARTIFACT_NAME: ${{ steps.select.outputs.artifact_name }}
+          ARTIFACT_DIGEST: ${{ steps.select.outputs.artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/release_lane.py verify-artifact \
+            --stage signed \
+            --artifact-dir signed-artifact \
+            --artifact-name "$ARTIFACT_NAME" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --producer-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture public key and signed manifest evidence
+        env:
+          GPG_PUBLIC: ${{ runner.temp }}/gpg-public
+          GPG_CAPTURES: ${{ runner.temp }}/release-gpg
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --import release/public.asc
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --with-colons --with-fingerprint --with-subkey-fingerprint \
+            --check-sigs > "$GPG_CAPTURES/public-key-check-sigs.txt"
+          status=0
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --status-fd 1 \
+            --verify "$GITHUB_WORKSPACE/signed-artifact/bundle/SHA256SUMS.sig" \
+            "$GITHUB_WORKSPACE/signed-artifact/bundle/SHA256SUMS" \
+            > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+
+      - name: Extract retained signed binaries for build-info capture
+        env:
+          TAG: ${{ steps.verify-local.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify-local.outputs.source_sha }}
+        run: |
+          python3 -B ci/release/verify.py bundle \
+            --bundle signed-artifact/bundle \
+            --tag "$TAG" \
+            --sha "$SOURCE_SHA" \
+            --goroot "$(go env GOROOT)" \
+            --gpg-captures "$RUNNER_TEMP/release-gpg" \
+            --extract-binaries "$RUNNER_TEMP/release-build-info/binaries"
+
+      - name: Capture Go version build info
+        env:
+          GOENV: off
+          GOTOOLCHAIN: local
+          GOPROXY: off
+          GOSUMDB: off
+          GOTELEMETRY: off
+          GOWORK: off
+        run: |
+          captures="$RUNNER_TEMP/release-build-info"
+          go version -m "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.buildinfo.txt"
+          go version -m "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.buildinfo.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-amd64" > "$captures/darwin_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-darwin-arm64" > "$captures/darwin_arm64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-amd64" > "$captures/linux_amd64.sha256.txt"
+          sha256sum "$captures/binaries/chameleon-linux-arm64" > "$captures/linux_arm64.sha256.txt"
+
+      - name: Pull pinned verifier image
+        run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
+
+      - name: Verify retained signed bundle in isolated Docker
+        env:
+          TAG: ${{ steps.verify-local.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify-local.outputs.source_sha }}
+        run: |
+          root="$(go env GOROOT)"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=256 --memory=2g --user=65534:65534 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+            -e HOME=/tmp/home \
+            -e XDG_CONFIG_HOME=/tmp/config \
+            -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_CACHE_HOME=/tmp/cache \
+            -e XDG_STATE_HOME=/tmp/state \
+            -e TMPDIR=/tmp \
+            -e PATH=/opt/go/bin:/usr/local/bin:/usr/bin:/bin \
+            -e GOROOT=/opt/go \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e TAG -e SOURCE_SHA \
+            --mount "type=bind,source=$PWD,target=/src,readonly" \
+            --mount "type=bind,source=$root,target=/opt/go,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-build-info,target=/build-info,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/release-gpg,target=/gpg,readonly" \
+            --workdir /src --entrypoint /bin/sh \
+            'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3' \
+            -c 'set -eu
+          [ "$(id -u)" = 65534 ]
+          [ ! -e /var/run/docker.sock ]
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          chmod 700 "$HOME"
+          python3 -B ci/release/verify.py bundle --bundle signed-artifact/bundle --tag "$TAG" --sha "$SOURCE_SHA" --goroot /opt/go --build-info-dir /build-info --gpg-captures /gpg'
+
+      - name: Capture retained release state before publication
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/before
+          TAG: ${{ steps.verify-local.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify-local.outputs.source_sha }}
+          RELEASE_ID: ${{ steps.verify-local.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$SOURCE_SHA" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+
+      - name: Verify retained signed identity and source release
+        id: verify
+        env:
+          ARTIFACT_NAME: ${{ steps.select.outputs.artifact_name }}
+          ARTIFACT_DIGEST: ${{ steps.select.outputs.artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ needs.release-please.outputs.source_sha }}
+          RELEASE_CAPTURE_DIR: ${{ runner.temp }}/release-captures/before
+        run: |
+          python3 -B ci/release/release_lane.py verify-artifact \
+            --stage signed \
+            --artifact-dir signed-artifact \
+            --artifact-name "$ARTIFACT_NAME" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --producer-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --release-captures "$RELEASE_CAPTURE_DIR" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Plan exact release publication
+        id: plan
+        env:
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+          CAPTURES: ${{ runner.temp }}/release-captures/before
+        run: |
+          python3 -B ci/release/release_lane.py publish \
+            --phase before \
+            --artifact-dir signed-artifact \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --tag "$TAG" \
+            --release-id "$RELEASE_ID" \
+            --captures "$CAPTURES" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Upload missing SHA256SUMS asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_checksum == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input signed-artifact/bundle/SHA256SUMS \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=SHA256SUMS" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=SHA256SUMS" >&2; exit 1; }
+
+      - name: Upload missing SHA256SUMS.sig asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_signature == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input signed-artifact/bundle/SHA256SUMS.sig \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=SHA256SUMS.sig" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=SHA256SUMS.sig" >&2; exit 1; }
+
+      - name: Upload missing darwin amd64 archive asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_darwin_amd64 == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          ASSET: chameleon_${{ needs.release-please.outputs.version }}_darwin_amd64.tar.gz
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input "signed-artifact/bundle/$ASSET" \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=$ASSET" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=$ASSET" >&2; exit 1; }
+
+      - name: Upload missing darwin arm64 archive asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_darwin_arm64 == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          ASSET: chameleon_${{ needs.release-please.outputs.version }}_darwin_arm64.tar.gz
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input "signed-artifact/bundle/$ASSET" \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=$ASSET" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=$ASSET" >&2; exit 1; }
+
+      - name: Upload missing linux amd64 archive asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_linux_amd64 == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          ASSET: chameleon_${{ needs.release-please.outputs.version }}_linux_amd64.tar.gz
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input "signed-artifact/bundle/$ASSET" \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=$ASSET" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=$ASSET" >&2; exit 1; }
+
+      - name: Upload missing linux arm64 archive asset
+        if: steps.plan.outputs.action == 'publish' && steps.plan.outputs.missing_linux_arm64 == 'true'
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          ASSET: chameleon_${{ needs.release-please.outputs.version }}_linux_arm64.tar.gz
+        run: |
+          set -euo pipefail
+          gh api --hostname github.com --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Content-Type: application/octet-stream" \
+            --input "signed-artifact/bundle/$ASSET" \
+            "https://uploads.github.com/repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?name=$ASSET" \
+            || { echo "upload failed release_id=$RELEASE_ID signed_artifact_id=$SIGNED_ARTIFACT_ID source_run_id=$SOURCE_RUN_ID source_run_attempt=$PRODUCER_RUN_ATTEMPT asset=$ASSET" >&2; exit 1; }
+
+      - name: Capture uploaded draft release state
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/attached
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$SOURCE_SHA" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+
+      - name: Verify uploaded draft assets preserve IDs
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+          CAPTURES: ${{ runner.temp }}/release-captures/attached
+          PREVIOUS: ${{ runner.temp }}/release-captures/before
+        run: |
+          python3 -B ci/release/release_lane.py publish \
+            --phase attached \
+            --artifact-dir signed-artifact \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --tag "$TAG" \
+            --release-id "$RELEASE_ID" \
+            --captures "$CAPTURES" \
+            --previous-captures "$PREVIOUS" \
+            --outputs "$RUNNER_TEMP/attached-outputs.txt"
+
+      - name: Capture pre-publication draft state
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/pre
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$SOURCE_SHA" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+
+      - name: Verify draft immediately before publication
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+          CAPTURES: ${{ runner.temp }}/release-captures/pre
+          PREVIOUS: ${{ runner.temp }}/release-captures/attached
+        run: |
+          python3 -B ci/release/release_lane.py publish \
+            --phase pre \
+            --artifact-dir signed-artifact \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --tag "$TAG" \
+            --release-id "$RELEASE_ID" \
+            --captures "$CAPTURES" \
+            --previous-captures "$PREVIOUS" \
+            --outputs "$RUNNER_TEMP/pre-outputs.txt"
+
+      - name: Publish the exact release
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+        run: |
+          gh api --method PATCH \
+            --hostname github.com \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" \
+            --input - <<'JSON'
+          {"draft": false}
+          JSON
+
+      - name: Capture published release state
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/published
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          test ! -e "$CAPTURE_DIR"
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$TAG" > "$CAPTURE_DIR/tag-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$SOURCE_SHA" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$RELEASE_ID/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+
+      - name: Verify published release readback
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          ARTIFACT_ID: ${{ needs.sign.outputs.signed_artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.sign.outputs.signed_artifact_digest }}
+          SOURCE_RUN_ID: ${{ steps.select.outputs.source_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ steps.select.outputs.producer_run_attempt }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          RELEASE_ID: ${{ steps.verify.outputs.release_id }}
+          CAPTURES: ${{ runner.temp }}/release-captures/published
+          PREVIOUS: ${{ runner.temp }}/release-captures/pre
+        run: |
+          python3 -B ci/release/release_lane.py publish \
+            --phase published \
+            --artifact-dir signed-artifact \
+            --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-attempt "$PRODUCER_RUN_ATTEMPT" \
+            --source-sha "$SOURCE_SHA" \
+            --tag "$TAG" \
+            --release-id "$RELEASE_ID" \
+            --captures "$CAPTURES" \
+            --previous-captures "$PREVIOUS" \
+            --outputs "$GITHUB_OUTPUT"
+
+  dispatch-homebrew:
+    name: Dispatch Homebrew tap update
+    needs: [release-please, build, sign, publish]
+    if: >-
+      !cancelled() &&
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.build.result == 'success' &&
+      needs.sign.result == 'success' &&
+      needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Install pinned GitHub CLI
+        env:
+          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
+          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
+            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
+          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
+          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
+          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Mint Homebrew dispatch App token
+        id: dispatch-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CHAMELEON_AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHAMELEON_AUTOMATION_APP_PRIVATE_KEY }}
+          owner: soulcodex
+          repositories: chameleon
+          permission-actions: write
+
+      - name: Dispatch the Homebrew workflow
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          GH_HOST: github.com
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          GH_PROMPT_DISABLED: "1"
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          run_id="$(gh api \
+            --method POST \
+            --hostname github.com \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --jq '.workflow_run_id' \
+            --raw-field ref=main \
+            --raw-field "inputs[tag]=$RELEASE_TAG" \
+            repos/soulcodex/chameleon/actions/workflows/dispatch.homebrew-tap.yml/dispatches)"
+          [[ "$run_id" =~ ^[1-9][0-9]*$ ]]
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          echo "dispatch accepted for $RELEASE_TAG run_id=$run_id run_url=$run_url"
+          printf 'Homebrew tap dispatch: %s\n' "$run_url" >> "$GITHUB_STEP_SUMMARY"

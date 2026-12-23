@@ -65,7 +65,7 @@ def run_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "id": RUN_ID,
         "run_attempt": RUN_ATTEMPT,
-        "event": "workflow_dispatch",
+        "event": "push",
         "path": ".github/workflows/release.yml",
         "head_branch": "main",
         "head_sha": SOURCE_SHA,

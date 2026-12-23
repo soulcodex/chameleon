@@ -11,7 +11,7 @@ from pathlib import Path
 from test_archive_fixtures import write_bundle
 from test_go_fixtures import archive_name, create_tiny_project
 from test_gpg_fixtures import write_marker_gpg
-from test_verifier_fixtures import REPO_ROOT, run_verify
+from test_verifier_fixtures import REPO_ROOT, run_verify, write_build_info_captures
 
 
 class UnsignedReleaseVerifierTests(unittest.TestCase):
@@ -39,6 +39,7 @@ class UnsignedReleaseVerifierTests(unittest.TestCase):
         sha: str | None = None,
         extra_path: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        captures = write_build_info_captures(bundle.parent / "build-info", self.project)
         return run_verify(
             REPO_ROOT,
             [
@@ -49,6 +50,10 @@ class UnsignedReleaseVerifierTests(unittest.TestCase):
                 tag or self.tag,
                 "--sha",
                 sha or self.project.commit,
+                "--goroot",
+                str(self.project.goroot),
+                "--build-info-dir",
+                str(captures),
             ],
             tmp_dir=cli_tmp,
             extra_path=extra_path,
@@ -110,6 +115,12 @@ class UnsignedReleaseVerifierTests(unittest.TestCase):
                 self.tag,
                 "--sha",
                 self.project.commit,
+                "--goroot",
+                str(self.project.goroot),
+                "--build-info-dir",
+                str(write_build_info_captures(bundle.parent / "build-info", self.project)),
+                "--gpg-captures",
+                str(cli_tmp / "gpg"),
             ],
             tmp_dir=cli_tmp,
         )

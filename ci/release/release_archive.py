@@ -1,4 +1,4 @@
-"""Archive member safety, attribution, and private binary extraction."""
+"""Archive member safety, attribution, private binary extraction, and metadata proof."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from release_buildinfo import GoTool, verify_binary_metadata
+import release_buildinfo as buildinfo
+from release_buildinfo import BinaryEvidence
 from release_manifest import ArchiveTarget, fail
 
 BINARY_NAME = "chameleon"
@@ -125,23 +126,47 @@ def _verify_attribution(members: ArchiveMembers, goroot: Path) -> None:
     )
 
 
+def _read_members(archive_path: Path) -> ArchiveMembers:
+    try:
+        with tarfile.open(archive_path, "r:gz") as archive:
+            return _read_archive_members(archive)
+    except (tarfile.TarError, OSError, EOFError) as error:
+        fail(f"could not read archive {archive_path.name}: {error}")
+
+
+def _require_binary(members: ArchiveMembers) -> bytes:
+    if members.binary is None:
+        fail(f"archive is missing required members: {BINARY_NAME}")
+    return members.binary
+
+
 def verify_archive(
     archive_path: Path,
     target: ArchiveTarget,
     expected_sha: str,
-    tool: GoTool,
-    scratch: Path,
+    goroot: Path,
+    evidence: BinaryEvidence,
 ) -> None:
-    binary_path = scratch / f"chameleon-{target.os_name}-{target.arch}"
+    """Verify archive safety, attribution, and captured native Go metadata."""
+    members = _read_members(archive_path)
+    _verify_attribution(members, goroot)
+    binary = _require_binary(members)
+    buildinfo.verify_build_info(evidence, binary, target, expected_sha)
+
+
+def extract_archive_binary(
+    archive_path: Path,
+    target: ArchiveTarget,
+    goroot: Path,
+    destination: Path,
+) -> Path:
+    """Write the verified binary member for native go-version metadata capture."""
+    members = _read_members(archive_path)
+    _verify_attribution(members, goroot)
+    binary = _require_binary(members)
     try:
-        with tarfile.open(archive_path, "r:gz") as archive:
-            members = _read_archive_members(archive)
-        _verify_attribution(members, tool.goroot)
-        if members.binary is None:
-            fail(f"archive is missing required members: {BINARY_NAME}")
-        binary_path.write_bytes(members.binary)
-        verify_binary_metadata(binary_path, tool, target, expected_sha)
-    except (tarfile.TarError, OSError, EOFError) as error:
-        fail(f"could not read archive {archive_path.name}: {error}")
-    finally:
-        binary_path.unlink(missing_ok=True)
+        with destination.open("xb") as handle:
+            handle.write(binary)
+    except OSError as error:
+        fail(f"cannot extract release binary {destination.name}: {error}")
+    return destination

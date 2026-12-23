@@ -134,7 +134,7 @@ class InstallerOwnershipTests(unittest.TestCase):
         result = run_installer(
             workspace,
             script,
-            ["--bin-dir", str(cellar_bin)],
+            ["--version", "v0.1.0", "--bin-dir", str(cellar_bin)],
         )
         self.assertEqual(result.returncode, 1)
         self.assertIn("Homebrew Cellar", result.stderr)

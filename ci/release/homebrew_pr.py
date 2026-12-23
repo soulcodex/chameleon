@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 
@@ -19,13 +20,12 @@ from release_manifest import expected_archives, resolve_release_version
 
 RUN_URL_PATTERN = re.compile(r"^https://github\.com/soulcodex/chameleon/actions/runs/[1-9][0-9]*$")
 AUDIT_LINE_COUNT = 3
+BLOB_HEADER_PREFIX = b"blob "
+REGULAR_FILE_STATUSES = frozenset({"added", "modified"})
 
 
 @dataclass(frozen=True)
 class Main:
-    ref_sha: str
-    tree: rec.TapTree
-    leaf: rec.GitTreeEntry | None
     formula: bytes | None
 
 
@@ -141,82 +141,10 @@ def validate_ref(ref: RefRecord, expected_ref: str) -> None:
     validate_sha(ref.sha, "tap ref SHA")
 
 
-def _tree_map(tree: rec.TapTree) -> dict[str, rec.GitTreeEntry]:
-    validate_sha(tree.sha, "tap tree SHA")
-    if tree.truncated:
-        fail("tap tree is truncated")
-    entries: dict[str, rec.GitTreeEntry] = {}
-    for entry in tree.entries:
-        if entry.path in entries:
-            fail(f"tap tree contains a duplicate path: {entry.path}")
-        if rec.MODES.get(entry.mode) != entry.object_type:
-            fail(f"tap tree entry has an unsupported mode or type: {entry.path}")
-        entries[entry.path] = entry
-    return entries
-
-
-def _validate_formula_entry(entry: rec.GitTreeEntry, label: str) -> None:
-    if entry.mode != rec.REGULAR_BLOB_MODE or entry.object_type != "blob":
-        fail(f"{label} Formula/chameleon.rb must be a regular 100644 blob")
-
-
-def formula_leaf(tree: rec.TapTree) -> rec.GitTreeEntry | None:
-    entry = _tree_map(tree).get(rec.FORMULA_PATH)
-    if entry is not None:
-        _validate_formula_entry(entry, "tap tree")
-    return entry
-
-
-def require_single_formula_change(
-    base_tree: rec.TapTree, head_tree: rec.TapTree
-) -> tuple[rec.GitTreeEntry, rec.GitTreeEntry | None]:
-    base = _tree_map(base_tree)
-    head = _tree_map(head_tree)
-    head_leaf = head.get(rec.FORMULA_PATH)
-    if head_leaf is None:
-        fail("head tree is missing Formula/chameleon.rb")
-    _validate_formula_entry(head_leaf, "head tree")
-    base_leaf = base.get(rec.FORMULA_PATH)
-    if base_leaf is not None:
-        _validate_formula_entry(base_leaf, "base tree")
-    head_dir = head.get(rec.FORMULA_DIR)
-    if head_dir is None or head_dir.mode != rec.TREE_MODE or head_dir.object_type != "tree":
-        fail("head tree is missing the Formula tree entry")
-    base_dir = base.get(rec.FORMULA_DIR)
-    if base_dir is not None and (base_dir.mode != rec.TREE_MODE or base_dir.object_type != "tree"):
-        fail("base tree Formula entry is not a tree")
-    for path in sorted((set(base) | set(head)) - {rec.FORMULA_PATH, rec.FORMULA_DIR}):
-        if base.get(path) != head.get(path):
-            fail(f"tree change includes an unexpected path: {path}")
-    if base_leaf == head_leaf:
-        fail("candidate tree does not change Formula/chameleon.rb")
-    return head_leaf, base_leaf
-
-
-def require_formula_match(
-    leaf: rec.GitTreeEntry | None, actual_bytes: bytes, expected_bytes: bytes
-) -> None:
-    if leaf is None:
-        fail("tree is missing Formula/chameleon.rb")
-    _validate_formula_entry(leaf, "formula")
-    if actual_bytes != expected_bytes:
-        fail("Formula/chameleon.rb bytes do not match the candidate formula")
-
-
-def require_formula_unchanged(
-    parent_leaf: rec.GitTreeEntry | None,
-    current_leaf: rec.GitTreeEntry | None,
-    parent_bytes: bytes | None,
-    current_bytes: bytes | None,
-) -> None:
-    if parent_leaf is not None:
-        _validate_formula_entry(parent_leaf, "parent tree")
-    if current_leaf is not None:
-        _validate_formula_entry(current_leaf, "current tap tree")
-    if (parent_leaf is None) != (current_leaf is None):
-        fail("parent Formula/chameleon.rb presence does not match current tap main")
-    if parent_bytes != current_bytes:
-        fail("parent Formula/chameleon.rb does not match current tap main")
+def blob_sha(data: bytes) -> str:
+    """Return the Git blob object ID for exact file bytes."""
+    header = BLOB_HEADER_PREFIX + str(len(data)).encode("ascii") + b"\0"
+    return hashlib.sha1(header + data, usedforsecurity=False).hexdigest()
 
 
 def sole_parent_sha(commit: rec.TapCommit) -> str:
@@ -228,6 +156,20 @@ def sole_parent_sha(commit: rec.TapCommit) -> str:
 def require_ancestor_status(compare: rec.CompareResult, label: str) -> None:
     if compare.status not in ("ahead", "identical"):
         fail(f"{label} is not in current tap main history")
+
+
+def validate_commit_files(files: tuple[rec.PullRequestFile, ...], expected_sha: str) -> None:
+    if len(files) != 1:
+        fail("candidate commit must change exactly one file")
+    file = files[0]
+    if (
+        file.filename != rec.FORMULA_PATH
+        or file.status not in REGULAR_FILE_STATUSES
+        or file.previous_filename is not None
+    ):
+        fail("candidate commit must add or modify only Formula/chameleon.rb")
+    if validate_sha(file.sha, "candidate commit file SHA") != expected_sha:
+        fail("candidate commit file SHA does not match the formula blob")
 
 
 def validate_pr_identity(

@@ -15,6 +15,7 @@ sys.dont_write_bytecode = True
 
 import homebrew_formula  # noqa: E402
 import release_bundle  # noqa: E402
+import release_gpg  # noqa: E402
 from release_manifest import (  # noqa: E402
     ReleaseVerificationError,
     fail,
@@ -48,6 +49,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--tag", required=True, help="canonical release tag vMAJOR.MINOR.PATCH")
     parser.add_argument("--sha", required=True, help="full lowercase release source commit ID")
+    parser.add_argument(
+        "--gpg-captures",
+        required=True,
+        type=Path,
+        help="directory containing captured native GnuPG verification evidence",
+    )
     parser.add_argument(
         "--tap-root", required=True, type=Path, help="caller-owned local tap directory"
     )
@@ -123,7 +130,8 @@ def _write_outputs(path: Path, values: tuple[tuple[str, str], ...]) -> None:
 
 def _run(args: argparse.Namespace) -> int:
     validate_commit_sha(args.sha)
-    manifest = release_bundle.verify_signed_family(args.bundle, args.tag)
+    gpg_captures = release_gpg.captures_from_directory(args.gpg_captures)
+    manifest = release_bundle.verify_signed_family(args.bundle, args.tag, gpg_captures)
     version = resolve_release_version(args.tag)
     template = _read_template()
     parent = _formula_parent(args.tap_root)

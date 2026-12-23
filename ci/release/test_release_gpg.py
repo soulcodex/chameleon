@@ -1,12 +1,12 @@
-"""Trust-anchor, detached-signature, and GPG-status command tests."""
+"""Captured trust-anchor, detached-signature, and GPG-status verifier tests."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -22,16 +22,16 @@ from test_gpg_fixtures import (
     create_ephemeral_identity,
     gpg_temp_directories,
     sign_manifest,
-    write_fake_gpg,
     write_marker_gpg,
 )
-from test_process_fixtures import require_tool, run_text_process
 from test_verifier_fixtures import (
-    RELEASE_DIR,
     REPO_ROOT,
     cli_env,
     create_attribution_source,
     patched_trust_inputs,
+    write_build_info_captures,
+    write_gpg_capture_files,
+    write_gpg_captures,
 )
 
 
@@ -66,15 +66,33 @@ class SignedBundleTests(unittest.TestCase):
         )
         return work, bundle, work / "cli-tmp"
 
+    def _gpg_captures(
+        self,
+        work: Path,
+        bundle: Path,
+        identity: EphemeralIdentity | None = None,
+    ) -> Path:
+        captures = work / "gpg-captures"
+        write_gpg_captures(
+            captures,
+            identity or self.identity,
+            bundle / "SHA256SUMS",
+            bundle / "SHA256SUMS.sig",
+        )
+        return captures
+
     def _run_bundle(
         self,
         bundle: Path,
         cli_tmp: Path,
         *,
+        gpg_captures: Path | None = None,
         extra_path: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         cli_tmp.mkdir(parents=True, exist_ok=True)
         env = cli_env(cli_tmp, extra_path)
+        captures = gpg_captures or self._gpg_captures(bundle.parent, bundle)
+        build_info = write_build_info_captures(bundle.parent / "build-info", self.project)
         stdout = io.StringIO()
         stderr = io.StringIO()
         arguments = [
@@ -85,6 +103,12 @@ class SignedBundleTests(unittest.TestCase):
             "v0.1.0",
             "--sha",
             self.project.commit,
+            "--goroot",
+            str(self.project.goroot),
+            "--build-info-dir",
+            str(build_info),
+            "--gpg-captures",
+            str(captures),
         ]
         with (
             patched_trust_inputs(
@@ -113,37 +137,15 @@ class SignedBundleTests(unittest.TestCase):
         self.assertFalse((cli_tmp.parent / "inherited-owner-gnupg").exists())
         self.assertEqual(gpg_temp_directories(), [])
 
-    def test_real_trust_anchor_validates_in_isolated_gpg(self) -> None:
-        work = self.root / self._testMethodName
-        work.mkdir()
-        cli_tmp = work / "tmp"
-        cli_tmp.mkdir()
-        inherited_home = work / "inherited-owner-gnupg"
-        env = {
-            "PATH": require_tool("python3").rsplit("/", 1)[0] + ":/usr/bin:/bin",
-            "HOME": str(work / "home"),
-            "TMPDIR": str(cli_tmp),
-            "PYTHONPATH": str(RELEASE_DIR),
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "LC_ALL": "C",
-            "LANG": "C",
-            "GNUPGHOME": str(inherited_home),
-        }
-        result = run_text_process(
-            [
-                sys.executable,
-                "-B",
-                "-c",
-                "import release_gpg; release_gpg.validate_trust_anchor()",
-            ],
-            env,
+    def test_real_trust_anchor_matches_pinned_digest(self) -> None:
+        data = release_gpg.load_pinned_public_key()
+        self.assertEqual(
+            hashlib.sha256(data).hexdigest(),
+            release_gpg.EXPECTED_PUBLIC_KEY_SHA256,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(list(cli_tmp.iterdir()), [])
-        self.assertFalse(inherited_home.exists())
         self.assertEqual(gpg_temp_directories(), [])
 
-    def test_wrong_public_certificate_is_rejected_before_gpg(self) -> None:
+    def test_wrong_public_certificate_is_rejected_before_reading_gpg_captures(self) -> None:
         work = self.root / self._testMethodName
         work.mkdir()
         original_certificate = (REPO_ROOT / "release" / "public.asc").read_bytes()
@@ -159,6 +161,7 @@ class SignedBundleTests(unittest.TestCase):
         cli_tmp = work / "cli-tmp"
         cli_tmp.mkdir()
         env = cli_env(cli_tmp, fake_bin)
+        build_info = write_build_info_captures(work / "build-info", self.project)
         stdout = io.StringIO()
         stderr = io.StringIO()
         arguments = [
@@ -169,6 +172,12 @@ class SignedBundleTests(unittest.TestCase):
             "v0.1.0",
             "--sha",
             self.project.commit,
+            "--goroot",
+            str(self.project.goroot),
+            "--build-info-dir",
+            str(build_info),
+            "--gpg-captures",
+            str(work / "absent-gpg"),
         ]
         with (
             patched_trust_inputs(
@@ -189,7 +198,7 @@ class SignedBundleTests(unittest.TestCase):
         self.assertIn("SHA256", result.stderr)
 
     def test_synthetic_signed_bundle_succeeds(self) -> None:
-        _, bundle, cli_tmp = self._make_signed_bundle("valid")
+        work, bundle, cli_tmp = self._make_signed_bundle("valid")
         result = self._run_bundle(bundle, cli_tmp)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
@@ -198,21 +207,23 @@ class SignedBundleTests(unittest.TestCase):
         self.assertEqual(gpg_temp_directories(), [])
 
     def test_signed_bundle_rejects_changed_manifest(self) -> None:
-        _, bundle, cli_tmp = self._make_signed_bundle("changed-manifest")
+        work, bundle, cli_tmp = self._make_signed_bundle("changed-manifest")
         lines = read_checksum_lines(bundle)
         digest, name = lines[0].split("  ", 1)
         replacement = "0" if digest[0] != "0" else "1"
         lines[0] = f"{replacement}{digest[1:]}  {name}"
         write_checksum_lines(bundle, lines)
-        result = self._run_bundle(bundle, cli_tmp)
+        captures = self._gpg_captures(work, bundle)
+        result = self._run_bundle(bundle, cli_tmp, gpg_captures=captures)
         self.assert_cli_failed(result, cli_tmp)
 
     def test_signed_bundle_rejects_changed_archive(self) -> None:
-        _, bundle, cli_tmp = self._make_signed_bundle("changed-archive")
+        work, bundle, cli_tmp = self._make_signed_bundle("changed-archive")
         archive = bundle / archive_name("0.1.0", "darwin", "amd64")
         with archive.open("ab") as handle:
             handle.write(b"x")
-        result = self._run_bundle(bundle, cli_tmp)
+        captures = self._gpg_captures(work, bundle)
+        result = self._run_bundle(bundle, cli_tmp, gpg_captures=captures)
         self.assert_cli_failed(result, cli_tmp)
 
     def test_signed_bundle_rejects_missing_signature(self) -> None:
@@ -222,61 +233,64 @@ class SignedBundleTests(unittest.TestCase):
         self.assert_cli_failed(result, cli_tmp)
 
     def test_signed_bundle_rejects_primary_signer(self) -> None:
-        _, bundle, cli_tmp = self._make_signed_bundle(
+        work, bundle, cli_tmp = self._make_signed_bundle(
             "primary-signer",
             signing_fingerprint=self.identity.primary,
         )
-        result = self._run_bundle(bundle, cli_tmp)
+        captures = self._gpg_captures(work, bundle)
+        result = self._run_bundle(bundle, cli_tmp, gpg_captures=captures)
         self.assert_cli_failed(result, cli_tmp)
 
     def test_signed_bundle_rejects_unrelated_signer(self) -> None:
         other_identity = create_ephemeral_identity()
         try:
-            _, bundle, cli_tmp = self._make_signed_bundle(
+            work, bundle, cli_tmp = self._make_signed_bundle(
                 "unrelated-signer",
                 identity=other_identity,
             )
-            result = self._run_bundle(bundle, cli_tmp)
+            captures = self._gpg_captures(work, bundle, other_identity)
+            result = self._run_bundle(bundle, cli_tmp, gpg_captures=captures)
             self.assert_cli_failed(result, cli_tmp)
         finally:
             other_identity.cleanup()
 
     def test_gpg_status_and_exit_failures_never_succeed(self) -> None:
-        _, bundle, _ = self._make_signed_bundle("statuses")
-        real_gpg = require_tool("gpg")
+        work, bundle, cli_tmp = self._make_signed_bundle("statuses")
+        good = write_gpg_captures(
+            work / "good-captures",
+            self.identity,
+            bundle / "SHA256SUMS",
+            bundle / "SHA256SUMS.sig",
+        )
         valid_validsig = (
             f"[GNUPG:] VALIDSIG {self.identity.subkey} 2026-01-01 1767225600 "
-            f"0 4 0 22 8 00 {self.identity.primary}"
+            f"0 4 0 22 8 00 {self.identity.primary}\n"
         )
         cases = {
             "missing-validsig": (
-                ["[GNUPG:] NEWSIG", "[GNUPG:] GOODSIG 0000000000000000 Test"],
-                0,
+                "[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG 0000000000000000 Test\n",
+                "0\n",
             ),
-            "duplicate-validsig": ([valid_validsig, valid_validsig], 0),
-            "nonzero-gpg": ([valid_validsig], 2),
+            "duplicate-validsig": (valid_validsig + valid_validsig, "0\n"),
+            "nonzero-gpg": (valid_validsig, "2\n"),
             "expired-status": (
-                [valid_validsig, "[GNUPG:] EXPKEYSIG 0000000000000000 Test"],
-                0,
+                valid_validsig + "[GNUPG:] EXPKEYSIG 0000000000000000 Test\n",
+                "0\n",
             ),
             "revoked-status": (
-                [valid_validsig, "[GNUPG:] REVKEYSIG 0000000000000000 Test"],
-                0,
+                valid_validsig + "[GNUPG:] REVKEYSIG 0000000000000000 Test\n",
+                "0\n",
             ),
         }
-        for name, (lines, exit_code) in cases.items():
+        for name, (status, returncode) in cases.items():
             with self.subTest(case=name):
-                work = self.root / f"{self._testMethodName}-{name}"
-                work.mkdir()
-                fake_bin = work / "fake-bin"
-                write_fake_gpg(
-                    fake_bin,
-                    real_gpg=real_gpg,
-                    verify_lines=lines,
-                    exit_code=exit_code,
+                captures = write_gpg_capture_files(
+                    work / f"captures-{name}",
+                    public_key_check=good["public_key_check"],
+                    status=status,
+                    returncode=returncode,
                 )
-                cli_tmp = work / "cli-tmp"
-                result = self._run_bundle(bundle, cli_tmp, extra_path=fake_bin)
+                result = self._run_bundle(bundle, cli_tmp, gpg_captures=captures)
                 self.assert_cli_failed(result, cli_tmp)
 
 

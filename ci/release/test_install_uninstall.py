@@ -63,7 +63,11 @@ class InstallerUninstallTests(unittest.TestCase):
     def test_uninstall_removes_owned_files_and_preserves_personal_data(self) -> None:
         workspace = self._new_workspace("personal")
         script = self._prepare(workspace, "v0.1.0", DEFAULT_BINARY)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         assert_owned_install(self, workspace.bin_dir, "v0.1.0", DEFAULT_BINARY)
 
@@ -99,7 +103,11 @@ class InstallerUninstallTests(unittest.TestCase):
     def test_uninstall_removes_retained_previous_after_upgrade(self) -> None:
         workspace = self._new_workspace("previous")
         script = self._prepare(workspace, "v0.1.0", DEFAULT_BINARY)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         write_release(workspace.fixture_dir, "v0.2.0", ("linux", "arm64"), UPGRADE_BINARY)
         result = run_installer(
@@ -140,7 +148,11 @@ class InstallerUninstallTests(unittest.TestCase):
     def test_uninstall_preserves_unknown_state_and_reports_incomplete(self) -> None:
         workspace = self._new_workspace("unknown-state")
         script = self._prepare(workspace, "v0.1.0", DEFAULT_BINARY)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         state_dir = workspace.bin_dir / STATE_DIR_NAME
         unknown = state_dir / "personal.txt"
@@ -182,7 +194,11 @@ class InstallerUninstallTests(unittest.TestCase):
 
         workspace = self._new_workspace("refuse-modified")
         script = self._prepare(workspace, "v0.1.0", DEFAULT_BINARY)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         destination = workspace.bin_dir / BINARY_NAME
         destination.write_bytes(b"modified binary\n")

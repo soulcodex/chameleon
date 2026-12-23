@@ -1,22 +1,48 @@
-"""Public release-lane tests for ID-bound attachment, retry, and publication."""
+"""Public release-lane capture tests for staged attachment, retry, and publication."""
 
 from __future__ import annotations
 
-import hashlib
 import unittest
-from dataclasses import replace
+from pathlib import Path
 
-from release_lane_api_records import AssetRecord
+from test_lane_capture_fixtures import (
+    asset_capture_payload,
+    commit_capture_payload,
+    lane_asset_payloads,
+    ref_capture_payload,
+    release_capture_payload,
+    write_publish_captures,
+)
 from test_lane_fixtures import (
     OTHER_SHA,
     RELEASE_ID,
-    RUN_ID,
     SIGNED_FILES,
+    TAG,
     create_signed_artifact,
     create_workspace,
 )
 from test_lane_helpers import cleanup_workspace, run_publish
-from test_lane_stub_gh import PUBLISHED_AT, LaneState, StubGhClient, lane_assets, lane_state
+
+PUBLISHED_AT = "2026-12-21T00:00:00Z"
+
+
+def _snapshot(directory: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in sorted(directory.iterdir())}
+
+
+def _uploaded_payloads(
+    before: list[dict[str, object]],
+    missing: list[str],
+    *,
+    start_id: int = 900,
+) -> list[dict[str, object]]:
+    return [
+        *before,
+        *(
+            asset_capture_payload(name, asset_id=start_id + index)
+            for index, name in enumerate(missing)
+        ),
+    ]
 
 
 class TransitionSetup(unittest.TestCase):
@@ -24,137 +50,245 @@ class TransitionSetup(unittest.TestCase):
         self.workspace = create_workspace()
         self.addCleanup(cleanup_workspace, self.workspace)
         self.signed_dir, _ = create_signed_artifact(self.workspace)
-        self.all_assets = lane_assets(SIGNED_FILES)
+        self.all_assets = lane_asset_payloads()
         self.sorted_names = sorted(SIGNED_FILES)
+
+    def _captures(self, name: str) -> Path:
+        return self.workspace.root / name
+
+    def _assert_outputs(self, outputs: dict[str, str], action: str) -> None:
+        self.assertEqual(outputs["action"], action)
+        self.assertEqual(outputs["release_id"], str(RELEASE_ID))
+        self.assertEqual(outputs["signed_artifact_id"], "500")
+        self.assertEqual(outputs["source_run_id"], "9001")
 
 
 class AttachAndRetryTests(TransitionSetup):
-    def test_prepare_attaches_only_missing_assets_and_stays_draft(self) -> None:
-        existing = lane_assets(SIGNED_FILES, self.sorted_names[:2])
-        stub = StubGhClient(lane_state(existing))
-        result, outputs = run_publish(self.workspace, self.signed_dir, False, "outputs.txt", stub)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            outputs,
-            {
-                "published": "false",
-                "noop": "false",
-                "release_id": str(RELEASE_ID),
-                "signed_artifact_id": "500",
-                "source_run_id": str(RUN_ID),
-            },
+    def test_plan_identifies_missing_assets_and_staged_upload_preserves_existing(self) -> None:
+        existing = lane_asset_payloads(names=self.sorted_names[:2])
+        before = self._captures("before")
+        write_publish_captures(before, assets=existing)
+        before_bytes = _snapshot(before)
+        planned, outputs = run_publish(self.workspace, self.signed_dir, "before", before)
+        self.assertEqual(planned.returncode, 0, planned.stderr)
+        self._assert_outputs(outputs, "publish")
+        self.assertEqual(outputs["published"], "false")
+        self.assertEqual(outputs["missing_assets"], " ".join(self.sorted_names[2:]))
+        self.assertEqual(outputs["missing_checksum"], "false")
+        self.assertEqual(outputs["missing_signature"], "false")
+        for slug in ("darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"):
+            self.assertEqual(outputs[f"missing_{slug}"], "true")
+        self.assertEqual(_snapshot(before), before_bytes)
+
+        attached_assets = _uploaded_payloads(existing, self.sorted_names[2:])
+        attached = self._captures("attached")
+        write_publish_captures(attached, assets=attached_assets)
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "attached", attached, previous=before
         )
-        self.assertTrue(stub.release.draft)
-        self.assertIsNone(stub.release.published_at)
-        assets = {asset.name: asset for asset in stub.assets}
-        self.assertEqual(set(assets), set(self.sorted_names))
-        for prior in existing:
-            self.assertEqual(assets[prior.name].asset_id, prior.asset_id)
-            self.assertEqual(assets[prior.name].digest, prior.digest)
-        uploads = stub.uploads
-        self.assertEqual(sorted(upload.name for upload in uploads), self.sorted_names[2:])
-        self.assertEqual(stub.patches, [])
-        for upload in uploads:
-            data = SIGNED_FILES[upload.name]
-            self.assertEqual(upload.release_id, RELEASE_ID)
-            self.assertGreater(upload.asset_id, 0)
-            self.assertEqual(upload.size, len(data))
-            self.assertEqual(upload.sha256, hashlib.sha256(data).hexdigest())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._assert_outputs(outputs, "attached")
+
+        pre = self._captures("pre")
+        write_publish_captures(pre, assets=attached_assets)
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "pre", pre, previous=attached
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._assert_outputs(outputs, "prepublish")
+
+        published = self._captures("published")
+        write_publish_captures(
+            published, assets=attached_assets, draft=False, published_at=PUBLISHED_AT
+        )
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "published", published, previous=pre
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._assert_outputs(outputs, "published")
+        self.assertEqual((outputs["published"], outputs["noop"]), ("true", "false"))
 
     def test_partial_upload_failure_retains_draft_and_retry_skips_existing(self) -> None:
-        failed_name = self.sorted_names[1]
-        stub = StubGhClient(lane_state(fail_upload=failed_name))
-        failed, outputs = run_publish(self.workspace, self.signed_dir, True, "failed.txt", stub)
+        first_name = self.sorted_names[0]
+        first_asset = asset_capture_payload(first_name, asset_id=800)
+        before = self._captures("before")
+        write_publish_captures(before, assets=[first_asset])
+        result, outputs = run_publish(self.workspace, self.signed_dir, "before", before)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        remaining = self.sorted_names[1:]
+        self.assertEqual(outputs["missing_assets"], " ".join(remaining))
+
+        incomplete = self._captures("incomplete")
+        write_publish_captures(incomplete, assets=[first_asset])
+        incomplete_bytes = _snapshot(incomplete)
+        failed, failed_outputs = run_publish(
+            self.workspace, self.signed_dir, "attached", incomplete, previous=before
+        )
         self.assertNotEqual(failed.returncode, 0)
-        self.assertEqual(outputs, {})
+        self.assertTrue(failed.stderr.strip())
         self.assertNotIn("Traceback", failed.stderr)
-        for expected in (
-            f"release_id={RELEASE_ID}",
-            "signed_artifact_id=500",
-            f"source_run_id={RUN_ID}",
-            f"asset={failed_name}",
-        ):
-            self.assertIn(expected, failed.stderr)
-        self.assertTrue(stub.release.draft)
-        self.assertIsNone(stub.release.published_at)
-        self.assertEqual({asset.name for asset in stub.assets}, {self.sorted_names[0]})
-        self.assertEqual(stub.patches, [])
-        first_asset = stub.assets[0]
+        self.assertIn(f"release_id={RELEASE_ID}", failed.stderr)
+        self.assertIn("signed_artifact_id=500", failed.stderr)
+        self.assertEqual(failed_outputs, {})
+        self.assertEqual(_snapshot(incomplete), incomplete_bytes)
 
-        retry_stub = StubGhClient(stub.snapshot())
-        retried, outputs = run_publish(
-            self.workspace, self.signed_dir, True, "retry.txt", retry_stub
+        attached_assets = [
+            first_asset,
+            *(
+                asset_capture_payload(name, asset_id=900 + index)
+                for index, name in enumerate(remaining)
+            ),
+        ]
+        attached = self._captures("retry-attached")
+        write_publish_captures(attached, assets=attached_assets)
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "attached", attached, previous=before
         )
-        self.assertEqual(retried.returncode, 0, retried.stderr)
-        self.assertEqual((outputs["published"], outputs["noop"]), ("true", "false"))
-        self.assertFalse(retry_stub.release.draft)
-        self.assertIsNotNone(retry_stub.release.published_at)
-        assets = {asset.name: asset for asset in retry_stub.assets}
-        self.assertEqual(set(assets), set(self.sorted_names))
-        self.assertEqual(assets[self.sorted_names[0]].asset_id, first_asset.asset_id)
-        self.assertEqual(assets[self.sorted_names[0]].digest, first_asset.digest)
-        self.assertEqual(
-            sorted(upload.name for upload in retry_stub.uploads), self.sorted_names[1:]
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pre = self._captures("retry-pre")
+        write_publish_captures(pre, assets=attached_assets)
+        result, _ = run_publish(self.workspace, self.signed_dir, "pre", pre, previous=attached)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        published = self._captures("retry-published")
+        write_publish_captures(
+            published, assets=attached_assets, draft=False, published_at=PUBLISHED_AT
         )
-        self.assertTrue(
-            all(upload.asset_id > first_asset.asset_id for upload in retry_stub.uploads)
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "published", published, previous=pre
         )
-        self.assertEqual(retry_stub.patches, [RELEASE_ID])
-
-    def test_publish_with_exact_existing_assets_patches_same_id_only(self) -> None:
-        stub = StubGhClient(lane_state(self.all_assets))
-        result, outputs = run_publish(self.workspace, self.signed_dir, True, "outputs.txt", stub)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((outputs["published"], outputs["noop"]), ("true", "false"))
-        self.assertEqual((stub.release.release_id, stub.release.tag), (RELEASE_ID, "v0.1.0"))
-        self.assertFalse(stub.release.draft)
-        self.assertIsNotNone(stub.release.published_at)
-        self.assertEqual(stub.assets, self.all_assets)
-        self.assertEqual(stub.uploads, [])
-        self.assertEqual(stub.patches, [RELEASE_ID])
+        assets = {item["name"]: item for item in attached_assets}
+        self.assertEqual(assets[first_name]["id"], 800)
+        self.assertEqual(assets[first_name]["digest"], first_asset["digest"])
+
+    def test_draft_with_exact_existing_assets_publishes_without_uploads(self) -> None:
+        before = self._captures("before-full")
+        write_publish_captures(before, assets=self.all_assets)
+        result, outputs = run_publish(self.workspace, self.signed_dir, "before", before)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["action"], "publish")
+        self.assertEqual(outputs["missing_assets"], "")
+        for key, value in outputs.items():
+            if key.startswith("missing_") and key != "missing_assets":
+                self.assertEqual(value, "false", key)
+        pre = self._captures("pre-full")
+        write_publish_captures(pre, assets=self.all_assets)
+        result, outputs = run_publish(self.workspace, self.signed_dir, "pre", pre, previous=before)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._assert_outputs(outputs, "prepublish")
+        published = self._captures("published-full")
+        write_publish_captures(
+            published, assets=self.all_assets, draft=False, published_at=PUBLISHED_AT
+        )
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "published", published, previous=pre
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((outputs["published"], outputs["noop"]), ("true", "false"))
 
 
 class PublishedNoopTests(TransitionSetup):
-    def test_published_same_identity_is_noop_and_drift_stops(self) -> None:
-        base = lane_state(self.all_assets)
-        published = replace(
-            base,
-            release=replace(base.release, draft=False, published_at=PUBLISHED_AT),
+    def test_published_same_identity_is_noop_and_requires_complete_assets(self) -> None:
+        published = self._captures("published")
+        write_publish_captures(
+            published, assets=self.all_assets, draft=False, published_at=PUBLISHED_AT
         )
-        stub = StubGhClient(published)
-        result, outputs = run_publish(self.workspace, self.signed_dir, True, "outputs.txt", stub)
+        before = _snapshot(published)
+        result, outputs = run_publish(self.workspace, self.signed_dir, "before", published)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            (outputs["published"], outputs["noop"], outputs["release_id"]),
-            ("true", "true", str(RELEASE_ID)),
-        )
-        self.assertEqual((stub.uploads, stub.patches), ([], []))
-        self.assertEqual((stub.release, stub.assets), (published.release, published.assets))
+        self._assert_outputs(outputs, "noop")
+        self.assertEqual((outputs["published"], outputs["noop"]), ("true", "true"))
+        self.assertEqual(outputs["missing_assets"], "")
+        self.assertEqual(_snapshot(published), before)
 
-        extra = AssetRecord(999, "extra.txt", "uploaded", 1, "sha256:" + "d" * 64)
-        changed = (replace(self.all_assets[0], digest="sha256:" + "e" * 64), *self.all_assets[1:])
-        cases: dict[str, LaneState] = {
-            "missing-asset": replace(published, assets=self.all_assets[:-1]),
-            "extra-asset": replace(published, assets=(*self.all_assets, extra)),
-            "changed-digest": replace(published, assets=changed),
-            "missing-published-at": replace(
-                published, release=replace(published.release, published_at=None)
+        extra = asset_capture_payload("extra.txt", asset_id=999, content=b"extra")
+        changed = ({**self.all_assets[0], "digest": "sha256:" + "e" * 64}, *self.all_assets[1:])
+        cases: dict[str, tuple[list[dict[str, object]], dict[str, object], str]] = {
+            "missing-asset": (
+                self.all_assets[:-1],
+                {"release.json": release_capture_payload(draft=False, published_at=PUBLISHED_AT)},
+                "published release is missing signed assets",
             ),
-            "tag-sha": replace(published, tag_ref=replace(published.tag_ref, sha=OTHER_SHA)),
-            "main-sha": replace(published, main_ref=replace(published.main_ref, sha=OTHER_SHA)),
+            "extra-asset": (
+                [*self.all_assets, extra],
+                {"release.json": release_capture_payload(draft=False, published_at=PUBLISHED_AT)},
+                "release has more assets than the exact signed bundle",
+            ),
+            "changed-digest": (
+                list(changed),
+                {"release.json": release_capture_payload(draft=False, published_at=PUBLISHED_AT)},
+                "release asset bytes do not match the signed bundle",
+            ),
+            "missing-published-at": (
+                self.all_assets,
+                {"release.json": release_capture_payload(draft=False)},
+                "release publication is incomplete or drifted",
+            ),
+            "tag-sha": (
+                self.all_assets,
+                {
+                    "tag-ref.json": ref_capture_payload(f"refs/tags/{TAG}", sha=OTHER_SHA),
+                    "release.json": release_capture_payload(draft=False, published_at=PUBLISHED_AT),
+                },
+                "release tag does not point at the validated source",
+            ),
+            "commit-sha": (
+                self.all_assets,
+                {
+                    "commit.json": commit_capture_payload(sha=OTHER_SHA),
+                    "release.json": release_capture_payload(draft=False, published_at=PUBLISHED_AT),
+                },
+                "captured commit SHA does not match the validated source",
+            ),
         }
-        for name, state in cases.items():
+        for name, (assets, overrides, diagnostic) in cases.items():
             with self.subTest(case=name):
-                stub = StubGhClient(state)
+                directory = self._captures(f"drift-{name}")
+                write_publish_captures(directory, assets=assets, overrides=overrides)
+                state_before = _snapshot(directory)
                 result, outputs = run_publish(
-                    self.workspace, self.signed_dir, True, f"{name}.txt", stub
+                    self.workspace,
+                    self.signed_dir,
+                    "before",
+                    directory,
+                    output_name=f"{name}.txt",
                 )
                 self.assertNotEqual(result.returncode, 0)
-                self.assertTrue(result.stderr.strip())
+                self.assertIn(diagnostic, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(outputs, {})
-                self.assertEqual((stub.uploads, stub.patches), ([], []))
-                self.assertEqual((stub.release, stub.assets), (state.release, state.assets))
+                self.assertEqual(_snapshot(directory), state_before)
+
+    def test_asset_id_drift_before_and_during_publication_refuses(self) -> None:
+        attached_assets = self.all_assets
+        attached = self._captures("attached")
+        write_publish_captures(attached, assets=attached_assets)
+        drifted_assets = [{**attached_assets[0], "id": 950}, *attached_assets[1:]]
+        drifted_pre = self._captures("drifted-pre")
+        write_publish_captures(drifted_pre, assets=drifted_assets)
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "pre", drifted_pre, previous=attached
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("release asset IDs drifted immediately before publication", result.stderr)
+        self.assertEqual(outputs, {})
+
+        pre = self._captures("pre")
+        write_publish_captures(pre, assets=attached_assets)
+        drifted_published = self._captures("drifted-published")
+        write_publish_captures(
+            drifted_published,
+            assets=drifted_assets,
+            draft=False,
+            published_at=PUBLISHED_AT,
+        )
+        result, outputs = run_publish(
+            self.workspace, self.signed_dir, "published", drifted_published, previous=pre
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("release asset IDs drifted during publication", result.stderr)
+        self.assertEqual(outputs, {})
 
 
 if __name__ == "__main__":

@@ -3,10 +3,6 @@ name: Release verifier integration
 on:
   workflow_call:
     inputs:
-      selected:
-        description: Whether Release verifier integration is selected for this pull request
-        required: true
-        type: boolean
       go_version:
         description: Go version supplied by the caller
         required: true
@@ -22,25 +18,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Report unselected Release verifier integration no-op
-        if: ${{ !inputs.selected }}
-        run: echo "Release verifier integration not selected for this pull request"
-
       - name: Check out repository
-        if: ${{ inputs.selected }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Go ${{ inputs.go_version }}
-        if: ${{ inputs.selected }}
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ inputs.go_version }}
           cache: false
 
       - name: Prepare product Go modules
-        if: ${{ inputs.selected }}
         run: |
           cache="$GITHUB_WORKSPACE/.tools/go-test"
           mkdir -p "$cache/home" "$cache/config" "$cache/cache" "$cache/data" "$cache/state" \
@@ -64,11 +53,9 @@ jobs:
             go mod download
 
       - name: Pull pinned Python 3.12 test image
-        if: ${{ inputs.selected }}
         run: docker pull 'docker.io/library/python:3.12-bookworm@sha256:1881c05f01b230414fa4b1fc23f0ac4890a34d1ebdfddbf8e06324dc0bf02ff3'
 
       - name: Run verifier and installer tests in disposable Docker
-        if: ${{ inputs.selected }}
         run: |
           root="$(go env GOROOT)"
           docker run --rm --pull=never --network=none --read-only \

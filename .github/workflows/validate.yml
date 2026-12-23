@@ -3,176 +3,50 @@ name: Validate
 on:
   pull_request:
     branches: [main]
-  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  policy:
-    name: Release metadata policy
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      metadata_only: ${{ steps.classify.outputs.metadata_only || 'false' }}
-      head_sha: ${{ steps.classify.outputs.head_sha || steps.full.outputs.head_sha }}
-    steps:
-      - name: Select full validation
-        id: full
-        if: ${{ github.event_name != 'pull_request' || vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED != 'true' }}
-        env:
-          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: |
-          test -n "$HEAD_SHA"
-          printf 'metadata_only=false\nhead_sha=%s\n' "$HEAD_SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Check out trusted base policy
-        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: trusted-base
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Set up Python 3.12 for policy
-        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-
-      - name: Classify release metadata PR
-        id: classify
-        if: ${{ github.event_name == 'pull_request' && vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python3 -B trusted-base/ci/release/release_policy.py \
-            --event "$GITHUB_EVENT_PATH" \
-            --event-name "$GITHUB_EVENT_NAME" \
-            --repository "$GITHUB_REPOSITORY" \
-            --output "$GITHUB_OUTPUT"
-
   go-quality:
     name: Go quality
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/shared.quality-go.yml
     with:
-      selected: true
       go_version: '1.27.5'
 
   markdown-quality:
     name: Markdown quality
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/shared.quality-markdown.yml
-    with:
-      selected: true
 
   python-quality:
     name: Python quality
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/shared.quality-python.yml
     with:
-      selected: true
       python_version: '3.12'
 
   static-quality:
     name: Static quality
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/shared.quality-static.yml
-    with:
-      selected: true
 
   release-verifier-integration:
     name: Release verifier integration
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/shared.integration-release-verifier.yml
     with:
-      selected: true
       go_version: '1.27.5'
 
   sast:
     name: SAST
-    needs: policy
-    if: ${{ needs.policy.result == 'success' && needs.policy.outputs.metadata_only != 'true' }}
     permissions:
       contents: read
       security-events: write
     uses: ./.github/workflows/sast.yml
-
-  validate:
-    needs:
-      - policy
-      - go-quality
-      - markdown-quality
-      - python-quality
-      - static-quality
-      - release-verifier-integration
-      - sast
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Require valid policy selection
-        env:
-          POLICY_RESULT: ${{ needs.policy.result }}
-          POLICY_HEAD: ${{ needs.policy.outputs.head_sha }}
-          METADATA_ONLY: ${{ needs.policy.outputs.metadata_only }}
-          EVENT_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: |
-          test "$POLICY_RESULT" = "success"
-          test -n "$EVENT_HEAD"
-          test "$POLICY_HEAD" = "$EVENT_HEAD"
-          test "$METADATA_ONLY" = "true" || test "$METADATA_ONLY" = "false"
-
-      - name: Require full validation successes
-        if: ${{ needs.policy.outputs.metadata_only == 'false' }}
-        env:
-          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
-          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
-          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
-          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
-          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
-          SAST_RESULT: ${{ needs.sast.result }}
-        run: |
-          test "$GO_QUALITY_RESULT" = "success"
-          test "$MARKDOWN_QUALITY_RESULT" = "success"
-          test "$PYTHON_QUALITY_RESULT" = "success"
-          test "$STATIC_QUALITY_RESULT" = "success"
-          test "$RELEASE_VERIFIER_RESULT" = "success"
-          test "$SAST_RESULT" = "success"
-
-      - name: Require metadata validation skips
-        if: ${{ needs.policy.outputs.metadata_only == 'true' }}
-        env:
-          GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
-          MARKDOWN_QUALITY_RESULT: ${{ needs.markdown-quality.result }}
-          PYTHON_QUALITY_RESULT: ${{ needs.python-quality.result }}
-          STATIC_QUALITY_RESULT: ${{ needs.static-quality.result }}
-          RELEASE_VERIFIER_RESULT: ${{ needs.release-verifier-integration.result }}
-          SAST_RESULT: ${{ needs.sast.result }}
-        run: |
-          test "$GO_QUALITY_RESULT" = "skipped"
-          test "$MARKDOWN_QUALITY_RESULT" = "skipped"
-          test "$PYTHON_QUALITY_RESULT" = "skipped"
-          test "$STATIC_QUALITY_RESULT" = "skipped"
-          test "$RELEASE_VERIFIER_RESULT" = "skipped"
-          test "$SAST_RESULT" = "skipped"

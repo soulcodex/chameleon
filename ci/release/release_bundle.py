@@ -1,8 +1,9 @@
-"""Snapshot and signed release bundle orchestration."""
+"""Snapshot, unsigned, and signed release bundle verification orchestration."""
 
 from __future__ import annotations
 
-import tempfile
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import release_archive
@@ -12,63 +13,112 @@ from release_manifest import (
     CHECKSUM_FILE,
     SIGNATURE_FILE,
     ArchiveTarget,
+    ReleaseVerificationError,
     expected_archives,
     expected_entries,
+    fail,
     parse_manifest,
     resolve_release_version,
-    resolve_snapshot_version,
     validate_bundle_entries,
-    validate_commit_sha,
     verify_archive_digest,
 )
 
 
+@dataclass(frozen=True)
+class BundleInput:
+    bundle: Path
+    version: str
+    signed: bool
+    goroot: Path
+    gpg_captures: release_gpg.GpgCaptures | None
+
+
+def extracted_binary_name(target: ArchiveTarget) -> str:
+    return f"chameleon-{target.os_name}-{target.arch}"
+
+
 def _verify_family_integrity(
-    bundle: Path, version: str, signed: bool
+    bundle: Path,
+    version: str,
+    *,
+    signed: bool,
+    gpg_captures: release_gpg.GpgCaptures | None,
 ) -> tuple[dict[str, ArchiveTarget], dict[str, str]]:
     archives = expected_archives(version)
     validate_bundle_entries(bundle, expected_entries(version, signed))
     manifest_path = bundle / CHECKSUM_FILE
     if signed:
-        release_gpg.verify_detached_signature(manifest_path, bundle / SIGNATURE_FILE)
+        if gpg_captures is None:
+            fail("signed release verification requires captured GnuPG evidence")
+        release_gpg.verify_detached_signature(
+            gpg_captures,
+            CHECKSUM_FILE,
+            manifest_path,
+            bundle / SIGNATURE_FILE,
+        )
     manifest = parse_manifest(manifest_path, set(archives))
     for name, digest in manifest.items():
         verify_archive_digest(bundle / name, digest)
     return archives, manifest
 
 
-def _verify_bundle(bundle: Path, version: str, sha: str, signed: bool) -> None:
-    archives, _ = _verify_family_integrity(bundle, version, signed)
-    with tempfile.TemporaryDirectory(prefix="cv-bundle-") as temporary:
-        scratch = Path(temporary)
-        tool = release_buildinfo.resolve_go_tool(scratch)
-        for name, target in archives.items():
-            release_archive.verify_archive(bundle / name, target, sha, tool, scratch)
-
-
-def verify_signed_family(bundle: Path, tag: str) -> dict[str, str]:
+def verify_signed_family(
+    bundle: Path,
+    tag: str,
+    gpg_captures: release_gpg.GpgCaptures,
+) -> dict[str, str]:
     """Verify signed release-family integrity and return verified manifest digests."""
-    version = resolve_release_version(tag)
-    _, manifest = _verify_family_integrity(bundle, version, signed=True)
+    _, manifest = _verify_family_integrity(
+        bundle,
+        resolve_release_version(tag),
+        signed=True,
+        gpg_captures=gpg_captures,
+    )
     return manifest
 
 
-def verify_snapshot_bundle(bundle: Path, version: str, sha: str) -> None:
-    """Verify an unsigned local snapshot bundle against explicit version and commit."""
-    validate_commit_sha(sha)
-    expected_version = resolve_snapshot_version(version, sha)
-    _verify_bundle(bundle, expected_version, sha, signed=False)
+def _family_integrity(
+    bundle_input: BundleInput,
+) -> tuple[dict[str, ArchiveTarget], dict[str, str]]:
+    return _verify_family_integrity(
+        bundle_input.bundle,
+        bundle_input.version,
+        signed=bundle_input.signed,
+        gpg_captures=bundle_input.gpg_captures,
+    )
 
 
-def verify_unsigned_release_bundle(bundle: Path, tag: str, sha: str) -> None:
-    """Verify an unsigned release-layout bundle against a canonical tag and commit."""
-    validate_commit_sha(sha)
-    version = resolve_release_version(tag)
-    _verify_bundle(bundle, version, sha, signed=False)
+def verify_bundle(bundle_input: BundleInput, sha: str, build_info_dir: Path) -> None:
+    """Verify family integrity, archive safety, attribution, and captured Go metadata."""
+    archives, _ = _family_integrity(bundle_input)
+    for name, target in archives.items():
+        evidence = release_buildinfo.read_binary_evidence(build_info_dir, target)
+        release_archive.verify_archive(
+            bundle_input.bundle / name,
+            target,
+            sha,
+            bundle_input.goroot,
+            evidence,
+        )
 
 
-def verify_signed_bundle(bundle: Path, tag: str, sha: str) -> None:
-    """Verify a signed release-layout bundle against a canonical tag and commit."""
-    validate_commit_sha(sha)
-    version = resolve_release_version(tag)
-    _verify_bundle(bundle, version, sha, signed=True)
+def extract_binaries(bundle_input: BundleInput, extract_dir: Path) -> None:
+    """Extract verified binary members for native go-version metadata capture."""
+    archives, _ = _family_integrity(bundle_input)
+    if extract_dir.exists() or extract_dir.is_symlink():
+        fail("binary extraction directory already exists")
+    try:
+        extract_dir.mkdir(parents=True)
+    except OSError as error:
+        fail(f"cannot create binary extraction directory: {error}")
+    try:
+        for name, target in archives.items():
+            release_archive.extract_archive_binary(
+                bundle_input.bundle / name,
+                target,
+                bundle_input.goroot,
+                extract_dir / extracted_binary_name(target),
+            )
+    except (OSError, ReleaseVerificationError):
+        shutil.rmtree(extract_dir, ignore_errors=True)
+        raise

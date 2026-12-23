@@ -124,25 +124,35 @@ runtime images have separate roles.
 
 ## Release bundle verification
 
-`python3 ci/release/verify.py` verifies selected local bundles without network
-or archive execution. It needs Python 3.12, GnuPG and pinned Go on `PATH`. See
-the [manual release lane](RELEASE.md) for dispatch, layout and recovery.
+`python3 ci/release/verify.py` verifies selected local bundles from explicit
+captured native evidence and local bytes without network, archive execution or
+spawning `go` or `gpg`. It needs Python 3.12 and pinned `release/public.asc`
+trust-anchor bytes. See [RELEASE.md](RELEASE.md) for native capture and layout contracts.
+
+Each mode requires `--goroot DIR` for pinned Go `LICENSE` and `PATENTS` bytes
+and exactly one of `--build-info-dir DIR` for captured `<os>_<arch>.buildinfo.txt`
+and `.sha256.txt` evidence, or `--extract-binaries DIR` to emit binaries for
+visible native `go version -m` and `sha256sum` capture. For example:
 
 ```bash
-python3 ci/release/verify.py snapshot --bundle DIR --version 0.0.0-SNAPSHOT-<short-sha> --sha <full-sha>
-python3 ci/release/verify.py unsigned --bundle DIR --tag vX.Y.Z --sha <full-sha>
-python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha <full-sha>
+python3 ci/release/verify.py snapshot --bundle DIR --version 0.0.0-SNAPSHOT-<short-sha> \
+  --sha <full-sha> --goroot DIR --build-info-dir DIR
+python3 ci/release/verify.py unsigned --bundle DIR --tag vX.Y.Z --sha <full-sha> \
+  --goroot DIR --extract-binaries DIR
+python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha <full-sha> \
+  --goroot DIR --build-info-dir DIR --gpg-captures DIR
 ```
 
 Snapshot verifies four archives and `SHA256SUMS`. Unsigned verifies the same
 five entries against canonical `--tag`/`--sha`. Bundle requires
-`SHA256SUMS.sig`. GnuPG runs in isolated temporary `GNUPGHOME` against pinned
-`release/public.asc` primary and signing subkey fingerprints after checking the
-certificate SHA256. All modes enforce canonical identity, exact asset layout,
-archive member safety, source attribution, build information and clean Git
-metadata. Exit 0 means selected local checks passed. Diagnostics use stderr and
-temp files are removed on success or failure. Verification does not execute the
-binary, use GitHub state, or modify source or trust anchor. Trimpath omits
+`SHA256SUMS.sig` and `--gpg-captures DIR` with native public-key and detached
+signature captures. The verifier checks the pinned `release/public.asc`
+certificate SHA256 and primary and signing subkey fingerprints from those
+captures without running GnuPG. All modes enforce canonical identity, exact
+asset layout, archive member safety, source attribution, captured build
+information and clean Git metadata. Exit 0 means selected local checks passed.
+Diagnostics use stderr. Verification does not execute the binary, run Go or
+GnuPG, use GitHub state, or modify source or trust anchor. Trimpath omits
 injected `-ldflags`, so runtime version still needs native smoke evidence.
 Attribution presence is not legal completeness. `go-licenses` assembly warnings
 remain non-fatal. CI signing and activation stay separate gates.
@@ -185,8 +195,7 @@ unspecified-encoding across the full consumed `ci` tree. Pyrefly uses the strict
 preset with configured error rules and `search-path` `.` and `release`. Native
 discovery over `ci .` includes helpers and tests under `ci/release`, with no
 added exclusions or broad ignores. Docker discovery runs the release suite
-once. Normal validation calls the shared Python quality workflow and fails
-validate when that job fails, cancels or has no result.
+once. Normal PR validation calls the shared Python quality workflow directly.
 
 ## Project Markdown
 
@@ -248,49 +257,42 @@ source shape, and native lint probes are disposable.
 
 ## CI mapping
 
-`Validate` runs required fail-closed on unfiltered PRs and is called by `Release` on `main` pushes
-and manual dispatch. `policy` runs first: absent or disabled
-`vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED` and non-PR events select full validation without any PR
-helper. Opt-in stays unset until later external trust-root gates. An opted-in PR checks out only
-`event.pull_request.base.sha` into `trusted-base` (`persist-credentials:false`), uses Python 3.12
-and step-scoped read-only `GITHUB_TOKEN`, and never loads PR modules or App/release secrets.
-`release_policy.py` pins bot 369084751/`chameleon-s-automation[bot]`/`Bot`, repository
-`soulcodex/chameleon`, base `main`, branch `release-please--branches--main`, open same-repo PR,
-event/API repo/head/base/author agreement, complete `per_page=100` paginated files with explicit
-API version and count <3000, and before/after PR reads over immutable base/head trees and blobs.
-Only modified `.release-please-manifest.json` (required, empty or one root semver advancing to one
-root stable `X.Y.Z`), added/modified regular `CHANGELOG.md`, and optional modified regular
-`install.sh` are admitted. Data files are regular `100644`. The installer keeps its regular mode
-and one marked `DEFAULT_VERSION="vX.Y.Z"` line matching head manifest, with only that literal
-change allowed. Other paths, renames, links, submodules, mode drift, or installer bytes select
-full. API, pagination, tree/blob, or drift failures exit nonzero. `metadata_only=true` requires
-all six normal callers `skipped`, `false` requires all six `success`, and policy success plus exact
-event head binding is always required.
+`Validate` runs on pull requests against `main` and calls the reusable Go, Markdown, Python, static
+and release-verifier workflows once each, plus `sast.yml`. Every pull request, including
+release-please version pull requests, runs the real checks directly without actor, path or policy
+selection and produces eight named check contexts:
 
-`release_policy.py` and its HTTP/JSON modules own that read-only snapshot as one
-bounded transaction: response-dependent pagination, immutable commit/tree/blob
-admission and before/after PR agreement. Independent fixed CLI captures alone
-cannot prove the snapshot.
+| Required real check | Outcome |
+| --- | --- |
+| `Go quality / Go quality` | fmt, vet, lint, build, Docker Go tests, four-target deadcode |
+| `Markdown quality / Markdown quality` | rumdl and physical line cap |
+| `Python quality / Python quality` | Locked format, lint, size and strict types |
+| `Static quality / Static quality` | ShellCheck and actionlint |
+| `Release verifier integration / Release verifier integration` | Docker verifier/installer and compiled CLI contracts |
+| `SAST / Go vulnerability` | Existing Go advisory scanner |
+| `SAST / Semgrep` | Existing scanner behavior |
+| `SAST / Trivy` | Existing secret-scanner behavior |
 
-`Validate` calls reusable Go, Markdown, Python, static and release-verifier workflows once each,
-plus `sast.yml`. `shared.quality-go.yml` runs the pinned Go format, vet, golangci-lint, build,
-`just test` and deadcode gates once; `shared.quality-markdown.yml` runs just 1.59.0, rumdl 0.4.2 and
+`SAST / Static quality` is schedule-only and is not required on pull requests.
+`shared.quality-go.yml` runs the pinned Go format, vet, golangci-lint, build, `just test` and
+deadcode gates once; `shared.quality-markdown.yml` runs just 1.59.0, rumdl 0.4.2 and
 `just lint-markdown`; `shared.quality-python.yml` runs Python 3.12; `shared.quality-static.yml` runs
 ShellCheck 0.12.0 style/external-sources on tracked `*.sh` and actionlint 1.7.12 on all workflows.
 `shared.integration-release-verifier.yml` prepares public Go modules, then runs `sh -n install.sh`
 and `ci/release` unittests in pinned Python 3.12 Docker (read-only Go 1.27.5 and prepared modules,
 no network, UID 65534, read-only source, dropped capabilities, no-new-privileges, owned
-HOME/XDG/GPG/cache). `sast.yml` keeps govulncheck 1.11.0 on Go 1.27.5, Semgrep 1.190.0 on
-explicitly selected Python 3.12 and secret-only Trivy 0.36.0. Semgrep scan failures block the job;
-only SARIF uploads are advisory. Its schedule also calls shared static quality, while normal
-validation calls shared static once and SAST scanners once. `validate` runs `always()` and rejects
-failed, cancelled, skipped, missing or unexpected results.
+HOME/XDG/GPG/cache). `sast.yml` keeps govulncheck 1.11.0 on Go 1.27.5, Semgrep 1.190.0 on pinned
+Python 3.12 and secret-only Trivy 0.36.0. Semgrep scan failures block the job; only SARIF uploads
+are advisory. Its schedule also calls shared static quality, while normal PR validation calls
+shared static once and SAST scanners once.
 
 `release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0,
 component-free v tag, draft and only `install.sh` generic extra-file.
-`.release-please-manifest.json` is empty. Manual default-off release source is in
-the [manual release lane](RELEASE.md). PR can forge workflow success, so
-CODEOWNERS/required-workflow protection and activation stay 18 live gates.
+`.release-please-manifest.json` is empty. Release lifecycle and recovery are in
+[RELEASE.md](RELEASE.md). PR can forge workflow success, so CODEOWNERS,
+required-workflow protection, the eight named required status checks
+(owner-configured in the remote ruleset), and release activation remain external
+controls that repository source does not provision or prove.
 
 ## Setup and recovery
 

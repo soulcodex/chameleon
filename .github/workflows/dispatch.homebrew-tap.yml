@@ -4,36 +4,51 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release tag (vX.Y.Z)
+        description: "Published release tag (vX.Y.Z)"
         required: true
         type: string
 
-permissions: read-all
+permissions:
+  contents: read
 
 concurrency:
   group: chameleon-homebrew-tap-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  context:
-    name: Homebrew context
-    runs-on: ubuntu-latest
+  update:
+    name: Update Chameleon Homebrew formula
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'soulcodex/chameleon' &&
+      github.ref == 'refs/heads/main' &&
+      vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     permissions:
       contents: read
-    outputs:
-      helper_sha: ${{ steps.context.outputs.source_sha }}
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      GH_HOST: github.com
+      GH_CONFIG_DIR: ${{ github.workspace }}/../gh-config
+      GH_PROMPT_DISABLED: "1"
+      RELEASE_TAG: ${{ inputs.tag }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Require fixed dispatch context
+      - name: Require fixed dispatch context and canonical release tag
         env:
           EVENT_NAME: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref }}
           AUTOMATION_ENABLED: ${{ vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED }}
         run: |
+          set -euo pipefail
           test "$EVENT_NAME" = "workflow_dispatch"
           test "$REPOSITORY" = "soulcodex/chameleon"
           test "$REF" = "refs/heads/main"
           test "$AUTOMATION_ENABLED" = "true"
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID tag=$RELEASE_TAG"
 
       - name: Check out trusted helper source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,93 +57,11 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-
-      - name: Install pinned GitHub CLI
-        env:
-          GH_ARCHIVE: gh_2.108.0_linux_amd64.tar.gz
-          GH_SHA256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
-        run: |
-          mkdir -p "$RUNNER_TEMP/gh"
-          curl --fail --silent --show-error --location \
-            --proto '=https' --proto-redir '=https' \
-            --output "$RUNNER_TEMP/$GH_ARCHIVE" \
-            "https://github.com/cli/cli/releases/download/v2.108.0/$GH_ARCHIVE"
-          printf '%s  %s\n' "$GH_SHA256" "$RUNNER_TEMP/$GH_ARCHIVE" | sha256sum --check --status
-          tar -xzf "$RUNNER_TEMP/$GH_ARCHIVE" -C "$RUNNER_TEMP/gh" --strip-components=1
-          test "$("$RUNNER_TEMP/gh/bin/gh" --version | head -n 1 | cut -d' ' -f3)" = "2.108.0"
-          printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
-
-      - name: Prepare job-owned GitHub CLI config
-        env:
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
-        run: install -d -m 700 "$GH_CONFIG_DIR"
-
-      - name: Capture fixed release context
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_HOST: github.com
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
-          GH_PROMPT_DISABLED: "1"
-          CAPTURE_DIR: ${{ runner.temp }}/context-captures
-        run: |
-          set -euo pipefail
-          install -d -m 700 "$CAPTURE_DIR"
-          gh api --method GET \
-            --hostname github.com \
-            --header "X-GitHub-Api-Version: 2026-03-10" \
-            --header "Accept: application/vnd.github+json" \
-            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
-          gh api --method GET \
-            --hostname github.com \
-            --header "X-GitHub-Api-Version: 2026-03-10" \
-            --header "Accept: application/vnd.github+json" \
-            repos/soulcodex/chameleon/git/ref/heads/main > "$CAPTURE_DIR/main-ref.json"
-
-      - name: Validate Homebrew dispatch context
-        id: context
-        env:
-          CAPTURE_DIR: ${{ runner.temp }}/context-captures
-          EVENT_NAME: ${{ github.event_name }}
-          REPOSITORY: ${{ github.repository }}
-          REF: ${{ github.ref }}
-          SHA: ${{ github.sha }}
-          AUTOMATION_ENABLED: ${{ vars.CHAMELEON_RELEASE_AUTOMATION_ENABLED }}
-        run: |
-          python3 -B ci/release/release_lane.py context \
-            --captures "$CAPTURE_DIR" \
-            --event "$GITHUB_EVENT_PATH" \
-            --event-name "$EVENT_NAME" \
-            --repository "$REPOSITORY" \
-            --ref "$REF" \
-            --sha "$SHA" \
-            --automation-enabled "$AUTOMATION_ENABLED" \
-            --operation prepare \
-            --outputs "$GITHUB_OUTPUT"
-
-  update:
-    name: Publish Chameleon formula
-    needs: context
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Check out validated trusted helper source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.context.outputs.helper_sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
       - name: Verify checked-out trusted source
         env:
-          HELPER_SHA: ${{ needs.context.outputs.helper_sha }}
+          TRUSTED_SHA: ${{ github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$HELPER_SHA"
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
 
       - name: Set up Python 3.12
@@ -152,41 +85,184 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/gh/bin" >> "$GITHUB_PATH"
 
       - name: Prepare job-owned GitHub CLI config
-        env:
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
         run: install -d -m 700 "$GH_CONFIG_DIR"
 
-      - name: Fetch published release family
+      - name: Add preinstalled Homebrew to PATH
+        run: |
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+          echo "/home/linuxbrew/.linuxbrew/sbin" >> "$GITHUB_PATH"
+
+      - name: Capture published release before download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/before
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$RELEASE_TAG" > "$CAPTURE_DIR/tag-ref.json"
+          source_sha="$(jq -r '.object.sha // empty' "$CAPTURE_DIR/tag-ref.json")"
+          [[ "$source_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$source_sha" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/tags/$RELEASE_TAG" > "$CAPTURE_DIR/release-by-tag.json"
+          release_id="$(jq -r '.id // empty' "$CAPTURE_DIR/release-by-tag.json")"
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases?per_page=100" > "$CAPTURE_DIR/releases.json"
+
+      - name: Validate captured published release snapshot
         id: release
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
-          TAG: ${{ inputs.tag }}
-          DESTINATION: ${{ runner.temp }}/published-release
+          BEFORE: ${{ runner.temp }}/release-captures/before
+          DESTINATION: ${{ runner.temp }}/homebrew-release
         run: |
-          python3 -B ci/release/homebrew_release.py fetch \
-            --tag "$TAG" \
+          python3 -B ci/release/homebrew_release.py snapshot \
+            --captures "$BEFORE" \
+            --tag "$RELEASE_TAG" \
             --destination "$DESTINATION" \
             --outputs "$GITHUB_OUTPUT"
 
-      - name: Render verified Chameleon formula
+      - name: Download published release assets
         env:
-          BUNDLE: ${{ steps.release.outputs.bundle_path }}
-          TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
-          CANDIDATE_TAP: ${{ runner.temp }}/candidate-tap
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
         run: |
-          mkdir "$CANDIDATE_TAP"
+          set -euo pipefail
+          mkdir -p "$BUNDLE"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$BUNDLE"
+
+      - name: Capture published release after download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures/after
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$RELEASE_TAG" > "$CAPTURE_DIR/tag-ref.json"
+          source_sha="$(jq -r '.object.sha // empty' "$CAPTURE_DIR/tag-ref.json")"
+          [[ "$source_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$source_sha" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/tags/$RELEASE_TAG" > "$CAPTURE_DIR/release-by-tag.json"
+          release_id="$(jq -r '.id // empty' "$CAPTURE_DIR/release-by-tag.json")"
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases?per_page=100" > "$CAPTURE_DIR/releases.json"
+
+      - name: Verify downloaded release bytes and snapshot agreement
+        env:
+          BEFORE: ${{ runner.temp }}/release-captures/before
+          AFTER: ${{ runner.temp }}/release-captures/after
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
+        run: |
+          python3 -B ci/release/homebrew_release.py verify \
+            --captures "$BEFORE" \
+            --fresh-captures "$AFTER" \
+            --bundle "$BUNDLE" \
+            --tag "$RELEASE_TAG" \
+            --outputs "$RUNNER_TEMP/download-outputs.txt"
+
+      - name: Capture public key and signed manifest evidence
+        env:
+          GPG_PUBLIC: ${{ runner.temp }}/gpg-public
+          GPG_CAPTURES: ${{ runner.temp }}/homebrew-gpg
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --import release/public.asc
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --with-colons --with-fingerprint --with-subkey-fingerprint \
+            --check-sigs > "$GPG_CAPTURES/public-key-check-sigs.txt"
+          status=0
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --status-fd 1 \
+            --verify "$BUNDLE/SHA256SUMS.sig" "$BUNDLE/SHA256SUMS" \
+            > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+
+      - name: Clone public tap main without credentials and with hooks disabled
+        env:
+          TAP: ${{ runner.temp }}/homebrew-tap
+        run: |
+          git -c core.hooksPath=/dev/null clone --depth=1 --branch main \
+            https://github.com/soulcodex/homebrew-tap.git "$TAP"
+
+      - name: Render verified Chameleon formula
+        id: formula
+        env:
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
+          GPG_CAPTURES: ${{ runner.temp }}/homebrew-gpg
+          TAP: ${{ runner.temp }}/homebrew-tap
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+        run: |
           python3 -B ci/release/homebrew_tap.py \
             --bundle "$BUNDLE" \
-            --tag "$TAG" \
-            --sha "$RELEASE_SOURCE_SHA" \
-            --tap-root "$CANDIDATE_TAP" \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --gpg-captures "$GPG_CAPTURES" \
+            --tap-root "$TAP" \
             --outputs "$GITHUB_OUTPUT"
 
-      - name: Validate formula with preinstalled Homebrew
+      - name: Report unchanged tap no-op
+        if: steps.formula.outputs.action == 'unchanged'
+        run: echo "tap formula already matches $RELEASE_TAG. No pull request needed"
+
+      - name: Validate candidate formula with preinstalled Homebrew
+        if: steps.formula.outputs.action != 'unchanged'
         env:
-          CANDIDATE_TAP: ${{ runner.temp }}/candidate-tap
+          TAP: ${{ runner.temp }}/homebrew-tap
           HOME: ${{ runner.temp }}/homebrew-state/home
           XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-state/config
           XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-state/cache
@@ -211,13 +287,87 @@ jobs:
           tap="$tap_parent/homebrew-tap"
           mkdir "$tap"
           mkdir "$tap/Formula"
-          cp "$CANDIDATE_TAP/Formula/chameleon.rb" "$tap/Formula/"
-          "$brew_bin" style "$tap/Formula/chameleon.rb"
-          "$brew_bin" trust --formula soulcodex/tap/chameleon
-          "$brew_bin" audit --strict --os=all --arch=all --formula soulcodex/tap/chameleon
+          cp "$TAP/Formula/chameleon.rb" "$tap/Formula/"
+          HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" style "$tap/Formula/chameleon.rb"
+          HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" trust --formula soulcodex/tap/chameleon
+          HOMEBREW_NO_AUTO_UPDATE=1 "$brew_bin" audit --strict --os=all --arch=all \
+            --formula soulcodex/tap/chameleon
 
-      - name: Mint tap App token
+      - name: Commit formula changes in tap clone
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
+          TAP: ${{ runner.temp }}/homebrew-tap
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          git -C "$TAP" config user.name "github-actions[bot]"
+          git -C "$TAP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$TAP" add -- Formula/chameleon.rb
+          changed="$(git -C "$TAP" diff --cached --name-only)"
+          test -n "$changed"
+          unexpected="$(git -C "$TAP" diff --cached --name-only -- ':!Formula/chameleon.rb')"
+          if [ -n "$unexpected" ]; then
+            echo "unexpected formula change: $unexpected" >&2
+            exit 1
+          fi
+          git -C "$TAP" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit \
+            -m "chameleon ${RELEASE_TAG#v}" \
+            -m "$(printf 'Release: %s\nSource: %s\nRun: %s' "$RELEASE_TAG" "$SOURCE_SHA" "$RUN_URL")"
+          git -C "$TAP" show HEAD:Formula/chameleon.rb | cmp - "$TAP/Formula/chameleon.rb"
+
+      - name: Recheck published release currency before tap token
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ runner.temp }}/release-captures/before
+          REFRESH: ${{ runner.temp }}/release-captures/refresh
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$REFRESH"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$REFRESH/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$RELEASE_TAG" > "$REFRESH/tag-ref.json"
+          source_sha="$(jq -r '.object.sha // empty' "$REFRESH/tag-ref.json")"
+          [[ "$source_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$source_sha" > "$REFRESH/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/tags/$RELEASE_TAG" > "$REFRESH/release-by-tag.json"
+          release_id="$(jq -r '.id // empty' "$REFRESH/release-by-tag.json")"
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id" > "$REFRESH/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id/assets?per_page=100" \
+            > "$REFRESH/assets.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases?per_page=100" > "$REFRESH/releases.json"
+          python3 -B ci/release/homebrew_release.py verify \
+            --captures "$BEFORE" \
+            --fresh-captures "$REFRESH" \
+            --bundle "$BUNDLE" \
+            --tag "$RELEASE_TAG" \
+            --outputs "$RUNNER_TEMP/refresh-outputs.txt"
+
+      - name: Mint scoped tap App token
         id: tap-token
+        if: steps.formula.outputs.action != 'unchanged'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.CHAMELEON_AUTOMATION_APP_CLIENT_ID }}
@@ -227,19 +377,408 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Publish Homebrew formula
+      - name: Capture tap preflight state
+        if: steps.formula.outputs.action != 'unchanged'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ steps.tap-token.outputs.token }}
-          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
-          RECEIPT: ${{ steps.release.outputs.receipt_path }}
-          CANDIDATE_TAP: ${{ runner.temp }}/candidate-tap
+          CAPTURES: ${{ runner.temp }}/tap-captures/preflight
+          BRANCH: chameleon-release-${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURES"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/homebrew-tap > "$CAPTURES/tap-repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/homebrew-tap/git/ref/heads/main > "$CAPTURES/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/git/matching-refs/heads/$BRANCH" \
+            > "$CAPTURES/branch-refs.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/pulls?state=all&head=soulcodex:$BRANCH&base=main&per_page=100" \
+            > "$CAPTURES/pulls.json"
+
+      - name: Admit tap preflight
+        id: preflight
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
           APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures/preflight
         run: |
           python3 -B ci/release/homebrew_publish.py \
-            --receipt "$RECEIPT" \
-            --candidate-tap "$CANDIDATE_TAP" \
+            --mode preflight \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
             --app-slug "$APP_SLUG" \
-            --run-url "$RUN_URL" \
+            --captures "$CAPTURES" \
             --outputs "$GITHUB_OUTPUT"
+
+      - name: Push deterministic release branch
+        if: steps.formula.outputs.action != 'unchanged' && steps.preflight.outputs.action == 'create'
+        env:
+          TAP_TOKEN: ${{ steps.tap-token.outputs.token }}
+          TAP: ${{ runner.temp }}/homebrew-tap
+          BRANCH: chameleon-release-${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016 # Git expands these in the credential helper shell.
+          helper='!f() { test "$1" = get || exit 0; printf "username=x-access-token\npassword=%s\n" "$TAP_TOKEN"; }; f'
+          git -C "$TAP" -c core.hooksPath=/dev/null \
+            -c credential.helper= -c credential.helper="$helper" \
+            push --porcelain origin "HEAD:refs/heads/$BRANCH"
+
+      - name: Create owned release pull request from new commit
+        if: steps.formula.outputs.action != 'unchanged' && steps.preflight.outputs.action == 'create'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          CAPTURES: ${{ runner.temp }}/tap-captures
+          BRANCH: chameleon-release-${{ inputs.tag }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          body="$(printf 'Release: %s\nSource: %s\nRun: %s' "$RELEASE_TAG" "$SOURCE_SHA" "$RUN_URL")"
+          gh api --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/soulcodex/homebrew-tap/pulls" \
+            -f title="chameleon ${RELEASE_TAG#v}" \
+            -f head="$BRANCH" \
+            -f base=main \
+            -f body="$body" > "$CAPTURES/create.json"
+
+      - name: Capture existing release branch state
+        if: steps.formula.outputs.action != 'unchanged' && steps.preflight.outputs.action == 'branch'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          TAP_MAIN: ${{ runner.temp }}/tap-main-branch
+          CAPTURES: ${{ runner.temp }}/tap-captures/branch
+          BRANCH: chameleon-release-${{ inputs.tag }}
+          HEAD_SHA: ${{ steps.preflight.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURES"
+          git -c core.hooksPath=/dev/null clone --depth=1 --branch main \
+            https://github.com/soulcodex/homebrew-tap.git "$TAP_MAIN"
+          main_sha="$(git -C "$TAP_MAIN" rev-parse HEAD)"
+          printf '%s\n' "$main_sha" > "$CAPTURES/main-sha.txt"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/homebrew-tap/git/ref/heads/main > "$CAPTURES/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/git/matching-refs/heads/$BRANCH" \
+            > "$CAPTURES/branch-refs.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/commits/$HEAD_SHA" > "$CAPTURES/head-commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github.raw+json" \
+            "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$HEAD_SHA" \
+            > "$CAPTURES/formula-chameleon.rb"
+          parent_sha="$(jq -er '.parents | if length == 1 then .[0].sha else empty end' "$CAPTURES/head-commit.json")"
+          [[ "$parent_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/compare/$parent_sha...$main_sha" \
+            > "$CAPTURES/compare-parent-main.json"
+
+      - name: Admit existing release branch commit
+        id: branch
+        if: steps.formula.outputs.action != 'unchanged' && steps.preflight.outputs.action == 'branch'
+        env:
+          APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures/branch
+          TAP_MAIN: ${{ runner.temp }}/tap-main-branch
+          TAP: ${{ runner.temp }}/homebrew-tap
+          SNAPSHOT: ${{ runner.temp }}/release-captures/before
+        run: |
+          python3 -B ci/release/homebrew_publish.py \
+            --mode branch \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --app-slug "$APP_SLUG" \
+            --captures "$CAPTURES" \
+            --snapshot-captures "$SNAPSHOT" \
+            --candidate-tap "$TAP" \
+            --tap-main "$TAP_MAIN" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Create owned release pull request from recovered branch
+        if: steps.formula.outputs.action != 'unchanged' && steps.preflight.outputs.action == 'branch'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          CAPTURES: ${{ runner.temp }}/tap-captures
+          BRANCH: chameleon-release-${{ inputs.tag }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          RECOVERED_RUN_URL: ${{ steps.branch.outputs.run_url }}
+        run: |
+          set -euo pipefail
+          body="$(printf 'Release: %s\nSource: %s\nRun: %s' "$RELEASE_TAG" "$SOURCE_SHA" "$RECOVERED_RUN_URL")"
+          gh api --method POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/soulcodex/homebrew-tap/pulls" \
+            -f title="chameleon ${RELEASE_TAG#v}" \
+            -f head="$BRANCH" \
+            -f base=main \
+            -f body="$body" > "$CAPTURES/create.json"
+
+      - name: Validate created release pull request
+        id: pr-creation
+        if: >-
+          steps.formula.outputs.action != 'unchanged' &&
+          (steps.preflight.outputs.action == 'create' || steps.preflight.outputs.action == 'branch')
+        env:
+          APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures
+        run: |
+          python3 -B ci/release/homebrew_publish.py \
+            --mode creation \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --app-slug "$APP_SLUG" \
+            --captures "$CAPTURES" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Recheck published release identity before pull request admission
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ runner.temp }}/release-captures/before
+          REFRESH: ${{ runner.temp }}/release-captures/admit-refresh
+          BUNDLE: ${{ runner.temp }}/homebrew-release/bundle
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$REFRESH"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$REFRESH/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$RELEASE_TAG" > "$REFRESH/tag-ref.json"
+          source_sha="$(jq -r '.object.sha // empty' "$REFRESH/tag-ref.json")"
+          [[ "$source_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$source_sha" > "$REFRESH/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/tags/$RELEASE_TAG" > "$REFRESH/release-by-tag.json"
+          release_id="$(jq -r '.id // empty' "$REFRESH/release-by-tag.json")"
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id" > "$REFRESH/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id/assets?per_page=100" \
+            > "$REFRESH/assets.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases?per_page=100" > "$REFRESH/releases.json"
+          python3 -B ci/release/homebrew_release.py verify \
+            --captures "$BEFORE" \
+            --fresh-captures "$REFRESH" \
+            --bundle "$BUNDLE" \
+            --tag "$RELEASE_TAG" \
+            --outputs "$RUNNER_TEMP/admit-refresh-outputs.txt"
+
+      - name: Capture release pull request and tap state
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          TAP_MAIN: ${{ runner.temp }}/tap-main-admit
+          CAPTURES: ${{ runner.temp }}/tap-captures/admit
+          BRANCH: chameleon-release-${{ inputs.tag }}
+          PR_NUMBER: ${{ steps.preflight.outputs.action == 'inspect' && steps.preflight.outputs.pr_number || steps.pr-creation.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURES"
+          git -c core.hooksPath=/dev/null clone --depth=1 --branch main \
+            https://github.com/soulcodex/homebrew-tap.git "$TAP_MAIN"
+          main_sha="$(git -C "$TAP_MAIN" rev-parse HEAD)"
+          printf '%s\n' "$main_sha" > "$CAPTURES/main-sha.txt"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/homebrew-tap/git/ref/heads/main > "$CAPTURES/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/git/matching-refs/heads/$BRANCH" \
+            > "$CAPTURES/branch-refs.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/pulls/$PR_NUMBER" > "$CAPTURES/pr.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/pulls/$PR_NUMBER/files?per_page=100" \
+            > "$CAPTURES/pr-files.json"
+          head_sha="$(jq -r '.head.sha // empty' "$CAPTURES/pr.json")"
+          [[ "$head_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/commits/$head_sha" > "$CAPTURES/head-commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github.raw+json" \
+            "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$head_sha" \
+            > "$CAPTURES/formula-chameleon.rb"
+          parent_sha="$(jq -er '.parents | if length == 1 then .[0].sha else empty end' "$CAPTURES/head-commit.json")"
+          [[ "$parent_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/compare/$parent_sha...$main_sha" \
+            > "$CAPTURES/compare-parent-main.json"
+          merge_sha="$(jq -r '.merge_commit_sha // empty' "$CAPTURES/pr.json")"
+          if [ -n "$merge_sha" ]; then
+            [[ "$merge_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+            gh api --method GET --hostname github.com \
+              --header "X-GitHub-Api-Version: 2026-03-10" \
+              --header "Accept: application/vnd.github.raw+json" \
+              "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$merge_sha" \
+              > "$CAPTURES/merge-formula-chameleon.rb"
+          fi
+
+      - name: Admit release pull request
+        id: admit
+        if: steps.formula.outputs.action != 'unchanged'
+        env:
+          APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures/admit
+          TAP_MAIN: ${{ runner.temp }}/tap-main-admit
+          TAP: ${{ runner.temp }}/homebrew-tap
+          SNAPSHOT: ${{ runner.temp }}/release-captures/before
+          PR_NUMBER: ${{ steps.preflight.outputs.action == 'inspect' && steps.preflight.outputs.pr_number || steps.pr-creation.outputs.pr_number }}
+        run: |
+          python3 -B ci/release/homebrew_publish.py \
+            --mode admit \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --app-slug "$APP_SLUG" \
+            --captures "$CAPTURES" \
+            --snapshot-captures "$SNAPSHOT" \
+            --candidate-tap "$TAP" \
+            --tap-main "$TAP_MAIN" \
+            --pr-number "$PR_NUMBER" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Squash-merge admitted release pull request
+        if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          PR_NUMBER: ${{ steps.admit.outputs.pr_number }}
+          EXPECTED_HEAD: ${{ steps.admit.outputs.head_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures
+        run: |
+          gh api --method PUT \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/soulcodex/homebrew-tap/pulls/$PR_NUMBER/merge" \
+            -f merge_method=squash -f sha="$EXPECTED_HEAD" > "$CAPTURES/merge.json"
+
+      - name: Validate merge response
+        id: merge-response
+        if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
+        env:
+          APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures
+        run: |
+          python3 -B ci/release/homebrew_publish.py \
+            --mode merge-response \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --app-slug "$APP_SLUG" \
+            --captures "$CAPTURES" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Capture merged pull request readback state
+        if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          TAP_MAIN: ${{ runner.temp }}/tap-main-readback
+          CAPTURES: ${{ runner.temp }}/tap-captures/readback
+          PR_NUMBER: ${{ steps.admit.outputs.pr_number }}
+          MERGE_SHA: ${{ steps.merge-response.outputs.merge_sha }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURES"
+          git -c core.hooksPath=/dev/null clone --depth=1 --branch main \
+            https://github.com/soulcodex/homebrew-tap.git "$TAP_MAIN"
+          main_sha="$(git -C "$TAP_MAIN" rev-parse HEAD)"
+          printf '%s\n' "$main_sha" > "$CAPTURES/main-sha.txt"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/homebrew-tap/git/ref/heads/main > "$CAPTURES/main-ref.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/homebrew-tap/pulls/$PR_NUMBER" > "$CAPTURES/pr.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github.raw+json" \
+            "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$MERGE_SHA" \
+            > "$CAPTURES/merge-formula-chameleon.rb"
+
+      - name: Validate merged squash readback
+        id: readback
+        if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
+        env:
+          APP_SLUG: ${{ steps.tap-token.outputs.app-slug }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+          CAPTURES: ${{ runner.temp }}/tap-captures/readback
+          TAP_MAIN: ${{ runner.temp }}/tap-main-readback
+          TAP: ${{ runner.temp }}/homebrew-tap
+          SNAPSHOT: ${{ runner.temp }}/release-captures/before
+          PR_NUMBER: ${{ steps.admit.outputs.pr_number }}
+          EXPECTED_HEAD: ${{ steps.admit.outputs.head_sha }}
+          MERGE_SHA: ${{ steps.merge-response.outputs.merge_sha }}
+          ADMIT_RUN_URL: ${{ steps.admit.outputs.run_url }}
+        run: |
+          python3 -B ci/release/homebrew_publish.py \
+            --mode readback \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --app-slug "$APP_SLUG" \
+            --captures "$CAPTURES" \
+            --snapshot-captures "$SNAPSHOT" \
+            --candidate-tap "$TAP" \
+            --tap-main "$TAP_MAIN" \
+            --pr-number "$PR_NUMBER" \
+            --expected-head "$EXPECTED_HEAD" \
+            --merge-sha "$MERGE_SHA" \
+            --run-url "$ADMIT_RUN_URL" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Report merged release no-op
+        if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'noop'
+        run: echo "release $RELEASE_TAG is already merged in soulcodex/homebrew-tap"

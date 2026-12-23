@@ -1,28 +1,22 @@
-"""Go tool discovery and non-executing binary build-info validation."""
+"""Pure Go build-info capture reading and non-executing binary metadata validation."""
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
+import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from release_lane_captures import MAX_RESPONSE_BYTES
 from release_manifest import ArchiveTarget, fail
 
 MAIN_PACKAGE_PATH = "github.com/soulcodex/chameleon/cmd/chameleon"
 MAIN_MODULE_PATH = "github.com/soulcodex/chameleon"
-GO_RESOLUTION_FAILURE = "could not resolve Go toolchain"
-DIAGNOSTIC_LIMIT = 500
 MIN_BUILD_FIELD_COUNT = 2
 TAB = "\t"
-
-
-@dataclass(frozen=True)
-class GoTool:
-    binary: str
-    goroot: Path
-    env: dict[str, str]
+BUILD_INFO_SUFFIX = ".buildinfo.txt"
+BINARY_SHA256_SUFFIX = ".sha256.txt"
+SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass
@@ -32,59 +26,42 @@ class BuildInfo:
     settings: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
 
 
-def _go_env(private_root: Path) -> dict[str, str]:
-    owner_home = private_root / "go-home"
-    temp_dir = private_root / "tmp"
-    owner_home.mkdir(mode=0o700, exist_ok=True)
-    temp_dir.mkdir(mode=0o700, exist_ok=True)
-    return {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": str(owner_home),
-        "TMPDIR": str(temp_dir),
-        "GOENV": "off",
-        "GOTOOLCHAIN": "local",
-        "GOPROXY": "off",
-        "GOSUMDB": "off",
-        "GOTELEMETRY": "off",
-        "GOWORK": "off",
-        "GOCACHE": str(private_root / "gocache"),
-        "GOPATH": str(private_root / "gopath"),
-    }
+def capture_name(target: ArchiveTarget) -> str:
+    return f"{target.os_name}_{target.arch}{BUILD_INFO_SUFFIX}"
 
 
-def _run_go(
-    binary: str,
-    args: list[str],
-    env: dict[str, str],
-    cwd: Path,
-) -> subprocess.CompletedProcess[str]:
+def _read_capture(directory: Path, name: str) -> bytes:
+    path = directory / name
+    if path.is_symlink() or not path.is_file():
+        fail(f"Go build-info capture is missing, not a regular file, or a symlink: {path.name}")
     try:
-        return subprocess.run(  # noqa: S603
-            [binary, *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            cwd=str(cwd),
-            check=False,
-        )
+        data = path.read_bytes()
     except OSError as error:
-        fail(f"{GO_RESOLUTION_FAILURE}: {error}")
+        fail(f"cannot read Go build-info capture {path.name}: {error}")
+    if len(data) > MAX_RESPONSE_BYTES:
+        fail(f"{path.name} exceeds the bounded read")
+    return data
 
 
-def resolve_go_tool(private_root: Path) -> GoTool:
-    binary = shutil.which("go")
-    if binary is None:
-        fail(f"{GO_RESOLUTION_FAILURE}: go is not available on PATH")
-    env = _go_env(private_root)
-    result = _run_go(binary, ["env", "GOROOT"], env, private_root)
-    if result.returncode != 0:
-        fail(f"{GO_RESOLUTION_FAILURE}: go env GOROOT failed")
-    goroot = Path(result.stdout.strip())
-    if not goroot.is_dir():
-        fail(f"{GO_RESOLUTION_FAILURE}: GOROOT is not a directory: {goroot}")
-    return GoTool(binary=binary, goroot=goroot, env=env)
+def read_build_info_capture(directory: Path, target: ArchiveTarget) -> str:
+    """Read one bounded native go-version build-info capture for a target."""
+    try:
+        return _read_capture(directory, capture_name(target)).decode("utf-8")
+    except UnicodeDecodeError as error:
+        fail(f"{capture_name(target)} is not valid UTF-8: {error}")
+
+
+def read_binary_sha256_capture(directory: Path, target: ArchiveTarget) -> str:
+    """Read the native sha256sum capture that binds build info to archive bytes."""
+    name = f"{target.os_name}_{target.arch}{BINARY_SHA256_SUFFIX}"
+    try:
+        text = _read_capture(directory, name).decode("ascii")
+    except UnicodeDecodeError as error:
+        fail(f"{name} is not ASCII: {error}")
+    fields = text.split()
+    if not fields or SHA256_PATTERN.fullmatch(fields[0]) is None:
+        fail(f"{name} does not start with a canonical SHA256 digest")
+    return fields[0]
 
 
 def _record_build_field(info: BuildInfo, kind: str, value: str) -> None:
@@ -98,7 +75,7 @@ def _record_build_field(info: BuildInfo, kind: str, value: str) -> None:
             info.settings.setdefault(key, []).append(setting_value)
 
 
-def _parse_build_info(output: str) -> BuildInfo:
+def parse_build_info(output: str) -> BuildInfo:
     info = BuildInfo()
     for line in output.splitlines():
         if not line.startswith(TAB):
@@ -135,20 +112,29 @@ def _validate_build_info(info: BuildInfo, target: ArchiveTarget, expected_sha: s
             )
 
 
-def verify_binary_metadata(
-    binary_path: Path,
-    tool: GoTool,
+def verify_build_info(
+    evidence: BinaryEvidence,
+    binary_bytes: bytes,
     target: ArchiveTarget,
     expected_sha: str,
 ) -> None:
-    result = _run_go(
-        tool.binary,
-        ["version", "-m", str(binary_path)],
-        tool.env,
-        binary_path.parent,
+    """Validate captured native go-version metadata bound to the archive binary."""
+    if evidence.sha256 != hashlib.sha256(binary_bytes).hexdigest():
+        fail(
+            f"archive binary SHA256 does not match the captured build-info provenance "
+            f"for {target.os_name}_{target.arch}"
+        )
+    _validate_build_info(parse_build_info(evidence.build_info), target, expected_sha)
+
+
+@dataclass(frozen=True)
+class BinaryEvidence:
+    build_info: str
+    sha256: str
+
+
+def read_binary_evidence(directory: Path, target: ArchiveTarget) -> BinaryEvidence:
+    return BinaryEvidence(
+        read_build_info_capture(directory, target),
+        read_binary_sha256_capture(directory, target),
     )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip()[-DIAGNOSTIC_LIMIT:]
-        fail(f"go version -m failed for {target.os_name}_{target.arch}: {detail}")
-    info = _parse_build_info(result.stdout)
-    _validate_build_info(info, target, expected_sha)
