@@ -8,7 +8,8 @@ const english = {
   documentation: 'Docs',
   siteTitle: 'Chameleon documentation',
   firstHarness: 'Create your first harness',
-  mascot: 'Chameleon mascot wearing a green bandana',
+  mascot:
+    'Chameleon mascot with a green bandana beside stacked building blocks',
   copy: 'Copy',
   copying: 'Copying…',
   copied: 'Copied',
@@ -33,7 +34,8 @@ export const messages = {
     documentation: 'Documentación',
     siteTitle: 'Documentación de Chameleon',
     firstHarness: 'Crea tu primer harness',
-    mascot: 'Mascota de Chameleon con un pañuelo verde',
+    mascot:
+      'Mascota de Chameleon con un pañuelo verde junto a una torre de bloques',
     copy: 'Copiar',
     copying: 'Copiando…',
     copied: 'Copiado',
