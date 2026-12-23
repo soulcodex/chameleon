@@ -21,8 +21,8 @@ const (
 	profileFlagName   = "profile"
 	profileFlagUsage  = "Declared skill profile to render into the adapter view"
 	applyFlagName     = "apply"
-	applyFlagUsage    = "Apply the verified OpenCode configuration view"
-	syncShort         = "Validate and stage the selected OpenCode view offline"
+	applyFlagUsage    = "Apply the verified adapter configuration view"
+	syncShort         = "Validate and stage the selected adapter view offline"
 	applyNotice       = "Warning: OpenCode may reload changed settings and start or connect enabled MCP servers.\n"
 	errConfigDirApply = "--config-dir requires --apply"
 )

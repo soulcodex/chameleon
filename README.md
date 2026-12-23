@@ -16,7 +16,8 @@
 
 Chameleon is a Go-native CLI for maintaining a portable personal agent
 harness. It keeps rules, agents, MCP definitions, and skills in one
-`chameleon.yaml` manifest and stages an OpenCode view from them.
+`chameleon.yaml` manifest and stages tool-specific views through adapters.
+OpenCode is the first supported adapter.
 
 ## Install
 
@@ -41,19 +42,21 @@ the trust root.
 ## Quick start
 
 Preview and initialize a fresh harness, check it offline, then preview and
-stage ordinary OpenCode output:
+stage ordinary output. This quick start is an OpenCode example. The `sync`
+commands select `--adapter opencode` explicitly:
 
 ```bash
 chameleon init my-harness --dry-run
 chameleon init my-harness
 chameleon --root my-harness check
-chameleon --root my-harness sync --dry-run
-chameleon --root my-harness sync
+chameleon --root my-harness sync --adapter opencode --dry-run
+chameleon --root my-harness sync --adapter opencode
 ```
 
-Ordinary `sync` validates and stages output under the harness state folder
-without reading or changing installed OpenCode configuration. Native changes
-require an explicit `sync --apply`, which can reload OpenCode settings and start
+Ordinary `sync` validates and stages adapter output under the harness state
+folder without reading or changing installed tool configuration. Native changes
+require an explicit `sync --apply`, which reconciles the selected adapter
+configuration root. For OpenCode, apply can reload OpenCode settings and start
 or connect enabled MCP servers. See [OpenCode configuration](docs/dev/OPENCODE.md)
 for apply, ownership, reload, and MCP behavior.
 

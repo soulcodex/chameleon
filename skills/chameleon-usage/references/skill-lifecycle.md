@@ -2,7 +2,7 @@
 
 Read this reference for GitHub install, locked restore, update inspection,
 updates, toggling, relocation, removal, metadata repair, skill staging, and
-explicit OpenCode apply. Follow the main skill boundaries and authority loop.
+explicit adapter apply. Follow the main skill boundaries and authority loop.
 Commands use literal example values. Replace them with approved values. Never
 put secret values in commands, files, or reports.
 
@@ -205,7 +205,7 @@ conflict refuses before writes. Dry-run verifies in private scratch and writes
 nothing. Verify with `check`. Prefer normal install, locked restore, or update
 when those describe the state.
 
-## Stage skills and OpenCode output
+## Stage skills and adapter output
 
 `skill sync` stages one selected declared profile offline. It mutates no
 manifest, lock, or source tree and opens no network connection. The selected
@@ -226,75 +226,75 @@ missing payload finding directs `skill install --locked`. Hidden, binary,
 nested, and executable resources are staged. Contained relative file links
 materialize as resolved regular bytes. Repeat sync is a byte-exact no-op.
 
-Ordinary `sync` stages the selected profile into the OpenCode adapter view
-without reading installed OpenCode configuration. It defaults to adapter
-`opencode`; an unknown adapter refuses.
+Ordinary `sync` stages the selected profile into the selected adapter view
+without reading installed tool configuration. It defaults to adapter `opencode`;
+an unknown adapter refuses. The OpenCode adapter stages under
+`<state>/staging/opencode` without reading installed OpenCode configuration.
 
 ```text
 chameleon --root my-harness sync --profile work --dry-run --format text
 chameleon --root my-harness sync --profile work --format text
 ```
 
-Ordinary sync validates selected locked payloads, reconciles rule routing, and
-stages a fresh view under `<state>/staging/opencode`. The view copies active
-rules, renders active agents, and copies selected enabled skills. Routing
-contains active rule metadata only. Draft and deprecated content does not
-export. Missing, unlocked, drifted, stale, or invalid selected state conflicts
-without writes. Sync never acquires or advances remote content. Repeating an
-unchanged sync is a byte-exact no-op.
+Ordinary sync validates selected locked payloads, reconciles rule routing, and stages
+a fresh adapter view. The view copies active rules, renders active agents, and copies
+selected enabled skills. Routing contains active rule metadata only. Draft and
+deprecated content does not export. Missing, unlocked, drifted, stale, or invalid
+selected state conflicts without writes. Sync never acquires or advances remote
+content. Repeating an unchanged sync is a byte-exact no-op.
 
-## Explicit OpenCode apply
+## Explicit adapter apply
 
 `sync --apply` is a separate consent boundary that reconciles one selected
-OpenCode configuration root. Preview it before asking authority. Explain that
-real apply changes OpenCode configuration and can trigger OpenCode reload or
-enabled MCP startup.
+adapter configuration root. Preview it before asking authority. For the OpenCode
+adapter, explain that real apply changes OpenCode configuration and can trigger
+OpenCode reload or enabled MCP startup.
 
 ```text
 chameleon --root my-harness sync --apply --profile work --config-dir ./target --dry-run --format text
 chameleon --root my-harness sync --apply --profile work --config-dir ./target --format text
 ```
 
-An explicit `--config-dir <dir>` resolves relative to the invocation directory
-and is cleaned to an absolute identity. Without it, a nonempty
-`XDG_CONFIG_HOME` resolves against the invocation directory plus `opencode`.
-When `XDG_CONFIG_HOME` is empty or unset, the root is the standard current-user
-home plus `.config/opencode` on Linux and macOS. Chameleon does not expand
-arbitrary tilde syntax. It ignores `OPENCODE_CONFIG*` overrides. It invents no
-fallback when home is unavailable. `--config-dir` without `--apply` is invalid.
+For the OpenCode adapter, an explicit `--config-dir <dir>` resolves relative to
+the invocation directory and is cleaned to an absolute identity. Without it, a
+nonempty `XDG_CONFIG_HOME` resolves against the invocation directory plus
+`opencode`. When `XDG_CONFIG_HOME` is empty or unset, the root is the standard
+current-user home plus `.config/opencode` on Linux and macOS. Chameleon does not
+expand arbitrary tilde syntax. It ignores `OPENCODE_CONFIG*` overrides. It invents
+no fallback when home is unavailable. `--config-dir` without `--apply` is invalid.
 An empty explicit path is invalid. Ordinary sync rejects `--config-dir`. Use
 `--config-dir` only with `sync --apply` or read-only `check`/`doctor`.
 
-Apply preserves existing target global `AGENTS.md` and unrelated target files
-and settings. Manifest `integration.mode` selects layout: default `symlink`
-links only managed native leaves to state-owned backing files under
-`<state>/native/opencode/applied/<pair-identity>/`. Explicit `copy` writes
-regular files. Ordinary sync never advances applied links or backing bytes.
-A new target creates `opencode.jsonc`. If both `opencode.json`
-and `opencode.jsonc` exist, ambiguity refuses before writes. An existing shared
-config keeps its mode, comments, raw numbers, unrelated instruction entries,
-unrelated MCP siblings, and `$schema` annotation. Apply edits only one owned
-absolute instruction entry and complete owned MCP server objects.
+Apply preserves existing target global `AGENTS.md` and unrelated target files and
+settings. Manifest `integration.mode` selects layout: default `symlink` links
+only managed native leaves to state-owned backing files under
+`<state>/native/opencode/applied/<pair-identity>/`. Explicit `copy` writes regular
+files. Ordinary sync never advances applied links or backing bytes. For OpenCode,
+a new target creates `opencode.jsonc`. If both `opencode.json` and `opencode.jsonc`
+exist, ambiguity refuses before writes. An existing shared config keeps its mode,
+comments, raw numbers, unrelated instruction entries, unrelated MCP siblings, and
+`$schema` annotation. Apply edits only one owned absolute instruction entry and
+complete owned MCP server objects.
 
-Unowned edits and comments remain clean. Changed owned values or spans,
-missing entries, duplicate owned identities, link or backing drift, and
-unmanaged collisions refuse before writes. Apply removes only unchanged
-previously owned stale files or MCP objects during explicit apply, including
-deleted sources or profile switches. Verified mode switches preserve unrelated
-bytes and retain known empty backing directories as owned. Shared parents and
-the selected root are not wholly owned. Apply stores one private schema 2
-receipt per cleaned source and target pair under
-`<state>/native/opencode/<identity>.json`. Schema 1 copy receipts stay
-read-only under `check` and migrate on real apply. A changed state folder or
-source identity does not scan or adopt old receipts or backing trees.
+Unowned edits and comments remain clean. Changed owned values or spans, missing
+entries, duplicate owned identities, link or backing drift, and unmanaged collisions
+refuse before writes. Apply removes only unchanged previously owned stale files or
+MCP objects during explicit apply, including deleted sources or profile switches.
+Verified mode switches preserve unrelated bytes and retain known empty backing
+directories as owned. Shared parents and the selected root are not wholly owned.
+For OpenCode, apply stores one private schema 2 receipt per cleaned source and target
+pair under `<state>/native/opencode/<identity>.json`. Schema 1 copy receipts stay
+read-only under `check` and migrate on real apply. A changed state folder or source
+identity does not scan or adopt old receipts or backing trees.
 
-Real apply prints this notice on stderr:
+For OpenCode, real apply prints this notice on stderr:
 `Warning: OpenCode may reload changed settings and start or connect enabled MCP servers.`
-Dry-run writes nothing. Explicit apply performs no automatic rollback or adoption. A first
-I/O failure or cancellation stops and reports exact committed, failed, and remaining actions.
-Source preparations may already advance existing linked bytes before a later target failure.
+Dry-run writes nothing. Explicit apply performs no automatic rollback or adoption.
+A first I/O failure or cancellation stops and reports exact committed, failed, and
+remaining actions. Source preparations may already advance existing linked bytes
+before a later target failure.
 
-`check --config-dir <root>` inspects last acknowledged receipt-owned output.
-It does not require fresh export or prove final effective policy because other
+`check --config-dir <root>` inspects last acknowledged receipt-owned output. It
+does not require fresh export or prove final effective policy because other
 OpenCode layers can take precedence. It never invokes OpenCode, a server, a
 model, or a network endpoint.

@@ -16,9 +16,10 @@ The engine validates the manifest, configured locations, declared rule and
 agent sources, and local or installed remote skills. It checks present routing
 files, readable adapter settings, and MCP syntax and environment-name presence.
 It also validates metadata, duplicate role IDs, active agent requirements,
-Markdown ceilings, and lock structure or drift. It inspects the selected
-OpenCode configuration root read-only. It reports recorded output, receipts,
-collisions, and ambiguity without writes, process starts, or policy claims.
+Markdown ceilings, and lock structure or drift. For the OpenCode adapter, it
+inspects the selected OpenCode configuration root read-only. It reports
+recorded output, receipts, collisions, and ambiguity without writes, process
+starts, or policy claims.
 
 Validation never writes, stages, launches processes, opens network
 connections, reads `.env` or OAuth stores, or resolves credential values. It

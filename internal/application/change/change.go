@@ -9,7 +9,7 @@ type Scope string
 const (
 	// ScopeSource is the selected portable harness root and its state.
 	ScopeSource Scope = "source"
-	// ScopeTarget is the selected OpenCode configuration root.
+	// ScopeTarget is the selected adapter configuration root.
 	ScopeTarget Scope = "target"
 )
 

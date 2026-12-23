@@ -4,7 +4,7 @@ description: >-
   Guide a person through creating, checking, and maintaining a personal agent
   harness with the Chameleon CLI. Use for harness setup, rules, agents, MCP
   declarations, skills, scopes, profiles, the skills lock, offline validation,
-  staging, and explicit OpenCode apply. Do not use to implement Chameleon,
+  staging, and explicit adapter apply. Do not use to implement Chameleon,
   change its contracts, edit generated state by hand, or run Git, release,
   cloud, or account operations.
 license: Apache-2.0
@@ -39,11 +39,11 @@ only the approved step. Validate the result before you continue.
   files.
 - Never execute code from a skill payload.
 - Do not hand-edit generated routing, `chameleon.skills.lock.json`,
-  `skills-owned.json`, or native OpenCode output.
+  `skills-owned.json`, or native adapter output.
 - Chameleon manages files and declarations. Explicit `sync --apply` reconciles
-  one OpenCode configuration root. It can trigger an OpenCode reload and
-  enabled MCP startup. Chameleon does not launch OpenCode, models, or MCP
-  processes.
+  one selected adapter configuration root. With the OpenCode adapter, it can
+  trigger an OpenCode reload and enabled MCP startup. Chameleon does not launch
+  native tools, models, or MCP processes.
 - Use only flags and reports from the installed CLI. Check `chameleon --help`
   and `chameleon version` first.
 - An invocation of this skill grants no extra authority.
@@ -149,8 +149,9 @@ load every reference to start.
      `mcp add <id> --file <relative.yaml>`.
    - New declarations are always disabled. Use environment names only. Never
      ask for a value or probe a server.
-   - Explain that `sync --apply` reconciles OpenCode configuration. OpenCode
-     can then reload and start or connect enabled MCPs.
+   - Explain that `sync --apply` reconciles one selected adapter configuration
+     root. With the OpenCode adapter, OpenCode can then reload and start or
+     connect enabled MCPs.
    - Skip MCP when none are wanted.
 5. **Organize scopes and profiles when needed.** Optional.
    - Init declares scope `shared` and profile `default`.
@@ -176,11 +177,12 @@ load every reference to start.
    - Run ordinary `sync` or `skill sync` to stage offline output. Staging does
      not activate native policy or advance remote content.
    - Treat `sync --apply` as a separate consent boundary for one selected
-     OpenCode root. Preview it. Explain the reload and enabled-MCP effect.
+     adapter configuration root. Preview it. Explain the reload and
+     enabled-MCP effect.
    - Real apply writes linked or copied payload according to manifest
      `integration.mode` (default `symlink`) and only explicit apply advances
-     applied bytes. It prints a notice that OpenCode may reload settings and
-     start or connect enabled MCPs.
+     applied bytes. For OpenCode, real apply prints a notice that OpenCode may
+     reload settings and start or connect enabled MCPs.
    - Use `--config-dir` only with `sync --apply` or read-only `check`/`doctor`.
      Ordinary `sync` rejects it.
    - `check` validates acknowledged apply output and backing ownership. It

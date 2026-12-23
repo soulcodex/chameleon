@@ -20,7 +20,7 @@ const (
 	doctorShort       = "Alias for check with the same offline validation engine"
 	rootFlagUsage     = "Explicit harness directory"
 	formatFlagUsage   = "Report format: text or json"
-	configDirUsage    = "Explicit OpenCode configuration root"
+	configDirUsage    = "Explicit adapter configuration root"
 	errConfigDirPath  = "--config-dir requires a path"
 )
 

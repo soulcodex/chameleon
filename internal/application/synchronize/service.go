@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	// ErrUnsupportedAdapter reports an adapter identifier outside the M1 OpenCode support.
+	// ErrUnsupportedAdapter reports an adapter identifier other than the OpenCode adapter.
 	ErrUnsupportedAdapter = errors.New("sync adapter must be opencode")
 	// ErrProfileID reports an invalid portable profile identifier.
 	ErrProfileID = errors.New("sync profile id must be a lower-case portable identifier")

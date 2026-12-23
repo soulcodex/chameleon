@@ -134,11 +134,10 @@ chameleon mcp disable <id> [--dry-run]
 chameleon mcp list [id] [--format text|json]
 ```
 
-`mcp.servers` is an ordered manifest array of server objects with one explicit
-unique portable `id` each and default `[]`; legacy ID-keyed maps, missing or
-duplicate IDs, mixed fields and unknown properties refuse without conversion.
-Commands target declarations by id after reordering and preserve authored order
-and untouched objects.
+`mcp.servers` is an ordered manifest array of server objects with one explicit unique portable `id`
+each and default `[]`; legacy ID-keyed maps, missing or duplicate IDs, mixed fields and unknown
+properties refuse without conversion. Commands target declarations by id after reordering and
+preserve authored order and untouched objects.
 
 `mcp add` reads one explicit harness-relative YAML server object through the
 confined root and refuses absolute paths, traversal, escaping links, external
@@ -205,21 +204,22 @@ bodies, secrets or profile needs; `enable`/`disable` edit only intent, preserve 
 bytes, no-op exactly and never relock drift. Contracts: [lock](dev/SKILLS_LOCK.md),
 [acquisition](dev/SKILLS_ACQUISITION.md) and [organization](dev/SKILLS_ORGANIZATION.md).
 
-### Offline OpenCode staging and apply
+### Offline adapter staging and apply
 
 ```bash
-chameleon sync [--adapter opencode] [--profile <profile>] [--omit-router-file] [--dry-run] [--apply] [--config-dir <dir>] [--format text|json]
+chameleon sync [--adapter <id>] [--profile <profile>] [--omit-router-file] [--dry-run] [--apply] [--config-dir <dir>] [--format text|json]
 ```
 
-`sync` defaults to `opencode`. Unknown adapters refuse. Ordinary sync validates selected locked
-payloads, routes rules and stages regular files under `<state>/staging/opencode` without
-reading installed OpenCode configuration. Explicit `--apply` reconciles one selected root
-(`--config-dir`, `XDG_CONFIG_HOME/opencode`, or `$HOME/.config/opencode`). `--config-dir` requires
-`--apply`. Apply honors `integration.mode`: default `symlink` links managed leaves to
-state-owned backing files under `<state>/native/opencode/applied/<pair-identity>/`. `copy` writes
-regular files. Apply preserves unrelated JSONC/mode, refuses collisions/link or backing
-drift, removes only unchanged stale output, and commits schema 2 receipt last. Dry-run writes
-nothing. Real apply prints the reload/MCP notice. See [OpenCode configuration](dev/OPENCODE.md).
+`sync` defaults to `opencode` and refuses unknown adapters. Sync validates selected locked
+payloads, routes rules and stages regular files under the state folder without reading installed
+configuration. `--apply` reconciles one adapter configuration root and honors `integration.mode`
+(`symlink` default or `copy`). `--config-dir` requires `--apply`. Dry-run writes nothing.
+
+OpenCode output: `<state>/staging/opencode`. Apply root: `--config-dir`, `XDG_CONFIG_HOME/opencode`,
+`$HOME/.config/opencode`. `symlink` links managed leaves to state-owned backing files under
+`<state>/native/opencode/applied/<pair-identity>/`. `copy` writes regular files. Preserves unrelated
+JSONC/mode, refuses collisions/link or backing drift, removes only unchanged stale output, commits
+schema 2 receipt last. Real apply prints reload/MCP notice. See [OpenCode guide](dev/OPENCODE.md).
 
 ### Shared mutation and root selection
 

@@ -5,7 +5,7 @@ import (
 )
 
 const (
-	// AdapterOpenCode is the sole supported M1 native adapter identifier.
+	// AdapterOpenCode identifies the OpenCode adapter.
 	AdapterOpenCode = "opencode"
 
 	stageContainerName   = "staging"

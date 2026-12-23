@@ -1,4 +1,4 @@
-# OpenCode configuration staging and apply
+# OpenCode adapter guide
 
 Chameleon's offline `sync` renders one isolated OpenCode V2 view into
 `<state>/staging/opencode`, adding the configured state folder once. It never

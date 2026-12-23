@@ -133,7 +133,7 @@ func validateCreationPlan(plan change.MultiPlan, roots map[change.Scope]string) 
 			return errRootAppeared
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return safeError("inspect OpenCode configuration root", err)
+			return safeError("inspect selected apply root", err)
 		}
 		if filepath.Clean(root.MissingDirectories[len(root.MissingDirectories)-1]) != rootPath {
 			return errInvalidMultiPlan
@@ -151,7 +151,7 @@ func validateCreationPlan(plan change.MultiPlan, roots map[change.Scope]string) 
 			if _, statErr := os.Lstat(directory); statErr == nil {
 				return errRootAppeared
 			} else if !errors.Is(statErr, fs.ErrNotExist) {
-				return safeError("inspect OpenCode configuration directory", statErr)
+				return safeError("inspect selected apply directory", statErr)
 			}
 		}
 	}

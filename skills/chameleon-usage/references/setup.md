@@ -225,8 +225,8 @@ Preview and apply `mcp enable`, `mcp disable`, or `mcp delete` for
 `example-stdio` with authority. Enabling a missing environment reference
 conflicts. Disabling or deleting an enabled declaration repairs that state.
 Same-state toggles and absent-id deletes are byte-exact no-ops. Enablement is
-authored intent. A real OpenCode apply or reload can start or connect enabled
-MCP servers. Skip MCP when none are wanted. A skip is valid.
+authored intent. With the OpenCode adapter, a real apply or reload can start
+or connect enabled MCP servers. Skip MCP when none are wanted. A skip is valid.
 
 ## 5. Organize scopes and profiles when needed
 
