@@ -1,4 +1,18 @@
-# Chameleon
+<!-- rumdl-disable MD033 -->
+<h1 align="center">
+  <img src="website/documentation/src/assets/brand/chameleon-sticker.webp"
+       alt="Chameleon" width="240">
+</h1>
+
+<p align="center">
+  <a href="go.mod"><img
+    src="https://img.shields.io/badge/Go-1.27.5-0969da"
+    alt="Go: 1.27.5"></a>
+  <a href="LICENSE"><img
+    src="https://img.shields.io/badge/License-Apache--2.0-0969da"
+    alt="License: Apache-2.0"></a>
+</p>
+<!-- rumdl-enable MD033 -->
 
 Chameleon is a Go-native CLI for maintaining a portable personal agent
 harness. It keeps rules, agents, MCP definitions, and skills in one
