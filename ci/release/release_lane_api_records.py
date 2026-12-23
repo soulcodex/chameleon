@@ -27,6 +27,14 @@ from release_lane_records import (
 MAX_ASSETS_PAGE = 100
 
 
+def parse_source_commit(data: bytes, source_sha: str) -> None:
+    obj = expect_object(decode_json(data, "commit"), "commit")
+    if expect_string(obj, "sha", "commit") != source_sha:
+        fail("captured commit SHA does not match the validated source")
+    if not isinstance(obj.get("commit"), dict):
+        fail("captured commit response is not a commit object")
+
+
 @dataclass(frozen=True)
 class RepositoryRecord:
     repository_id: int

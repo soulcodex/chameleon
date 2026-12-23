@@ -20,6 +20,7 @@ from release_lane_records import (
     EXPECTED_REF,
     EXPECTED_REPOSITORY,
     EXPECTED_REPOSITORY_ID,
+    PRODUCER_EVENT,
     RELEASE_WORKFLOW_PATH,
     MetadataCandidate,
     MetadataOutputs,
@@ -30,7 +31,6 @@ from release_lane_records import (
     expect_string,
     fail,
     parse_artifact_name,
-    parse_positive_int,
     validate_digest,
     validate_positive_int,
     validate_sha,
@@ -44,17 +44,6 @@ class ContextInput:
     ref: str
     sha: str
     automation_enabled: str
-    operation: str | None
-    source_run_id: str
-    signed_artifact_id: str
-
-
-@dataclass(frozen=True)
-class ContextDecision:
-    operation: str | None
-    source_sha: str
-    source_run_id: int | None
-    signed_artifact_id: int | None
 
 
 @dataclass(frozen=True)
@@ -78,29 +67,13 @@ class VerifyArtifactRequest:
     release_captures: Path | None
 
 
-def _context_operation(inputs: ContextInput, source_sha: str) -> ContextDecision:
-    if inputs.operation is None:
-        run_id = parse_positive_int(inputs.source_run_id, "source_run_id")
-        artifact_id = parse_positive_int(inputs.signed_artifact_id, "signed_artifact_id")
-        return ContextDecision(None, source_sha, run_id, artifact_id)
-    if inputs.operation == "prepare":
-        if inputs.source_run_id or inputs.signed_artifact_id:
-            fail("prepare accepts no source_run_id or signed_artifact_id")
-        return ContextDecision("prepare", source_sha, None, None)
-    if inputs.operation == "promote":
-        run_id = parse_positive_int(inputs.source_run_id, "source_run_id")
-        artifact_id = parse_positive_int(inputs.signed_artifact_id, "signed_artifact_id")
-        return ContextDecision("promote", source_sha, run_id, artifact_id)
-    fail("operation must be prepare or promote")
-
-
-def parse_context(event_bytes: bytes, inputs: ContextInput) -> ContextDecision:
-    if inputs.event_name != "workflow_dispatch":
-        fail("release operations require workflow_dispatch")
+def parse_context(event_bytes: bytes, inputs: ContextInput) -> str:
+    if inputs.event_name != PRODUCER_EVENT:
+        fail(f"release admission requires {PRODUCER_EVENT}")
     if inputs.repository != EXPECTED_REPOSITORY:
-        fail("release operations require the fixed repository")
+        fail("release admission requires the fixed repository")
     if inputs.ref != EXPECTED_REF:
-        fail("release operations require refs/heads/main")
+        fail("release admission requires refs/heads/main")
     if inputs.automation_enabled != "true":
         fail("CHAMELEON_RELEASE_AUTOMATION_ENABLED must be exactly true")
     source_sha = validate_sha(inputs.sha)
@@ -113,20 +86,13 @@ def parse_context(event_bytes: bytes, inputs: ContextInput) -> ContextDecision:
         fail("event repository identity does not match the fixed repository")
     if event.get("ref") != EXPECTED_REF:
         fail("event ref must be refs/heads/main")
-    return _context_operation(inputs, source_sha)
+    return source_sha
 
 
 def run_context(event_bytes: bytes, inputs: ContextInput, captures: Path) -> dict[str, str]:
-    decision = parse_context(event_bytes, inputs)
-    validate_context_captures(captures, decision.source_sha)
-    values = {"source_sha": decision.source_sha}
-    if decision.operation is not None:
-        values["operation"] = decision.operation
-    if decision.source_run_id is not None:
-        values["source_run_id"] = str(decision.source_run_id)
-    if decision.signed_artifact_id is not None:
-        values["signed_artifact_id"] = str(decision.signed_artifact_id)
-    return values
+    source_sha = parse_context(event_bytes, inputs)
+    validate_context_captures(captures, source_sha)
+    return {"source_sha": source_sha}
 
 
 def _release_outputs(candidate: MetadataCandidate) -> dict[str, str]:
@@ -199,11 +165,8 @@ def _validate_run_attempt(
         fail(
             f"producer run attempt does not match artifact name: artifact_id={request.artifact_id}"
         )
-    if run.event != "workflow_dispatch" or run.path != RELEASE_WORKFLOW_PATH:
-        fail(
-            "producer run is not the trusted release workflow_dispatch: "
-            f"artifact_id={request.artifact_id}"
-        )
+    if run.event != PRODUCER_EVENT or run.path != RELEASE_WORKFLOW_PATH:
+        fail(f"producer run is not the trusted release push: artifact_id={request.artifact_id}")
     if run.head_branch != EXPECTED_BASE_REF or run.head_sha != request.source_sha:
         fail(f"producer run source does not match: artifact_id={request.artifact_id}")
     if (

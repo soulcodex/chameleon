@@ -38,6 +38,9 @@ PIN_PATTERNS = (
     ("EXPECTED_SIGNING_SUBKEY_FINGERPRINT", "[0-9A-F]{40}"),
     ("EXPECTED_PUBLIC_KEY_SHA256", "[0-9a-f]{64}"),
 )
+HELP_DEFAULT_PATTERN = re.compile(
+    r"\(default: (v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\)"
+)
 
 
 @dataclass
@@ -151,6 +154,16 @@ def copy_installer(
                 raise RuntimeError(f"could not patch {constant} in installer copy")
         script.write_text(text, encoding="utf-8")
     return script
+
+
+def documented_default_version(workspace: InstallWorkspace, script: Path) -> str:
+    result = run_installer(workspace, script, ["--help"])
+    if result.returncode != 0 or result.stderr:
+        raise RuntimeError(f"install.sh --help failed: {result.stderr}")
+    match = HELP_DEFAULT_PATTERN.search(result.stdout)
+    if match is None:
+        raise RuntimeError("install.sh --help does not publish a canonical default version")
+    return match.group(1)
 
 
 def run_installer(

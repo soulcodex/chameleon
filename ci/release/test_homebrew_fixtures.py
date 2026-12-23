@@ -14,7 +14,11 @@ from test_archive_fixtures import write_bundle
 from test_go_fixtures import TinyProject, file_sha256
 from test_gpg_fixtures import EphemeralIdentity, sign_manifest
 from test_process_fixtures import base_env
-from test_verifier_fixtures import create_attribution_source, patched_trust_inputs
+from test_verifier_fixtures import (
+    create_attribution_source,
+    patched_trust_inputs,
+    write_gpg_captures,
+)
 
 PRIVATE_DIRS = ("config", "cache", "data", "state", "gnupg")
 OS_PLATFORMS = (
@@ -174,6 +178,13 @@ class HomebrewFixture:
         tap_root: Path,
         outputs: Path,
     ) -> subprocess.CompletedProcess[str]:
+        gpg_captures = work / "gpg-captures"
+        write_gpg_captures(
+            gpg_captures,
+            self.identity,
+            bundle / "SHA256SUMS",
+            bundle / "SHA256SUMS.sig",
+        )
         arguments = [
             "--bundle",
             str(bundle),
@@ -181,6 +192,8 @@ class HomebrewFixture:
             tag,
             "--sha",
             self.project.commit,
+            "--gpg-captures",
+            str(gpg_captures),
             "--tap-root",
             str(tap_root),
             "--outputs",

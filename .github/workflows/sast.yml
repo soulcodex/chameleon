@@ -15,8 +15,6 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/shared.quality-static.yml
-    with:
-      selected: true
 
   go-advisory:
     name: Go vulnerability

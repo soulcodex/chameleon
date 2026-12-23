@@ -1,299 +1,224 @@
-# Manual Release Lane
+# Native Release and Homebrew Update
 
-Chameleon's release lane is manual and default-off. It prepares one exact
-same-main release draft and retained signed bundle, or attaches and optionally
-publishes a previously retained signed bundle to its exact draft. A successful
-published promotion also dispatches mandatory Homebrew formula publication.
-Normal pull request and main pushes keep their existing validation and never
-run this lane.
+Chameleon releases directly from pushes to `main` after separate default-off
+activation. Five linear Release jobs prepare, build, sign, publish and dispatch.
+The independent Homebrew workflow updates one owned formula from a published tag.
+No manual Release operation or operator run/artifact-ID input exists.
 
 ## Activation gates
 
-The lane is inert unless all of these are true on a manual dispatch from
-`refs/heads/main` in `soulcodex/chameleon`:
+All Release work is skipped unless the push targets `main` in
+`soulcodex/chameleon` and repository variable
+`CHAMELEON_RELEASE_AUTOMATION_ENABLED` is exactly `true`. The first job condition
+runs before any App token mint. No created release means metadata-only work and
+skipped build, sign, publish and dispatch jobs.
 
-- full `validate` succeeds for the exact current main SHA;
-- repository variable `CHAMELEON_RELEASE_AUTOMATION_ENABLED` is exactly `true`;
-- the `release` environment and external protections are enabled for the
-  selected operation.
+The Homebrew workflow has the same default-off variable and fixed
+workflow-dispatch, repository, `refs/heads/main` and canonical `vX.Y.Z` checks
+before trusted helper checkout. Source files assume these owner-managed external
+inputs but do not provision or prove them: App client-ID variable
+`CHAMELEON_AUTOMATION_APP_CLIENT_ID`, App private-key secret
+`CHAMELEON_AUTOMATION_APP_PRIVATE_KEY`, environment `release` with
+`deployment: false`, environment variables `CHAMELEON_GPG_PRIMARY_FINGERPRINT`
+and `CHAMELEON_GPG_SIGNING_FINGERPRINT`, and environment secrets
+`CHAMELEON_GPG_SIGNING_KEY` and `CHAMELEON_GPG_PASSPHRASE`. The signing key
+secret contains only the configured signing-subkey export. Homebrew reads the
+App credentials directly and scopes its tap token to `soulcodex/homebrew-tap`.
 
-The standalone `dispatch.homebrew-tap.yml` (`Homebrew tap`) workflow uses the
-same opt-in variable and fixed main/repository context.
+Environment policies, App installation and permissions, required workflow
+protection, hosted runner and preinstalled Homebrew behavior, tap rulesets, and
+signing availability remain external activation gates.
 
-Source files assume these owner-managed external inputs but do not provision or
-prove them: App client-ID variable `CHAMELEON_AUTOMATION_APP_CLIENT_ID`, App
-private-key secret `CHAMELEON_AUTOMATION_APP_PRIVATE_KEY`, environment `release`
-with `deployment: false`, environment variables
-`CHAMELEON_GPG_PRIMARY_FINGERPRINT` and `CHAMELEON_GPG_SIGNING_FINGERPRINT`,
-and environment secrets `CHAMELEON_GPG_SIGNING_KEY` and
-`CHAMELEON_GPG_PASSPHRASE`. The signing key secret must contain only the
-configured signing-subkey export. The separate Homebrew workflow reads the App
-credentials directly and scopes its tap token to `soulcodex/homebrew-tap` only.
-Environment ref policies, App installation and permissions, required workflow
-protection, hosted `ubuntu-26.04` runner and preinstalled Homebrew behavior, tap
-rulesets and signing availability remain external activation gates.
+## Release jobs
 
-## Dispatch
+`release.yml` runs on `push` to `main` with non-cancelling concurrency. Workflows
+call `gh`, `git`, `gpg`, `go`, `docker` and `brew` directly. Python helpers read
+captures and local files only; they decide, admit and verify, but do not execute
+pipeline tools or write to providers.
 
-Run `Release` manually on `main`. Dispatch selects full validation through
-reusable `Validate`; after it succeeds, the guarded release lane runs serially
-without cancelling normal CI. A push to `main` runs only validation and never enters the lane.
+1. **release-please** checks out the pushed source, captures the fixed repository
+   and current main ref with native `gh api`, and validates push event,
+   repository identity, main ref, activation and source SHA. It mints a
+   repository-scoped metadata App token, verifies the expected App slug, runs
+   pinned release-please, evaluates action outputs and captures the exact draft
+   release, tag ref and zero-asset state. `release_lane.py select-release`
+   requires the root-only canonical release fields and exact draft/tag/source
+   agreement.
+2. **build** has `contents: read` and no App or signing credential. It checks out
+   the exact released source and lightweight tag, verifies clean status, installs
+   pinned GoReleaser and go-licenses, builds four unsigned archives, and binds
+   the retained unsigned identity. `verify.py unsigned --extract-binaries`, four
+   visible `go version -m` calls, four visible `sha256sum` calls and isolated
+   Docker verification prove archive safety, attribution, exact binary bytes and
+   target build settings. The matching Linux binary also passes Docker smoke.
+   Uploaded artifact name binds stage, source, producer run and attempt; returned
+   artifact ID and SHA-256 digest are recorded.
+3. **sign** runs in environment `release` with `deployment: false`, and only
+   `actions: read` and `contents: read`. Native `gh api` captures the unsigned
+   artifact metadata and exact producer run attempt. Pure selection and local
+   identity verification bind stage, canonical name, source, repository, branch,
+   expiry, digest and actual producer attempt. The exact artifact is downloaded
+   and reverified, including build-info captures and Docker unsigned verification,
+   before signed material is imported. The isolated GnuPG home accepts only the
+   configured signing-subkey export and sets all Git GPG/global options false.
+   Captured `--list-secret-keys` records prove unavailable primary material, one
+   usable intended signing subkey and no unrelated usable private material.
+   Only retained `SHA256SUMS` is signed with the pinned signing-subkey
+   fingerprint and `!`. A new immutable signed artifact records the unsigned
+   artifact ID and digest and binds its own signing run and attempt. Native public
+   key import, `--check-sigs`, detached `--verify` status and exit-code captures
+   feed pinned certificate digest, exact primary/subkey `VALIDSIG` and return-code
+   validation. Docker then verifies the six-file signed family from those
+   captures.
+4. **publish** has `actions: read` and `contents: write`, with no App or signing
+   secret. It captures and verifies the signed artifact ID, digest and actual
+   producer attempt, downloads it by ID, verifies local identity, then captures
+   the retained release state and current main ref. Native GnuPG and Go captures
+   feed isolated Docker signed-family verification. `release_lane.py publish
+   --phase before` verifies retained bytes, current main equality and the exact
+   repository, lightweight tag, commit, release and asset subset. It emits
+   scalar missing-asset flags. Release-ID uploads then call
+   native `gh api` only for absent files at the fixed
+   `uploads.github.com/repos/soulcodex/chameleon/releases/ID/assets` endpoint,
+   with binary `--input`, no `--clobber`, no tag-addressed upload and no automatic
+   retry. Before-write, attached, pre-publication and published captures are each
+   revalidated: existing asset IDs and digests must remain unchanged, all six
+   assets must be complete, and pre-publication IDs must match at publication.
+   The exact release ID is PATCHed with `{"draft": false}` and read back. A
+   verified already-published exact family is a no-op; any drift refuses.
+5. **dispatch-homebrew** runs only after publication succeeded and does not wait
+   for tap publication. It installs pinned `gh` 2.108.0, mints a
+   source-repository-only `actions: write` App token, validates the canonical
+   tag, dispatches `dispatch.homebrew-tap.yml` with a native REST POST to
+   `actions/workflows/.../dispatches` at API `2026-03-10`, validates the
+   positive `workflow_run_id` response and writes the exact Actions run link to
+   the step summary.
 
-| Input | Meaning |
-| --- | --- |
-| `operation` | `prepare` by default, or explicit `promote`. |
-| `source_run_id` | Required canonical positive run ID for `promote`. |
-| `signed_artifact_id` | Required canonical positive signed artifact ID for `promote`. |
+Producer run admission requires event `push` at the exact root path
+`.github/workflows/release.yml`. Retired manual events, wrapper paths, Validate
+paths and operator IDs are refused.
 
-`prepare` rejects nonempty promote IDs. `promote` rejects malformed or missing
-IDs and never runs App, build or sign jobs during promotion. Both operations
-first capture the fixed repository and current main ref with explicit native
-`gh api` GETs into job-local `RUNNER_TEMP` files, then validate the dispatch
-event, repository identity, `refs/heads/main`, opt-in and exact current main SHA
-from those captures. The Python context validator reads only local captures and
-needs no provider credentials. The reusable promotion workflow exports validated
-`published`, `noop`, `release_id`, `tag` and `source_sha` outputs.
+## Homebrew update job
 
-## Prepare
+`dispatch.homebrew-tap.yml` accepts only the required published `tag` input and
+runs one independent `update` job with non-cancelling concurrency. Fixed
+context checks precede trusted helper checkout. The job never checks out tag
+source as its helper; the trusted helper SHA stays distinct from the published
+release source SHA.
 
-1. The metadata job mints a short-lived repository-scoped App token with
-   contents, pull-request and issue write permissions only. It runs pinned
-   release-please 17.13.1 through release-please-action 5.0.4 against `main`.
-   The App token is not a job output and no other job references it.
-2. Action outputs are candidates only. An explicit candidate-only
-   `select-release` phase validates the fixed App slug, sole root output,
-   canonical stable `vX.Y.Z` tag, exact validated source SHA and positive ID
-   before any response-derived endpoint. Only when it emits a selected candidate
-   does the metadata job capture the fixed repository, current main ref, that
-   release ID, its single-page asset list and tag ref with explicit native
-   `gh api` GETs into private job-local `RUNNER_TEMP` files. The final
-   `select-release` phase consumes the original action outputs and those
-   captures without provider credentials. It requires `draft: true`,
-   `prerelease: false`, null `published_at`, zero assets, and a lightweight
-   commit tag at the validated SHA. Annotated tags are rejected. PR-only or
-   no-op runs emit `release_created=false` without captures or building.
-   Missing or mixed outputs stop before captures.
-3. The build job checks out the exact source SHA with complete tags and
-   `persist-credentials: false`, verifies local HEAD, lightweight tag, source and
-   clean status, then runs `goreleaser release --skip=sign,publish`. GoReleaser
-   2.20.6 and stock go-licenses/v2 v2.0.1 are installed job-locally. Product
-   modules are prepared by an explicit `go mod download` stage. The build job
-   has only `contents: read` and no App or signing credential.
-4. Exactly four archives and `SHA256SUMS` are selected into `bundle/` with
-   `identity.json`. Dist metadata, executables and incidental files are not
-   retained. The unsigned verifier and matching Linux architecture smoke run in
-   isolated Docker before upload. The artifact name binds stage, source,
-   producer run and attempt. Upload uses `overwrite: false` and records the
-   returned artifact ID and SHA-256 digest.
-5. The signing job runs in environment `release` with `deployment: false` and
-   only `contents: read` plus `actions: read`. It captures the exact unsigned
-   artifact metadata by recorded artifact ID with a pinned native `gh api` GET
-   into private job-local `RUNNER_TEMP` captures using the source read-only
-   `GITHUB_TOKEN`. Metadata-only `select-artifact` validates stage, canonical
-   name, source, run, repository, branch, expiry and digest without provider
-   credentials, then emits only the positive producer attempt and source run
-   ID. A second native GET captures that exact producer attempt. Final
-   `select-artifact` consumes both captures and repeats artifact admission plus
-   trusted release `workflow_dispatch` event, path, source, repository and
-   attempt predicates without requiring producer success. It fetches the exact
-   unsigned artifact ID, run and repository, checks identity and digest, and
-   verifies the unsigned bundle before import. It requires the exact pinned
-   primary and signing fingerprints from public environment variables. The
-   isolated `GNUPGHOME` import accepts only the configured signing subkey export
-   and sets all Git configuration inputs false. Hardened native GnuPG captures
-   the isolated secret-key colon listing into `RUNNER_TEMP` without logging it,
-   and a separate Python step validates that capture for unavailable primary
-   private material, one usable intended signing subkey and no unrelated usable
-   private material.
-6. Only retained `SHA256SUMS` is signed with the pinned signing subkey
-   fingerprint plus `!`. All five unsigned file bytes must remain unchanged.
-   The pinned signed-bundle verifier runs in Docker without the signing home or
-   secrets on a mount. A new immutable signed artifact retains the six-file
-   bundle plus identity recording the unsigned artifact ID and digest. Its own
-   name and producer bind the actual signing job run ID and attempt, so a
-   failed signing job rerun uses its new attempt without changing the original
-   unsigned identity or five file bytes.
-7. Transfer calls the promotion owner with `publish: false`. It attaches only
-   absent verified assets to the same draft, verifies the exact six assets and
-   stops while the release is still a draft.
+1. Native `gh api` captures the fixed repository, lightweight tag ref, commit
+   object, release by tag and ID, one-page asset list and bounded release list
+   into a before-download directory. `homebrew_release.py snapshot` validates
+   immutable published state, exact six canonical uploaded assets, SHA-256
+   digests, current stable release currency, canonical tag/source agreement and
+   destination absence. Capture reads are bounded to 4 MiB and paginated release
+   lists are bounded to 100 pages of 100 entries.
+2. `gh release download` fills a fresh bundle directory. A second full capture
+   feeds `homebrew_release.py verify`, which rehashes exact retained bytes and
+   requires before/after snapshot agreement without rewriting either capture.
+3. Native GnuPG import, `--check-sigs` and detached `--verify` captures retain
+   pinned public-certificate and signature evidence. The public tap
+   `soulcodex/homebrew-tap` main is cloned shallowly without credentials and
+   with `core.hooksPath=/dev/null`. `homebrew_tap.py --gpg-captures` verifies the
+   signed family, binds the pinned certificate digest and renders against the
+   real current `Formula/chameleon.rb`. Its action is `created`, `updated` or
+   `unchanged`. Downgrade, mixed or unknown layout, and same-version byte
+   conflict refuse without overwrite. `unchanged` skips brew, token mint, commit
+   and all tap writes.
+4. For a changed formula, preinstalled Homebrew runs native `brew style`,
+   `brew trust --formula` and `brew audit --strict --os=all --arch=all --formula`
+   with job-owned state before any tap token. The local tap clone then commits
+   only `Formula/chameleon.rb` with the canonical release audit message and
+   verifies committed bytes. Fresh bounded release captures and pure
+   `homebrew_release.py verify` recheck currency and retained bytes before token
+   mint.
+5. A fixed tap-only App token with contents and pull-request write permission
+   captures repository, main ref, deterministic branch ref and pull-request list.
+   `homebrew_publish.py --mode preflight` returns create, existing-branch recovery
+   or inspect. New commits push the deterministic branch through a step-scoped
+   credential helper and create an owned PR with native `gh api`. Existing
+   branches capture a fresh main clone plus branch commit summary, formula bytes
+   and ancestry comparison; `--mode branch` recovers the original run URL and
+   only accepts the candidate commit. Closed merged PRs are verified no-ops.
+6. For an existing or created PR, fresh release captures are verified again, then
+   native captures record a fresh public main clone and ref, branch refs, PR
+   detail and paginated files, head commit summary and formula bytes, ancestry
+   comparison, optional merge formula, and fresh release state.
+   `homebrew_publish.py --mode admit` requires fixed bot id/login/type, fixed tap
+   repository and branch, canonical title/body with recovered original run URL,
+   sole-parent commit message, Formula-only commit and PR files, matching formula
+   blob and bytes, accepted current main formula action and verified merge
+   readback for a merged no-op. It emits the admitted exact head.
+7. Native `gh api` squash-merges with `sha=admitted-head`. `--mode
+   merge-response` accepts only a positive squash SHA. Readback captures fresh
+   main clone formula, merged PR detail and squash-commit formula; `--mode
+   readback` requires exact admitted head, merge commit, unchanged current main
+   formula and matching candidate bytes. Diverged, closed-unmerged, multiple PR,
+   foreign commit, file-list or identity drift refuses without writes.
 
-## Promote
+## Local validators and retained layout
 
-Explicit `promote` requires original `source_run_id` and `signed_artifact_id`
-from a retained signed artifact. The promotion context captures the fixed
-repository and current main ref, then validates the dispatch and compares
-current main SHA with the retained source. The promote job then:
+Artifact root contains only `bundle/` and `identity.json`. Unsigned bundles hold
+four `chameleon_<version>_<os>_<arch>.tar.gz` archives and `SHA256SUMS`; signed
+bundles add `SHA256SUMS.sig`. Identity binds format, state, repository ID, source
+SHA, tag, release ID, actual producer run and attempt, artifact name, per-file
+size and SHA-256, and for signed artifacts the original unsigned artifact ID and
+digest. Archive members must be regular, canonical paths with required project
+and Go attribution, generated license payload, verified binary bytes and native
+Go metadata bound by SHA-256 capture.
 
-1. Captures the signed artifact metadata by validated artifact ID and a second
-   exact producer run-attempt read with pinned native `gh api` GETs into private
-   job-local `RUNNER_TEMP` captures using the source read-only `GITHUB_TOKEN`.
-   Metadata-only `select-artifact` validates stage, name, source, run,
-   repository, branch, expiry and digest without provider credentials, then
-   emits only positive attempt selectors. Final `select-artifact` consumes both
-   captures, repeats artifact admission and requires the trusted
-   `.github/workflows/release.yml` path, `workflow_dispatch` event, source,
-   repository IDs and exact producer attempt. Producer run success is not
-   required so recovery works after a partial attachment.
-2. Downloads exactly that artifact ID from that run and repository with digest
-   mismatch set to error. Local validation first verifies retained signed
-   identity, exact bundle layout, file digests, source agreement, artifact name
-   and producer run and attempt without release captures, emitting the
-   validated positive release ID, canonical tag, version and source; those
-   values may select native endpoints but do not authorize publication. A fresh
-   private native capture step then reads the fixed
-   repository, current main ref, that tag ref and that release ID from
-   `github.com` with API `2026-03-10` and the source read token. The final
-   `verify-artifact` step revalidates local retained identity and consumes those
-   captures, requiring exact repository, current-main, lightweight tag at
-   source, release tag and ID, non-prerelease state and either a stable draft
-   with null publication time or a published release with non-null publication
-   time. Python validation needs no provider credentials or process and emits
-   the original release ID, tag, version and source outputs. The signed-bundle
-   verifier runs in isolated Docker. No rebuild, re-sign, App token, private key
-   or alternate bundle is available in this job.
-3. Reads the same release ID and explicit asset list. Existing assets must be a
-   subset of the six exact signed names, each with uploaded state, positive ID,
-   matching size and matching server SHA-256. Extra, duplicate, starter,
-   missing-digest or different-byte assets stop without writes.
-4. Uploads only absent files with native `gh api` raw binary input to the fixed
-   `https://uploads.github.com/repos/soulcodex/chameleon/releases/RELEASE_ID/assets`
-   endpoint. It does not use tag-addressed upload, returned arbitrary URLs,
-   `--clobber`, `DELETE`, automatic retry or rollback. Draft, tag and source are
-   refreshed before side effects and after attachment.
-5. Requires the exact six assets while preserving existing IDs, sizes, digests
-   and uploaded state. It then optionally PATCHes the same release ID with
-   `draft: false`. Successful publish readback requires non-null `published_at`,
-   non-draft state, matching tag and source, and the same asset IDs. An already
-   published exact same identity is a verified no-op on retry. Any drift stops.
+`verify.py` is pure and requires explicit captured native evidence:
 
-In both transfer and promote, `release_lane.py publish` delegates to
-`release_lane_transitions.py`. It owns ID-bound missing-only uploads, immediate
-source/tag/draft refresh, existing-asset preservation, readback and the
-retained-byte no-op plus public partial failure identifiers. A fixed independent
-upload or `PATCH` call cannot select the missing set or enforce retained-byte,
-refresh and readback agreement. The native `gh` transport can still preserve
-existing assets and avoid tag-addressed or clobbered uploads. The surviving
-release and Homebrew adapters use `github_cli.py` as their shared transport for
-scrubbed tokens, fixed host/API, bounded JSON or binary streaming and
-incomplete-file cleanup. It is not a separate workflow entrypoint.
-
-## Homebrew completion
-
-The promotion job remains App-free and signing-free. After a successful
-`promote` with `published=true`, including a verified `noop=true` retry, a
-separate source-App job captures and rechecks the trusted current dispatch
-context before minting a source-repository-only `actions:write` token. It
-dispatches `dispatch.homebrew-tap.yml` at `main` with the validated tag through API
-`2026-03-10` and consumes the returned positive `workflow_run_id`. It never
-searches for a run. A separate `GITHUB_TOKEN` step with `actions:read` and
-`checks:read` runs pinned `gh 2.108.0` `run watch --exit-status` on that exact
-ID. The waiting job has a bounded timeout and fails on a failed, cancelled,
-skipped or timed-out update.
-
-`Homebrew tap` is `workflow_dispatch` with only required `tag`. It reuses the
-default-off variable and fixed repository, `refs/heads/main` and trusted helper
-context. After its fixed-context guard it captures the repository and current
-main ref. It then validates dispatch context with
-`release_lane.py context --operation prepare`. A non-cancelling Chameleon-only
-concurrency group serializes formula work across tags without blocking other
-repositories or shared tap formulas. The no-App context job validates the
-current main SHA. The update job checks out that exact trusted helper commit
-with `persist-credentials: false` and never checks out tag code. It keeps the
-trusted helper commit distinct from the fetched release source SHA.
-
-The update job fetches the retained published release family with source
-`GITHUB_TOKEN`, renders one formula from the verified signed family, then runs
-preinstalled `/home/linuxbrew/.linuxbrew/bin/brew` on `ubuntu-26.04` for
-`brew style`, `brew trust --formula` and `brew audit --strict --os=all
---arch=all`. It sets `HOMEBREW_DEVELOPER=1`, `HOMEBREW_NO_AUTO_UPDATE=1` and
-job-owned HOME, XDG, cache, log, trust and temporary state. Only after these
-checks pass does a step mint the fixed tap-only App token with contents and
-pull-request write permission. One publisher call then verifies, creates or
-reuses the owned formula PR, and performs the exact-head squash and readback.
-Source and tap tokens remain separate step-scoped variables, and the tap token
-is not an output. This lane runs no signing, build, release write, Homebrew
-installation, update, native install/test proof or current-main attribution
-comparison.
-
-The publisher emits public progress and failure identifiers `tag`, `version`,
-`release_id`, `source_sha`, `branch`, `pr_number`, `head_sha`, `merge_sha` and
-`run_url` where available. It does not roll back partial tap state. Retry the
-standalone workflow with the retained tag or repeat explicit `promote` with the
-same release IDs. A verified same-version merged or already published result is
-a no-op success. A skipped mandatory update cannot show green, so a disabled,
-invalid or failed Homebrew path remains visibly incomplete and fails the
-release workflow.
-
-`homebrew_release.py` with `homebrew_github.py` owns that bounded published
-snapshot and exact asset-ID acquisition, including before/after identity
-agreement, retained-byte receipt, incomplete-download cleanup, private staging
-and one rename. Fixed download steps cannot enforce that acquisition contract.
-`homebrew_publish.py` with `homebrew_tap_github.py` owns branch/PR recovery,
-original-run identity, unrelated-main preservation, exact-head squash and
-readback, and public partial IDs. A fixed independent Git, PR or merge call
-lacks original-run/branch recovery and unrelated-main reconciliation.
-
-## Retained layout and verification
-
-Artifact root contains only `bundle/` and `identity.json`. Unsigned `bundle/`
-contains four `chameleon_<version>_<os>_<arch>.tar.gz` archives and
-`SHA256SUMS`. Signed `bundle/` adds `SHA256SUMS.sig`. Identity JSON binds format,
-state, repository ID, source SHA, tag, release ID, producer run and attempt,
-artifact name, per-file size and SHA-256, and for signed artifacts the original
-unsigned artifact ID and digest.
-
-The hosted-state CLI reports validated scalar GitHub outputs on success and
-usable public IDs on failure. Local commands are:
-
-```bash
-python3 ci/release/verify.py unsigned --bundle DIR --tag vX.Y.Z --sha SHA
-python3 ci/release/verify.py bundle --bundle DIR --tag vX.Y.Z --sha SHA
-```
+- `snapshot --bundle DIR --version V --sha SHA --goroot DIR` or
+  `unsigned|bundle --bundle DIR --tag TAG --sha SHA --goroot DIR` accepts
+  `--build-info-dir DIR` for `<os>_<arch>.buildinfo.txt` and `.sha256.txt`
+  captures, or `--extract-binaries DIR` to emit binaries for visible
+  `go version -m` and `sha256sum` capture.
+- `bundle` also requires `--gpg-captures DIR` containing
+  `public-key-check-sigs.txt`, `SHA256SUMS.status.txt`, `SHA256SUMS.stderr.txt`
+  and `SHA256SUMS.returncode.txt`.
+- `release_lane.py publish --phase before|attached|pre|published` validates
+  retained signed identity and release/assets captures; later phases require
+  `--previous-captures` and enforce ID preservation and completeness.
+- `homebrew_release.py snapshot|verify` validates bounded published-source
+  captures and exact retained bundle bytes.
+- `release_gpg.py` and `release_buildinfo.py` read pinned trust-anchor bytes and
+  captured evidence only. They never spawn `gpg` or `go`. `release_signing.py`
+  validates captured public fingerprints and secret-key rows.
 
 `smoke.py` runs only inside the pinned isolated Linux Docker environment and
-verifies the real matching-architecture release binary's version output, generic
-`init`/`check`, and generated manifest release-tag schema header.
-
-The shared verifier helpers own local contracts that fixed commands cannot.
-`release_gpg.py` serves bundle and Homebrew verifiers with pinned
-public-certificate validation, temporary public-keyring check and signature
-verification, unconditional cleanup and no private key or network.
-`release_buildinfo.py` with `release_archive.py` owns safe per-target archive
-extraction and cleanup plus offline non-executing `go version -m` source,
-target and module predicates, so producer verification does not grow a
-workflow-owned extraction loop. `smoke.py` owns its matching-architecture
-`version`/`init`/`check`/release-schema CLI journey and temporary harness
-cleanup. Docker isolation and network or root restrictions come from workflow
-caller flags, not its UID and socket checks alone.
+checks real binary `version`, generic `init`/`check` and release-tag schema
+header. All helper, verifier and installer tests run only in pinned disposable
+Docker with read-only source and no host or network fallback.
 
 ## Recovery and conflict handling
 
-Partial upload failure retains the exact signed artifact and draft. Diagnostics
-report the release, source run, signed artifact and failing asset. Retry the
-same explicit promote with the same IDs. Exact assets are skipped and only
-missing assets upload. Existing asset IDs, sizes and digests stay unchanged.
+Off-flag, wrong repository/main/event or failed admission stops before release
+credentials or provider effects. Metadata-only pushes stop after
+release-please. Failed build or sign prevents publish and dispatch. Before
+publication, any source, tag, release, retained-byte or state conflict stops
+without force, clobber, deletion or retagging.
 
-Conflicting assets, extra or starter assets, expired artifacts, missing digests,
-changed bytes, source/tag/release drift or a missing retained bundle stop
-without deletion, byte replacement, automatic rebuild or publication. Resolve
-ownership explicitly with new authorized authority. Published state is
-irreversible. Do not claim immutable release behavior unless it is separately
-enabled and read back.
+Partial release upload failure retains the exact draft and signed artifact.
+Diagnostics identify release, signed artifact, producer run/attempt and failing
+asset. Re-running publish captures existing assets, skips them, uploads only
+missing files and preserves prior IDs, sizes and digests. Published state is
+immutable; fix forward rather than deleting assets.
 
-Failed Homebrew publication retains public publisher IDs and partial tap state.
-Retry from the retained published release. Do not rebuild, re-sign, republish
-the CLI or alter tags and assets. Existing merged or already published exact
-identity is a no-op. There is no automatic rollback or forced branch update.
+Release success means verified publication and accepted tap dispatch, not a
+completed tap PR. Tap failure leaves the release green and unchanged. Retry the
+same published tag; it verifies immutable published bytes, preserves owned PR
+recovery and exact-head readback, and never rebuilds or re-signs. Failed tap
+state is not rolled back.
 
 ## Evidence limits
 
-Source and fixture tests prove predicates, state transitions, synthetic signing
-byte preservation and isolated Docker checks. They do not prove hosted Actions
-execution, App installation or permissions, environment protection, real
-signing credential behavior, preinstalled Homebrew style, trust or audit
-results, tap rulesets, a published release or native Darwin/other-architecture
-runtime. Hosted Homebrew source checks are not native install, test or runtime
-proof. Linux Docker smoke covers only the container's matching architecture.
-Stock `go-licenses/v2` assembly-inspection warnings for `golang.org/x/sys/unix`
-are recorded non-fatal limits, not a warning-free or legal-completeness claim.
-See [quality gates](QUALITY.md) for the owning verifier and CI checks.
+Source tests, captured-fixture tests and isolated Docker checks prove pure
+predicates, capture refusals, byte preservation and local tool integration. They
+do not prove hosted Actions execution, App installation or permissions,
+environment protection, live signing credential behavior, preinstalled Homebrew
+style, trust or audit results, tap rulesets, native Darwin or other-architecture
+runtime, or a published release. Hosted Homebrew source checks are not native
+install, test or runtime proof. Linux Docker smoke covers only its matching
+architecture. Stock go-licenses assembly-inspection warnings for
+`golang.org/x/sys/unix` remain non-fatal limits, not legal completeness.

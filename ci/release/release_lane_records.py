@@ -15,6 +15,7 @@ EXPECTED_REPOSITORY_ID = 1169489663
 EXPECTED_BASE_REF = "main"
 EXPECTED_REF = "refs/heads/main"
 EXPECTED_APP_SLUG = "chameleon-s-automation"
+PRODUCER_EVENT = "push"
 RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml"
 IDENTITY_FORMAT = "chameleon-release-artifact-v1"
 UNSIGNED_STATE = "unsigned"

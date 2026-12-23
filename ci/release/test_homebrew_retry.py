@@ -25,7 +25,12 @@ from test_homebrew_fixtures import (
     freeze_mtime,
     read_outputs,
 )
-from test_verifier_fixtures import cli_env, patched_trust_inputs
+from test_verifier_fixtures import (
+    cli_env,
+    patched_trust_inputs,
+    write_build_info_captures,
+    write_gpg_captures,
+)
 
 
 class HomebrewRetainedReleaseRetryTests(unittest.TestCase):
@@ -39,6 +44,15 @@ class HomebrewRetainedReleaseRetryTests(unittest.TestCase):
         cls.cli = HomebrewFixture(cls.root, project, identity)
 
     def _verify_bundle(self, bundle: Path, tmp_dir: Path) -> subprocess.CompletedProcess[str]:
+        captures = tmp_dir.parent / f"verify-captures-{tmp_dir.name}"
+        gpg_captures = captures / "gpg"
+        write_gpg_captures(
+            gpg_captures,
+            self.cli.identity,
+            bundle / "SHA256SUMS",
+            bundle / "SHA256SUMS.sig",
+        )
+        build_info = write_build_info_captures(captures / "build-info", self.cli.project)
         arguments = [
             "bundle",
             "--bundle",
@@ -47,6 +61,12 @@ class HomebrewRetainedReleaseRetryTests(unittest.TestCase):
             "v0.1.0",
             "--sha",
             self.cli.project.commit,
+            "--goroot",
+            str(self.cli.project.goroot),
+            "--build-info-dir",
+            str(build_info),
+            "--gpg-captures",
+            str(gpg_captures),
         ]
         tmp_dir.mkdir(parents=True, exist_ok=True)
         env = cli_env(tmp_dir)

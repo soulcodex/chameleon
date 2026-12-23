@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import unittest
 from dataclasses import replace
 
@@ -12,8 +11,6 @@ from homebrew_release_state import (
     PublishedAsset,
     PublishedRelease,
     ReleaseSnapshot,
-    parse_receipt,
-    receipt_to_bytes,
     require_snapshot_agreement,
     validate_published_release,
     validate_release_assets,
@@ -171,24 +168,6 @@ class ReleaseStatePolicyTests(unittest.TestCase):
             with self.subTest(case=name):
                 with self.assertRaises(ReleaseLaneError):
                     require_snapshot_agreement(VALID_SNAPSHOT, snapshot)
-
-    def test_receipt_round_trip_preserves_identity_and_rejects_tampering(self) -> None:
-        data = receipt_to_bytes(VALID_SNAPSHOT)
-        self.assertEqual(parse_receipt(data), VALID_SNAPSHOT)
-        payload = json.loads(data.decode("utf-8"))
-        self.assertEqual(payload["format"], "chameleon-homebrew-release-receipt-v1")
-        damaged_cases = {
-            "format": data.replace(
-                b"chameleon-homebrew-release-receipt-v1", b"unsupported-receipt"
-            ),
-            "field": data.replace(b'"source_sha"', b'"unexpected_sha"'),
-            "asset": data.replace(b'"SHA256SUMS"', b'"MISSING"'),
-        }
-        for name, damaged in damaged_cases.items():
-            with self.subTest(case=name):
-                self.assertNotEqual(damaged, data)
-                with self.assertRaises(ReleaseLaneError):
-                    parse_receipt(damaged)
 
 
 if __name__ == "__main__":

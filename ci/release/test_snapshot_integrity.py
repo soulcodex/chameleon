@@ -17,7 +17,7 @@ from test_archive_fixtures import (
     write_checksum_lines,
 )
 from test_go_fixtures import TinyProject, archive_name, create_tiny_project
-from test_verifier_fixtures import REPO_ROOT, run_verify
+from test_verifier_fixtures import REPO_ROOT, run_verify, write_build_info_captures
 
 
 def _swap_binary_builder(project: TinyProject) -> MemberBuilder:
@@ -68,6 +68,7 @@ class SnapshotBundleTests(unittest.TestCase):
         sha: str | None = None,
         source_root: Path = REPO_ROOT,
     ) -> subprocess.CompletedProcess[str]:
+        captures = write_build_info_captures(bundle.parent / "build-info", self.project)
         return run_verify(
             source_root,
             [
@@ -78,6 +79,10 @@ class SnapshotBundleTests(unittest.TestCase):
                 version or self.version,
                 "--sha",
                 sha or self.project.commit,
+                "--goroot",
+                str(self.project.goroot),
+                "--build-info-dir",
+                str(captures),
             ],
             tmp_dir=cli_tmp,
         )
@@ -189,6 +194,7 @@ class SnapshotBundleTests(unittest.TestCase):
                 self.assert_cli_failed(result, cli_tmp)
         for tag in ("0.1.0", "v01.2.3"):
             with self.subTest(case=f"bundle-tag-{tag}"):
+                captures = write_build_info_captures(bundle.parent / "build-info", self.project)
                 result = run_verify(
                     REPO_ROOT,
                     [
@@ -199,6 +205,12 @@ class SnapshotBundleTests(unittest.TestCase):
                         tag,
                         "--sha",
                         self.project.commit,
+                        "--goroot",
+                        str(self.project.goroot),
+                        "--build-info-dir",
+                        str(captures),
+                        "--gpg-captures",
+                        str(cli_tmp / "gpg"),
                     ],
                     tmp_dir=cli_tmp,
                 )

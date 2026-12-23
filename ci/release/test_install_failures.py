@@ -160,7 +160,11 @@ exit 1
             encoding="utf-8",
         )
         interrupting_curl.chmod(0o755)
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(result.stderr.strip())
         self.assertFalse((workspace.bin_dir / BINARY_NAME).exists())

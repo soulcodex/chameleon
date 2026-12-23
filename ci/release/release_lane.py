@@ -31,9 +31,6 @@ def _add_context_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     parser.add_argument("--ref", required=True)
     parser.add_argument("--sha", required=True)
     parser.add_argument("--automation-enabled", required=True)
-    parser.add_argument("--operation", default=None)
-    parser.add_argument("--source-run-id", default="")
-    parser.add_argument("--signed-artifact-id", default="")
     _add_output_option(parser)
 
 
@@ -107,7 +104,11 @@ def _add_binding_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
 
 def _add_publish_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     publish = sub.add_parser("publish")
-    publish.add_argument("--publish", required=True, choices=("true", "false"))
+    publish.add_argument(
+        "--phase",
+        required=True,
+        choices=transitions.PUBLISH_PHASES,
+    )
     publish.add_argument("--artifact-dir", required=True, type=Path)
     publish.add_argument("--artifact-id", required=True)
     publish.add_argument("--artifact-digest", required=True)
@@ -116,6 +117,8 @@ def _add_publish_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     publish.add_argument("--source-sha", required=True)
     publish.add_argument("--tag", required=True)
     publish.add_argument("--release-id", required=True)
+    publish.add_argument("--captures", required=True, type=Path)
+    publish.add_argument("--previous-captures", default=None, type=Path)
     _add_output_option(publish)
 
 
@@ -141,9 +144,6 @@ def _context(args: argparse.Namespace) -> dict[str, str]:
         args.ref,
         args.sha,
         args.automation_enabled,
-        args.operation,
-        args.source_run_id,
-        args.signed_artifact_id,
     )
     return selection.run_context(event_bytes, inputs, args.captures)
 
@@ -234,7 +234,7 @@ def _record_upload(args: argparse.Namespace) -> dict[str, str]:
 
 def _publish(args: argparse.Namespace) -> dict[str, str]:
     request = transitions.PublishRequest(
-        args.publish == "true",
+        args.phase,
         args.artifact_dir,
         records.parse_positive_int(args.artifact_id, "signed artifact ID"),
         args.artifact_digest,
@@ -243,25 +243,26 @@ def _publish(args: argparse.Namespace) -> dict[str, str]:
         args.source_sha,
         args.tag,
         records.parse_positive_int(args.release_id, "release ID"),
+        args.captures,
+        args.previous_captures,
     )
     return transitions.run_publish(request)
 
 
 def _failure_fields(args: argparse.Namespace) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for key in (
-        "source_sha",
-        "sha",
-        "tag",
-        "release_id",
-        "source_run_id",
-        "signed_artifact_id",
-        "artifact_id",
-    ):
-        value = getattr(args, key, "")
-        if value not in ("", None):
-            fields[key] = str(value)
-    return fields
+    values = {
+        key: getattr(args, key, "")
+        for key in (
+            "source_sha",
+            "sha",
+            "tag",
+            "release_id",
+            "source_run_id",
+            "signed_artifact_id",
+            "artifact_id",
+        )
+    }
+    return {key: str(value) for key, value in values.items() if value not in ("", None)}
 
 
 def _dispatch(args: argparse.Namespace) -> dict[str, str]:
@@ -278,18 +279,15 @@ def _dispatch(args: argparse.Namespace) -> dict[str, str]:
     return handlers[args.command](args)
 
 
-def _with_failure_context(error: Exception, fields: dict[str, str]) -> str:
-    details = "; ".join(f"{key}={value}" for key, value in fields.items())
-    return f"{error} ({details})" if details else str(error)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         values = _dispatch(args)
         write_outputs(args.outputs, values)
     except (ReleaseLaneError, ReleaseVerificationError, OSError) as error:
-        message = _with_failure_context(error, _failure_fields(args))
+        fields = _failure_fields(args)
+        details = "; ".join(f"{key}={value}" for key, value in fields.items())
+        message = f"{error} ({details})" if details else str(error)
         print(f"release_lane.py: {message}", file=sys.stderr)
         return 1
     print(f"release_lane.py: {args.command} verified")

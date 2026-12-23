@@ -1,279 +1,253 @@
-"""Behavior tests for read-only retained source release acquisition."""
+"""Public CLI tests for captured published-release validation and retained bytes."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-import stat
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
-from dataclasses import replace
 from pathlib import Path
 
-from homebrew_release import fetch_release, refresh_release
-from homebrew_release_state import PublishedAsset, PublishedRelease, ReleaseSnapshot
-from release_lane_records import ReleaseLaneError
-
-TAG = "v0.1.0"
-VERSION = "0.1.0"
-RELEASE_ID = 77
-REPOSITORY = "soulcodex/chameleon"
-REPOSITORY_ID = 1169489663
-SOURCE_SHA = "1" * 40
-OTHER_SHA = "2" * 40
-PUBLISHED_AT = "2026-12-21T00:00:00Z"
-SENTINEL_BYTES = b"keep-sentinel\n"
-SENTINEL_MODE = 0o640
-ASSET_NAMES = sorted(
-    (
-        "SHA256SUMS",
-        "SHA256SUMS.sig",
-        "chameleon_0.1.0_darwin_amd64.tar.gz",
-        "chameleon_0.1.0_darwin_arm64.tar.gz",
-        "chameleon_0.1.0_linux_amd64.tar.gz",
-        "chameleon_0.1.0_linux_arm64.tar.gz",
-    )
+from test_homebrew_release_fixtures import (
+    OTHER_SHA,
+    SOURCE_SHA,
+    TAG,
+    asset_records,
+    listed_payload,
+    release_payload,
+    snapshot_documents,
+    tree_snapshot,
+    write_bundle,
+    write_capture_directory,
 )
+from test_process_fixtures import base_env, run_text_process
+from test_verifier_fixtures import RELEASE_DIR
+
+CLI = RELEASE_DIR / "homebrew_release.py"
 
 
-def _payloads() -> dict[str, bytes]:
-    return {name: b"\x00\xff" + name.encode("ascii") + b"\x80\n" for name in ASSET_NAMES}
+def _invoke(
+    root: Path, arguments: list[str]
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+    output_path = root / "outputs.txt"
+    if output_path.exists():
+        output_path.unlink()
+    env = base_env(root)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    result = run_text_process(
+        [sys.executable, "-B", str(CLI), *arguments, "--outputs", str(output_path)],
+        env,
+        root,
+    )
+    outputs: dict[str, str] = {}
+    if output_path.exists():
+        for line in output_path.read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition("=")
+            if separator:
+                outputs[key] = value
+    return result, outputs
 
 
-def _assets(payloads: dict[str, bytes]) -> tuple[PublishedAsset, ...]:
-    return tuple(
-        PublishedAsset(
-            1001 + index,
-            name,
-            len(payloads[name]),
-            "sha256:" + hashlib.sha256(payloads[name]).hexdigest(),
+class PublishedReleaseCaptureTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="cv-homebrew-release-"))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.before = self.root / "before"
+        self.after = self.root / "after"
+        write_capture_directory(self.before, snapshot_documents())
+        write_capture_directory(self.after, snapshot_documents())
+
+    def _snapshot(
+        self, **kwargs: object
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+        directory = self.root / "captures"
+        if directory.exists():
+            shutil.rmtree(directory)
+        write_capture_directory(directory, snapshot_documents(**kwargs))
+        return _invoke(
+            self.root,
+            [
+                "snapshot",
+                "--captures",
+                str(directory),
+                "--tag",
+                TAG,
+                "--destination",
+                str(self.root / "destination"),
+            ],
         )
-        for index, name in enumerate(ASSET_NAMES)
-    )
 
-
-def _snapshot(payloads: dict[str, bytes] | None = None) -> ReleaseSnapshot:
-    data = _payloads() if payloads is None else payloads
-    release = PublishedRelease(
-        RELEASE_ID, TAG, VERSION, SOURCE_SHA, False, False, True, PUBLISHED_AT
-    )
-    return ReleaseSnapshot(REPOSITORY_ID, REPOSITORY, release, _assets(data))
-
-
-def _expected_receipt(snapshot: ReleaseSnapshot) -> dict[str, object]:
-    release = snapshot.release
-    return {
-        "format": "chameleon-homebrew-release-receipt-v1",
-        "repository": snapshot.repository,
-        "repository_id": snapshot.repository_id,
-        "release_id": release.release_id,
-        "tag": release.tag,
-        "version": release.version,
-        "source_sha": release.source_sha,
-        "draft": release.draft,
-        "prerelease": release.prerelease,
-        "immutable": release.immutable,
-        "published_at": release.published_at,
-        "assets": {
-            asset.name: {
-                "id": asset.asset_id,
-                "size": asset.size,
-                "digest": asset.digest,
-            }
-            for asset in snapshot.assets
-        },
-    }
-
-
-def _tree(root: Path) -> dict[str, tuple[bytes, int, int, int]]:
-    snapshot: dict[str, tuple[bytes, int, int, int]] = {}
-    for path in sorted(root.rglob("*")):
-        if path.is_file():
-            info = path.stat()
-            snapshot[path.relative_to(root).as_posix()] = (
-                path.read_bytes(),
-                stat.S_IMODE(info.st_mode),
-                info.st_mtime_ns,
-                info.st_ino,
-            )
-    return snapshot
-
-
-def _sentinel(root: Path) -> Path:
-    path = root / "sentinel.txt"
-    path.write_bytes(SENTINEL_BYTES)
-    path.chmod(SENTINEL_MODE)
-    return path
-
-
-class StubSource:
-    def __init__(
+    def _verify(
         self,
-        snapshots: list[ReleaseSnapshot],
-        payloads: dict[str, bytes] | None = None,
-        *,
-        fail_on: str | None = None,
+        before: Path,
+        after: Path,
+        bundle: Path,
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+        return _invoke(
+            self.root,
+            [
+                "verify",
+                "--captures",
+                str(before),
+                "--fresh-captures",
+                str(after),
+                "--bundle",
+                str(bundle),
+                "--tag",
+                TAG,
+            ],
+        )
+
+    def _assert_failed(
+        self,
+        result: subprocess.CompletedProcess[str],
+        outputs: dict[str, str],
     ) -> None:
-        self._snapshots = iter(snapshots)
-        self._payloads = payloads
-        self._fail_on = fail_on
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.strip())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(outputs, {})
 
-    def read_snapshot(self, tag: str) -> ReleaseSnapshot:
-        return next(self._snapshots)
+    def test_snapshot_and_verify_accept_exact_capture_and_preserve_bytes(self) -> None:
+        result, outputs = self._snapshot()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = {
+            "tag": TAG,
+            "version": "0.1.0",
+            "release_id": "77",
+            "source_sha": SOURCE_SHA,
+        }
+        self.assertEqual(outputs, expected)
+        destination = self.root / "destination"
+        self.assertFalse(destination.exists())
+        write_bundle(destination / "bundle")
+        bundle_before = tree_snapshot(destination)
+        before_tree = tree_snapshot(self.before)
+        result, outputs = self._verify(self.before, self.after, destination / "bundle")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs, expected)
+        self.assertEqual(tree_snapshot(destination), bundle_before)
+        self.assertEqual(tree_snapshot(self.before), before_tree)
 
-    def download_asset(self, asset: PublishedAsset, destination: Path) -> None:
-        if self._payloads is None:
-            raise AssertionError("refresh must not download retained assets")
-        if asset.name == self._fail_on:
-            destination.write_bytes(b"partial")
-            raise OSError("simulated download failure")
-        destination.write_bytes(self._payloads[asset.name])
+    def test_snapshot_uses_lightweight_tag_source_not_target_commitish(self) -> None:
+        for target in ("main", OTHER_SHA):
+            with self.subTest(target=target):
+                payload = release_payload(target_commitish=target)
+                result, outputs = self._snapshot(release=payload)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(outputs["source_sha"], SOURCE_SHA)
 
+    def test_snapshot_refuses_existing_destination_and_invalid_identity(self) -> None:
+        destination = self.root / "existing"
+        destination.mkdir()
+        owned = destination / "owned.txt"
+        owned.write_bytes(b"existing\n")
+        directory = self.root / "captures"
+        write_capture_directory(directory, snapshot_documents())
+        result, outputs = _invoke(
+            self.root,
+            [
+                "snapshot",
+                "--captures",
+                str(directory),
+                "--tag",
+                TAG,
+                "--destination",
+                str(destination),
+            ],
+        )
+        self._assert_failed(result, outputs)
+        self.assertEqual(owned.read_bytes(), b"existing\n")
+        self.assertEqual([path.name for path in destination.iterdir()], ["owned.txt"])
 
-class ReleaseAcquisitionTests(unittest.TestCase):
-    def _assert_sentinel(self, sentinel: Path) -> None:
-        self.assertEqual(sentinel.read_bytes(), SENTINEL_BYTES)
-        self.assertEqual(stat.S_IMODE(sentinel.stat().st_mode), SENTINEL_MODE)
+        noncanonical = self.root / "bad-tag"
+        write_capture_directory(noncanonical, snapshot_documents())
+        result, outputs = _invoke(
+            self.root,
+            [
+                "snapshot",
+                "--captures",
+                str(noncanonical),
+                "--tag",
+                "0.1.0",
+                "--destination",
+                str(self.root / "unused"),
+            ],
+        )
+        self._assert_failed(result, outputs)
 
-    def test_fetch_retains_exact_bytes_receipt_and_refresh_preserves_files(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            destination = root / "destination"
-            payloads = _payloads()
-            snapshot = _snapshot(payloads)
-            fetched = fetch_release(TAG, destination, StubSource([snapshot, snapshot], payloads))
-            self.assertEqual(fetched, snapshot)
-            bundle = destination / "bundle"
-            self.assertEqual(sorted(path.name for path in bundle.iterdir()), ASSET_NAMES)
-            for name in ASSET_NAMES:
-                self.assertEqual((bundle / name).read_bytes(), payloads[name])
-            receipt_path = destination / "receipt.json"
-            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-            self.assertEqual(receipt, _expected_receipt(snapshot))
-            self._assert_sentinel(sentinel)
-            before_tree = _tree(destination)
-            refreshed = refresh_release(receipt_path, StubSource([snapshot], None))
-            self.assertEqual(refreshed, snapshot)
-            self.assertEqual(_tree(destination), before_tree)
-            self._assert_sentinel(sentinel)
-            self.assertEqual(list(root.glob(".homebrew-release-*")), [])
-
-    def test_fetch_rejects_after_read_snapshot_drift_before_committing_destination(
+    def test_snapshot_accepts_draft_prelease_list_entries_and_rejects_oversized_capture(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            destination = root / "destination"
-            payloads = _payloads()
-            snapshot = _snapshot(payloads)
-            drifted = replace(snapshot, release=replace(snapshot.release, source_sha=OTHER_SHA))
-            with self.assertRaises(ReleaseLaneError):
-                fetch_release(TAG, destination, StubSource([snapshot, drifted], payloads))
-            self.assertFalse(destination.exists())
-            self.assertEqual(list(root.glob(".homebrew-release-*")), [])
-            self._assert_sentinel(sentinel)
+        draft = listed_payload(
+            release_id=90, tag="v0.9.0", draft=True, immutable=False, published_at=None
+        )
+        pre = listed_payload(
+            release_id=91, tag="v0.8.0", prerelease=True, immutable=False, published_at=None
+        )
+        result, outputs = self._snapshot(releases=[draft, pre, listed_payload()])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["source_sha"], SOURCE_SHA)
 
-    def test_fetch_failed_download_and_changed_bytes_clean_owned_staging(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            payloads = _payloads()
-            snapshot = _snapshot(payloads)
-            changed = dict(payloads)
-            changed[ASSET_NAMES[0]] += b"changed"
-            cases = (
-                (
-                    "changed-bytes",
-                    StubSource([snapshot, snapshot], changed),
-                    ReleaseLaneError,
-                ),
-                (
-                    "download-failure",
-                    StubSource([snapshot, snapshot], payloads, fail_on=ASSET_NAMES[-1]),
-                    OSError,
-                ),
-            )
-            for name, source, error_type in cases:
-                with self.subTest(case=name):
-                    destination = root / f"destination-{name}"
-                    with self.assertRaises(error_type):
-                        fetch_release(TAG, destination, source)
-                    self.assertFalse(destination.exists())
-                    self.assertEqual(list(root.glob(".homebrew-release-*")), [])
-                    self._assert_sentinel(sentinel)
+        directory = self.root / "oversized"
+        write_capture_directory(directory, snapshot_documents())
+        path = directory / "releases.json"
+        data = path.read_bytes()
+        path.write_bytes(data + b" " * (4 * 1024 * 1024 + 1 - len(data)))
+        result, outputs = _invoke(
+            self.root,
+            [
+                "snapshot",
+                "--captures",
+                str(directory),
+                "--tag",
+                TAG,
+                "--destination",
+                str(self.root / "unused2"),
+            ],
+        )
+        self._assert_failed(result, outputs)
+        self.assertIn("bounded read", result.stderr)
 
-    def test_fetch_refuses_existing_destination_and_invalid_tag_before_source(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            existing = root / "existing"
-            existing.mkdir()
-            owned = existing / "owned.txt"
-            owned.write_bytes(b"existing\n")
-            owned.chmod(0o600)
-            with self.assertRaises(ReleaseLaneError):
-                fetch_release(TAG, existing, StubSource([], None))
-            self.assertEqual(owned.read_bytes(), b"existing\n")
-            self.assertEqual(stat.S_IMODE(owned.stat().st_mode), 0o600)
-            self.assertEqual([path.name for path in existing.iterdir()], ["owned.txt"])
-            self._assert_sentinel(sentinel)
-            destination = root / "new-destination"
-            with self.assertRaises(ReleaseLaneError):
-                fetch_release("0.1.0", destination, StubSource([], None))
-            self.assertFalse(destination.exists())
-            self.assertEqual(list(root.glob(".homebrew-release-*")), [])
+    def test_verify_refuses_remote_drift_and_local_tamper_without_rewriting(self) -> None:
+        destination = self.root / "destination"
+        write_bundle(destination / "bundle")
+        bundle = destination / "bundle"
+        drifted = self.root / "drifted"
+        write_capture_directory(drifted, snapshot_documents(source_sha=OTHER_SHA))
+        bundle_before = tree_snapshot(bundle)
+        before_tree = tree_snapshot(self.before)
+        result, outputs = self._verify(self.before, drifted, bundle)
+        self._assert_failed(result, outputs)
+        self.assertEqual(tree_snapshot(bundle), bundle_before)
+        self.assertEqual(tree_snapshot(self.before), before_tree)
+        self.assertEqual(list(self.root.glob(".homebrew-release-*")), [])
 
-    def test_refresh_refuses_remote_drift_and_local_tamper_without_rewriting(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            destination = root / "destination"
-            payloads = _payloads()
-            snapshot = _snapshot(payloads)
-            fetch_release(TAG, destination, StubSource([snapshot, snapshot], payloads))
-            receipt_path = destination / "receipt.json"
-            before_tree = _tree(destination)
-            drifted_assets = (
-                replace(snapshot.assets[0], digest="sha256:" + "0" * 64),
-                *snapshot.assets[1:],
-            )
-            drifted = replace(snapshot, assets=drifted_assets)
-            with self.assertRaises(ReleaseLaneError):
-                refresh_release(receipt_path, StubSource([drifted], None))
-            self.assertEqual(_tree(destination), before_tree)
-            self._assert_sentinel(sentinel)
-            bundle_file = destination / "bundle" / "SHA256SUMS"
-            bundle_file.write_bytes(b"tampered\n")
-            tampered_tree = _tree(destination)
-            with self.assertRaises(ReleaseLaneError):
-                refresh_release(receipt_path, StubSource([], None))
-            self.assertEqual(_tree(destination), tampered_tree)
-            self._assert_sentinel(sentinel)
-            self.assertEqual(list(root.glob(".homebrew-release-*")), [])
+        drifted_assets = asset_records()
+        drifted_assets[0]["digest"] = "sha256:" + "0" * 64
+        directory = self.root / "drifted-assets"
+        write_capture_directory(directory, snapshot_documents(assets=drifted_assets))
+        result, outputs = self._verify(self.before, directory, bundle)
+        self._assert_failed(result, outputs)
+        self.assertEqual(tree_snapshot(bundle), bundle_before)
 
-    def test_refresh_rejects_damaged_receipt_without_rewriting_retained_files(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="cv-homebrew-release-") as temporary:
-            root = Path(temporary)
-            sentinel = _sentinel(root)
-            destination = root / "destination"
-            payloads = _payloads()
-            snapshot = _snapshot(payloads)
-            fetch_release(TAG, destination, StubSource([snapshot, snapshot], payloads))
-            receipt_path = destination / "receipt.json"
-            receipt_path.write_bytes(
-                receipt_path.read_bytes().replace(
-                    b"chameleon-homebrew-release-receipt-v1", b"damaged-receipt"
-                )
-            )
-            before_tree = _tree(destination)
-            with self.assertRaises(ReleaseLaneError):
-                refresh_release(receipt_path, StubSource([], None))
-            self.assertEqual(_tree(destination), before_tree)
-            self._assert_sentinel(sentinel)
+        formula = bundle / "SHA256SUMS"
+        original = formula.read_bytes()
+        formula.write_bytes(b"tampered\n")
+        tampered_tree = tree_snapshot(bundle)
+        result, outputs = self._verify(self.before, self.after, bundle)
+        self._assert_failed(result, outputs)
+        self.assertEqual(tree_snapshot(bundle), tampered_tree)
+        self.assertNotEqual(formula.read_bytes(), original)
+        formula.write_bytes(original)
+
+        (bundle / "extra.txt").write_bytes(b"extra\n")
+        extra_tree = tree_snapshot(bundle)
+        result, outputs = self._verify(self.before, self.after, bundle)
+        self._assert_failed(result, outputs)
+        self.assertEqual(tree_snapshot(bundle), extra_tree)
+        self.assertIn("extra.txt", [path.name for path in bundle.iterdir()])
 
 
 if __name__ == "__main__":

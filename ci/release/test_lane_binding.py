@@ -8,6 +8,7 @@ import os
 import unittest
 from pathlib import Path
 
+from test_lane_capture_fixtures import write_retained_release_captures
 from test_lane_fixtures import (
     RELEASE_ID,
     REPOSITORY_ID,
@@ -29,7 +30,6 @@ from test_lane_helpers import (
     dist_files,
     make_unsigned,
     verify_artifact_args,
-    write_retained_release_captures,
 )
 
 

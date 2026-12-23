@@ -1,23 +1,14 @@
-"""Release-lane CLI argument helpers and in-process publish invocation."""
+"""Release-lane CLI argument helpers for binding, verification, and publication."""
 
 from __future__ import annotations
 
-import io
-import json
-import os
 import shutil
-import subprocess
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest import mock
 
-import release_lane
-import release_lane_transitions
 from test_lane_fixtures import (
     ARTIFACT_DIGEST,
     ARTIFACT_ID,
     RELEASE_ID,
-    REPOSITORY,
     REPOSITORY_ID,
     RUN_ATTEMPT,
     RUN_ID,
@@ -28,10 +19,8 @@ from test_lane_fixtures import (
     UNSIGNED_ARTIFACT_ID,
     LaneResult,
     LaneWorkspace,
-    read_outputs,
     write_bundle_files,
 )
-from test_lane_stub_gh import StubGhClient
 
 
 def cleanup_workspace(workspace: LaneWorkspace) -> None:
@@ -121,54 +110,6 @@ def verify_artifact_args(
     return arguments
 
 
-def repository_capture_payload(
-    *,
-    repository_id: int = REPOSITORY_ID,
-    full_name: str = REPOSITORY,
-) -> dict[str, object]:
-    return {"id": repository_id, "full_name": full_name}
-
-
-def ref_capture_payload(
-    ref: str, *, sha: str = SOURCE_SHA, object_type: str = "commit"
-) -> dict[str, object]:
-    return {"ref": ref, "object": {"type": object_type, "sha": sha}}
-
-
-def release_capture_payload(
-    *,
-    release_id: int = RELEASE_ID,
-    tag: str = TAG,
-    draft: bool = True,
-    prerelease: bool = False,
-    published_at: str | None = None,
-) -> dict[str, object]:
-    return {
-        "id": release_id,
-        "tag_name": tag,
-        "draft": draft,
-        "prerelease": prerelease,
-        "published_at": published_at,
-    }
-
-
-def write_retained_release_captures(
-    directory: Path,
-    overrides: dict[str, dict[str, object]] | None = None,
-) -> None:
-    documents = {
-        "repository.json": repository_capture_payload(),
-        "main-ref.json": ref_capture_payload("refs/heads/main"),
-        "tag-ref.json": ref_capture_payload(f"refs/tags/{TAG}"),
-        "release.json": release_capture_payload(),
-    }
-    if overrides:
-        documents.update(overrides)
-    directory.mkdir(parents=True, exist_ok=True)
-    for name, payload in documents.items():
-        (directory / name).write_text(json.dumps(payload) + "\n", encoding="utf-8")
-
-
 def make_unsigned(
     workspace: LaneWorkspace,
     output_name: str = "unsigned-artifact",
@@ -185,11 +126,16 @@ def make_unsigned(
     return unsigned_dir, outputs["artifact_name"]
 
 
-def publish_args(signed_dir: Path, publish: bool) -> list[str]:
-    return [
+def publish_args(
+    signed_dir: Path,
+    phase: str,
+    captures: Path,
+    previous: Path | None = None,
+) -> list[str]:
+    arguments = [
         "publish",
-        "--publish",
-        "true" if publish else "false",
+        "--phase",
+        phase,
         "--artifact-dir",
         str(signed_dir),
         "--artifact-id",
@@ -206,28 +152,30 @@ def publish_args(signed_dir: Path, publish: bool) -> list[str]:
         TAG,
         "--release-id",
         str(RELEASE_ID),
+        "--captures",
+        str(captures),
     ]
+    if previous is not None:
+        arguments.extend(["--previous-captures", str(previous)])
+    return arguments
 
 
 def run_publish(
     workspace: LaneWorkspace,
     signed_dir: Path,
-    publish: bool,
-    output_name: str,
-    stub: StubGhClient,
+    phase: str,
+    captures: Path,
+    **options: object,
 ) -> LaneResult:
-    output_path = workspace.root / output_name
-    if output_path.exists():
-        output_path.unlink()
-    arguments = [*publish_args(signed_dir, publish), "--outputs", str(output_path)]
-    stdout = io.StringIO()
-    stderr = io.StringIO()
-    with (
-        mock.patch.dict(os.environ, workspace.env(), clear=True),
-        mock.patch.object(release_lane_transitions, "GhClient", return_value=stub),
-        redirect_stdout(stdout),
-        redirect_stderr(stderr),
-    ):
-        code = release_lane.main(arguments)
-    result = subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
-    return result, read_outputs(output_path)
+    previous = options.pop("previous", None)
+    output_name = options.pop("output_name", "outputs.txt")
+    if previous is not None and not isinstance(previous, Path):
+        raise TypeError("previous must be a Path")
+    if not isinstance(output_name, str):
+        raise TypeError("output_name must be a string")
+    if options:
+        raise TypeError(f"unexpected publish options: {sorted(options)}")
+    return workspace.invoke(
+        publish_args(signed_dir, phase, captures, previous),
+        output_name=output_name,
+    )

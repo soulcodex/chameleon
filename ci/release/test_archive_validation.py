@@ -15,7 +15,7 @@ from test_archive_fixtures import (
     write_bundle,
 )
 from test_go_fixtures import create_tiny_project
-from test_verifier_fixtures import REPO_ROOT, run_verify
+from test_verifier_fixtures import REPO_ROOT, run_verify, write_build_info_captures
 
 BOUNDARY_TARGET = ("linux", "amd64")
 ATTRIBUTION_TARGET = ("darwin", "amd64")
@@ -80,6 +80,9 @@ class ArchiveValidationTests(unittest.TestCase):
         bundle: Path,
         cli_tmp: Path,
     ) -> subprocess.CompletedProcess[str]:
+        captures = write_build_info_captures(
+            bundle.parent.parent / f"build-info-{bundle.parent.name}", self.project
+        )
         return run_verify(
             REPO_ROOT,
             [
@@ -90,6 +93,10 @@ class ArchiveValidationTests(unittest.TestCase):
                 self.version,
                 "--sha",
                 self.project.commit,
+                "--goroot",
+                str(self.project.goroot),
+                "--build-info-dir",
+                str(captures),
             ],
             tmp_dir=cli_tmp,
         )

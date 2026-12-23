@@ -19,6 +19,7 @@ from test_install_fixtures import (
     InstallWorkspace,
     copy_installer,
     create_workspace,
+    documented_default_version,
     run_installer,
     write_release,
 )
@@ -45,14 +46,22 @@ class InstallerLifecycleTests(unittest.TestCase):
     def test_clean_install_default_version(self) -> None:
         workspace = self._new_workspace("default")
         write_fake_uname(workspace.fake_bin, "Linux", "aarch64")
-        script = self._prepare(workspace, "v0.1.0", ("linux", "arm64"), DEFAULT_BINARY)
+        script = copy_installer(workspace.root / "script")
+        default_version = documented_default_version(workspace, script)
+        write_fake_curl(workspace.fake_bin, workspace.fixture_dir)
+        write_release(
+            workspace.fixture_dir,
+            default_version,
+            ("linux", "arm64"),
+            DEFAULT_BINARY,
+        )
         result = run_installer(workspace, script, [])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
-        self.assertIn("Installed chameleon v0.1.0", result.stdout)
+        self.assertIn(f"Installed chameleon {default_version}", result.stdout)
         self.assertIn("do not authenticate the publisher", result.stdout)
         bin_dir = workspace.home / ".local" / "bin"
-        assert_owned_install(self, bin_dir, "v0.1.0", DEFAULT_BINARY)
+        assert_owned_install(self, bin_dir, default_version, DEFAULT_BINARY)
         self.assertEqual(
             sorted(path.name for path in bin_dir.iterdir()),
             [STATE_DIR_NAME, BINARY_NAME],
@@ -125,7 +134,11 @@ class InstallerLifecycleTests(unittest.TestCase):
         replacement = "0" if digest[0] != "0" else "1"
         lines[selected_index] = f"{replacement}{digest[1:]}  {name}"
         manifest.write_text("\n".join(lines) + "\n", encoding="ascii")
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 1)
         self.assertIn("SHA-256 checksum mismatch", result.stderr)
         self.assertEqual(list(workspace.bin_dir.iterdir()), [])
@@ -137,7 +150,11 @@ class InstallerLifecycleTests(unittest.TestCase):
         archive = next(workspace.fixture_dir.glob("*.tar.gz"))
         with archive.open("ab") as handle:
             handle.write(b"x")
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 1)
         self.assertIn("SHA-256 checksum mismatch", result.stderr)
         self.assertEqual(list(workspace.bin_dir.iterdir()), [])
@@ -165,7 +182,11 @@ class InstallerLifecycleTests(unittest.TestCase):
             members=resolved_members,
         )
         script = copy_installer(workspace.root / "script")
-        result = run_installer(workspace, script, ["--bin-dir", str(workspace.bin_dir)])
+        result = run_installer(
+            workspace,
+            script,
+            ["--version", "v0.1.0", "--bin-dir", str(workspace.bin_dir)],
+        )
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.strip())
         self.assertEqual(sentinel.read_bytes(), b"protected sentinel\n")
