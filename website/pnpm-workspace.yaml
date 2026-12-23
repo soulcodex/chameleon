@@ -1,6 +1,11 @@
 packages:
   - documentation
 
+blockExoticSubdeps: true
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+trustPolicy: no-downgrade
+
 allowBuilds:
   esbuild@0.28.2: true
   workerd@1.20261208.1: true
