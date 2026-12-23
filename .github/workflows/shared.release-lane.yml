@@ -26,7 +26,8 @@ on:
       CHAMELEON_GPG_PASSPHRASE:
         required: false
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   context:

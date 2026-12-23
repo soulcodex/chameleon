@@ -37,7 +37,8 @@ on:
         description: Validated release source SHA
         value: ${{ jobs.promote.outputs.source_sha }}
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   context:
