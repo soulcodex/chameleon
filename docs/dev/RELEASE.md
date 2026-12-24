@@ -158,14 +158,14 @@ release source SHA.
 
 ## Installation verification
 
-`dispatch.installation-verification.yml` runs after successful `Homebrew tap`
-completion on `main` and on manual `workflow_dispatch` on `main`. It requires
-fixed repository `soulcodex/chameleon` and dispatch ref `refs/heads/main`. For
-`workflow_run` it also requires upstream success, head branch `main`, exact
-path `.github/workflows/dispatch.homebrew-tap.yml` and canonical head
-repository. No PR, push, schedule or release gate triggers it. It uses
-`contents: read` only, with no App token, signing environment or secret, cache
-or provider write.
+`dispatch.installation-verification.yml` is the only hosted native
+installation exception. It runs after successful `Homebrew tap` completion on
+`main` and on manual `workflow_dispatch` on `main`. It requires fixed repository
+`soulcodex/chameleon` and dispatch ref `refs/heads/main`. For `workflow_run` it
+also requires upstream success, head branch `main`, exact path
+`.github/workflows/dispatch.homebrew-tap.yml` and canonical head repository.
+No PR, push, schedule or release gate triggers it. It uses `contents: read` only,
+with no App token, signing environment or secret, cache or provider write.
 
 The `ubuntu-24.04` resolve job checks out trusted helpers at `github.sha` with
 `persist-credentials: false`. Native read-only `gh api` captures resolve the
@@ -182,8 +182,10 @@ success.
 The `fail-fast: false` matrix runs on `ubuntu-24.04` and `macos-26-intel` with
 separate temporary HOME, XDG and cache roots per route and distinct installed
 binary paths. Both routes check the explicit installed binary path, exact
-`chameleon VERSION (SOURCE)` output and `--help`, with no feature journeys,
-source build, shared installed-binary PATH entry, sudo or startup edit:
+`chameleon VERSION (SOURCE)` output and `--help` only. They run no
+installed-product `init`/`check`/`apply`, feature journey, adapter or OpenCode
+behavior, MCP, npx or source build, add no shared installed-binary PATH entry,
+use no sudo or startup edit and retain no owner state:
 
 1. Download the tag-pinned public `install.sh` with HTTPS-only `curl`, install
    the resolved tag into the isolated binary directory with
@@ -194,12 +196,14 @@ source build, shared installed-binary PATH entry, sudo or startup edit:
    `soulcodex/tap/chameleon`, check its exact formula version, resolve the
    installed path with `brew --prefix --installed` and check that binary.
 
-Each job summary records release tag, source SHA, release ID, tap commit,
-runner and architecture, route outcomes and binary paths. Failure does not
-change or roll back publication or tap state and adds no required PR status.
-Manual retries re-resolve the latest published stable release without rebuild,
-resign or republish, and automatic retry does not exist. A published release and
-matching tap formula remain required before live installation evidence exists.
+Existing PR tests, local tests, OpenCode and adapter validation, and local
+Docker-only execution rules remain unchanged. Each job summary records release
+tag, source SHA, release ID, tap commit, runner and architecture, route outcomes
+and binary paths. Failure does not change or roll back publication or tap state
+and adds no required PR status. Manual retries re-resolve the latest published
+stable release without rebuild, resign or republish, and automatic retry does
+not exist. A published release and matching tap formula remain required before
+live installation evidence exists.
 
 ## Local validators and retained layout
 
