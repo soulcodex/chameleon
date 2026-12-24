@@ -89,6 +89,19 @@ quality, or setup entrypoints.
   workflow YAML shape. Preserve `.github/workflows/sast.yml`, `CODEOWNERS`,
   Dependabot, and remote protections unless explicitly authorized.
 
+## Hosted installation verification
+
+`.github/workflows/dispatch.installation-verification.yml` is the only native
+hosted-installation exception. After a successful `Homebrew tap` run on `main`
+or manual dispatch on `main`, it may check the latest published stable release
+through tag-pinned `install.sh` and `soulcodex/tap/chameleon` on disposable
+`ubuntu-24.04` and `macos-26-intel` runners with isolated temporary HOME, XDG
+and cache state and explicit binary paths, with no sudo, startup edits or
+retained personal state. Check only the installed binary location, exact
+`chameleon VERSION (SOURCE)` output and `--help`. Do not run installed-product
+init/check/apply, OpenCode/adapter features, MCPs or npx journeys there. Existing
+PR tests and local Docker rules remain unchanged.
+
 ## Commits and commands
 
 Use Conventional Commits such as `feat(cli):`, `feat(setup):`, `fix(cli):`,

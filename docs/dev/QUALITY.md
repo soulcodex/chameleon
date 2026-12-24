@@ -4,8 +4,7 @@ This page defines Chameleon's repository-owned Go, Markdown, shell and CI qualit
 
 ## Go quality
 
-Pinned golangci-lint 2.16.0 runs with `.golangci.yml`, both locally and in
-normal CI. Run:
+Pinned golangci-lint 2.16.0 uses `.golangci.yml` locally and in CI. Run:
 
 ```bash
 just lint-go
@@ -15,16 +14,15 @@ golangci-lint run ./...
 ```
 
 `just lint-go` checks `gofmt -l cmd internal schemas test`, runs `go vet ./...`,
-verifies the configuration, runs all configured linters, and then runs
-`just lint-deadcode` once. `just lint` runs `just lint-go` and `just lint-markdown`.
-Standard Go linters remain enabled alongside revive, mnd, goconst, depguard, and
-nolintlint. Pure unit tests stay beside their domain, application, or adapter
-owner. Integration, acceptance, and end-to-end suites live under root `test/` by
-observable boundary. Retained Go suites use native `testing` with direct pinned
-Testify `require` and `assert`: fatal `require` for setup prerequisites, explicit
-assertions for outcomes, no assertion wrappers, and no suite or mock scaffolding.
-Test-only assertion modules must stay outside the release binary dependency
-closure.
+verifies configuration, runs configured linters, then runs `just lint-deadcode`
+once. `just lint` runs `just lint-go` and `just lint-markdown`. Standard Go
+linters stay alongside revive, mnd, goconst, depguard and nolintlint. Pure unit
+tests stay beside their domain, application or adapter owner. Integration,
+acceptance and end-to-end suites live under `test/` by observable boundary.
+Retained Go suites use native `testing` with direct pinned Testify `require` and
+`assert`: fatal `require` for setup prerequisites, explicit assertions for
+outcomes, no assertion wrappers, and no suite or mock scaffolding. Test-only
+assertion modules must stay outside the release binary dependency closure.
 
 - `run.tests` is explicitly `true`, so authored tests are analyzed.
 - Revive keeps default rules via `enable-default-rules: true` and adds native
@@ -120,7 +118,11 @@ All Go, OpenCode-specific, compiled-CLI journeys and OpenCode runtime validation
 run only in disposable Docker, including inside `just test`. Never on the host
 with temporary HOME/XDG. OpenCode compatibility uses the verified 2.6.4 image
 with container-owned HOME/XDG and MCPs disabled. Go compiler and OpenCode
-runtime images have separate roles.
+runtime images have separate roles. Only
+`.github/workflows/dispatch.installation-verification.yml` may run native public
+`install.sh`/Homebrew installs for latest stable releases on disposable
+`ubuntu-24.04`/`macos-26-intel` runners with temporary HOME/XDG, checking binary
+location/version/`--help` only. PR tests and local Docker rules stay unchanged.
 
 ## Release bundle verification
 
@@ -167,13 +169,12 @@ python3 -B -m unittest discover -s ci/release -p 'test_*.py' -v
 
 ## Python helper quality
 
-`ci` helpers and tests use the shared development-only Python gates pinned in
-`ci/pyproject.toml`, `ci/uv.lock` and
-`.github/workflows/shared.quality-python.yml`: Python 3.12, uv 0.13.9, Ruff
-0.17.7, Pylint 4.2.0, Pymaxlines 0.7.0 and native Pyrefly 1.5.3. They do not
-enter the Go module, runtime or release archives. `setup.sh` and `just` do not
-prepare these helpers. Prepare the locked environment with uv 0.13.9 and the
-official Pyrefly 1.5.3 archive separately, or use shared CI.
+`ci` helpers and tests use development-only gates pinned in `ci/pyproject.toml`,
+`ci/uv.lock` and `.github/workflows/shared.quality-python.yml`: Python 3.12, uv
+0.13.9, Ruff 0.17.7, Pylint 4.2.0, Pymaxlines 0.7.0 and native Pyrefly 1.5.3.
+They stay out of the Go module, runtime and release archives. `setup.sh` and
+`just` do not prepare them. Prepare locked uv 0.13.9 and official Pyrefly 1.5.3
+separately, or use shared CI.
 
 With `UV_PROJECT_ENVIRONMENT` set to a separately prepared Python 3.12 environment:
 
@@ -222,11 +223,10 @@ Exact exclusions:
 | `CHANGELOG.md` | release-please | Generated release notes. Excluded from formatting and cap. |
 | `website/docs/DESIGN.md` | website workstream | Impeccable token-bearing design schema. Prettier owns formatting. The 300-line cap still applies. |
 
-These exact paths are excluded because they are owned outside the CLI
-workstream. No directory-wide `docs/` or `skills/` exclusion is permitted. The
-design-schema exact-file exclusion preserves its metadata and headings, is
-validated by `pnpm --dir website format:check`, and remains in the direct
-line-count check.
+These exact paths belong to owners outside the CLI workstream. No directory-wide
+`docs/` or `skills/` exclusion is permitted. The design-schema exclusion
+preserves metadata and headings, is validated by `pnpm --dir website
+format:check`, and stays in the direct line-count check.
 
 ## Shell and workflow checks
 

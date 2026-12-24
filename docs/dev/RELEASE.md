@@ -156,6 +156,51 @@ release source SHA.
    formula and matching candidate bytes. Diverged, closed-unmerged, multiple PR,
    foreign commit, file-list or identity drift refuses without writes.
 
+## Installation verification
+
+`dispatch.installation-verification.yml` runs after successful `Homebrew tap`
+completion on `main` and on manual `workflow_dispatch` on `main`. It requires
+fixed repository `soulcodex/chameleon` and dispatch ref `refs/heads/main`. For
+`workflow_run` it also requires upstream success, head branch `main`, exact
+path `.github/workflows/dispatch.homebrew-tap.yml` and canonical head
+repository. No PR, push, schedule or release gate triggers it. It uses
+`contents: read` only, with no App token, signing environment or secret, cache
+or provider write.
+
+The `ubuntu-24.04` resolve job checks out trusted helpers at `github.sha` with
+`persist-credentials: false`. Native read-only `gh api` captures resolve the
+latest published stable release once. `homebrew_release.py snapshot` admits its
+immutable published metadata, lightweight-tag source, currency and six canonical
+assets without using `target_commitish`. `gh release download` fetches that tag,
+native GnuPG captures retain pinned public-key and detached signature evidence,
+and `homebrew_tap.py` verifies the signed family, pinned trust anchor and
+archive digests, then renders the expected formula. The job passes validated
+tag, version, release ID, source SHA and expected formula SHA-256 to the matrix.
+No published stable release produces an explicit unavailable failure, not
+success.
+
+The `fail-fast: false` matrix runs on `ubuntu-24.04` and `macos-26-intel` with
+separate temporary HOME, XDG and cache roots per route and distinct installed
+binary paths. Both routes check the explicit installed binary path, exact
+`chameleon VERSION (SOURCE)` output and `--help`, with no feature journeys,
+source build, shared installed-binary PATH entry, sudo or startup edit:
+
+1. Download the tag-pinned public `install.sh` with HTTPS-only `curl`, install
+   the resolved tag into the isolated binary directory with
+   `--strict-signature`, then check that explicit binary.
+2. Tap `soulcodex/tap` from the public tap, record the tap commit, check public
+   `Formula/chameleon.rb` against the expected formula SHA-256 before
+   formula-scoped `brew trust --formula` or execution, install
+   `soulcodex/tap/chameleon`, check its exact formula version, resolve the
+   installed path with `brew --prefix --installed` and check that binary.
+
+Each job summary records release tag, source SHA, release ID, tap commit,
+runner and architecture, route outcomes and binary paths. Failure does not
+change or roll back publication or tap state and adds no required PR status.
+Manual retries re-resolve the latest published stable release without rebuild,
+resign or republish, and automatic retry does not exist. A published release and
+matching tap formula remain required before live installation evidence exists.
+
 ## Local validators and retained layout
 
 Artifact root contains only `bundle/` and `identity.json`. Unsigned bundles hold
