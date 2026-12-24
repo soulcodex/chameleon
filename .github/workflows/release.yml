@@ -787,7 +787,8 @@ jobs:
           GPG_CAPTURES: ${{ runner.temp }}/release-gpg
         run: |
           set -euo pipefail
-          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          install -d -m 700 "$GPG_PUBLIC"
+          install -d -m 755 "$GPG_CAPTURES"
           gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
             --no-auto-key-retrieve --auto-key-locate clear \
             --import release/public.asc
@@ -804,6 +805,11 @@ jobs:
             > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
             2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
           printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+          chmod 0644 \
+            "$GPG_CAPTURES/public-key-check-sigs.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.stderr.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
 
       - name: Verify signed release bundle in Docker
         env:
@@ -1034,7 +1040,8 @@ jobs:
           GPG_CAPTURES: ${{ runner.temp }}/release-gpg
         run: |
           set -euo pipefail
-          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          install -d -m 700 "$GPG_PUBLIC"
+          install -d -m 755 "$GPG_CAPTURES"
           gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
             --no-auto-key-retrieve --auto-key-locate clear \
             --import release/public.asc
@@ -1051,6 +1058,11 @@ jobs:
             > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
             2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
           printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+          chmod 0644 \
+            "$GPG_CAPTURES/public-key-check-sigs.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.stderr.txt" \
+            "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
 
       - name: Extract retained signed binaries for build-info capture
         env:
