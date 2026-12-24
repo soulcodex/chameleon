@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0 (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* migrate agentic to the chameleon harness manager ([#205](https://github.com/soulcodex/chameleon/issues/205))
+
+### Features
+
+* **docs:** define publishing and update home mascot ([#207](https://github.com/soulcodex/chameleon/issues/207)) ([0ceef7d](https://github.com/soulcodex/chameleon/commit/0ceef7da2b683173eb3aff6bca6f7aaa0caaead8))
+* migrate agentic to the chameleon harness manager ([#205](https://github.com/soulcodex/chameleon/issues/205)) ([74a7dc2](https://github.com/soulcodex/chameleon/commit/74a7dc2774bffa71c708f877c0ced66c46a048a2))
+
+
+### Bug Fixes
+
+* **ci:** narrow reusable release workflow permissions ([#206](https://github.com/soulcodex/chameleon/issues/206)) ([c5bfc1d](https://github.com/soulcodex/chameleon/commit/c5bfc1d6fac2b3e5ca67079afbc3da7c12a31e4b))
+* **release:** scope initial notes and sync readme versions ([#210](https://github.com/soulcodex/chameleon/issues/210)) ([197393e](https://github.com/soulcodex/chameleon/commit/197393ed747a974e96eaf59e60f4af821b8b6fb2))
