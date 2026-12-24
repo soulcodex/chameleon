@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/709df69c70609f7125b44a868e6a0298f512f054/schemas/config.json",
+  "bootstrap-sha": "92bc9e49ec420cf0b7887f3bf35be730d8ee093e",
   "release-type": "go",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
@@ -12,6 +13,10 @@
         {
           "type": "generic",
           "path": "install.sh"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ]
     }

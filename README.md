@@ -12,6 +12,10 @@
     src="https://img.shields.io/badge/License-Apache--2.0-0969da"
     alt="License: Apache-2.0"></a>
 </p>
+
+<p align="center">
+  <a href="https://docs.chameleon.soulcodex.link">Documentation</a> 📚
+</p>
 <!-- rumdl-enable MD033 -->
 
 Chameleon is a Go-native CLI for maintaining a portable personal agent
@@ -23,9 +27,11 @@ OpenCode is the first supported adapter.
 
 Chameleon runs on macOS and Linux on amd64 and arm64. Install with cURL + Bash:
 
+<!-- x-release-please-start-version -->
 ```sh
 curl -fsSL https://raw.githubusercontent.com/soulcodex/chameleon/v0.1.0/install.sh | bash
 ```
+<!-- x-release-please-end -->
 
 Or install with Homebrew:
 
@@ -60,14 +66,13 @@ configuration root. For OpenCode, apply can reload OpenCode settings and start
 or connect enabled MCP servers. See [OpenCode configuration](docs/dev/OPENCODE.md)
 for apply, ownership, reload, and MCP behavior.
 
-## Documentation
+## Install the skill
 
-- [Documentation](https://docs.chameleon.soulcodex.link)
-- [Command reference](docs/commands.md)
-- [Usage skill](skills/chameleon-usage/SKILL.md)
-- [Local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md)
-- [Quality gates](docs/dev/QUALITY.md)
-- [OpenCode configuration](docs/dev/OPENCODE.md)
+<!-- x-release-please-start-version -->
+```sh
+npx skills add soulcodex/chameleon@v0.1.0 --skill chameleon-usage
+```
+<!-- x-release-please-end -->
 
 ## Contributing
 
