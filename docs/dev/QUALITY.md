@@ -1,80 +1,32 @@
 # Quality Gates
 
-This page defines Chameleon's repository-owned Go, Markdown, shell and CI quality boundaries.
+This page is Chameleon's repository-wide quality entrypoint and agent routing
+boundary. Go engineering rules are in [GO.md](GO.md).
+
+## Scope and ownership
+
+Chameleon owns the CLI source, quality tooling, `docs/commands.md` and
+`docs/dev/`. Website-owned Markdown under `website/` belongs to the
+documentation workstream: do not format, refactor or delete it.
+
+Canonical contribution workflow and licensing live in
+[CONTRIBUTING.md](../../CONTRIBUTING.md). The current CLI command reference and
+development recipes live in [docs/commands.md](../commands.md). Local tool setup
+and `.tools/` ownership live in [LOCAL_QUALITY_SETUP.md](LOCAL_QUALITY_SETUP.md).
+Do not add competing contribution, quality or setup entrypoints.
+
+Preserve `.github/workflows/sast.yml`, `CODEOWNERS`, Dependabot and remote
+protections unless explicitly authorized. PR can forge workflow success, so
+CODEOWNERS, required-workflow protection, the eight named required status checks
+(owner-configured in the remote ruleset) and release activation remain external
+controls that repository source does not provision or prove.
 
 ## Go quality
 
-Pinned golangci-lint 2.16.0 runs with `.golangci.yml`, both locally and in
-normal CI. Run:
-
-```bash
-just lint-go
-just lint-deadcode
-golangci-lint config verify
-golangci-lint run ./...
-```
-
-`just lint-go` checks `gofmt -l cmd internal schemas test`, runs `go vet ./...`,
-verifies the configuration, runs all configured linters, and then runs
-`just lint-deadcode` once. `just lint` runs `just lint-go` and `just lint-markdown`.
-Standard Go linters remain enabled alongside revive, mnd, goconst, depguard, and
-nolintlint. Pure unit tests stay beside their domain, application, or adapter
-owner. Integration, acceptance, and end-to-end suites live under root `test/` by
-observable boundary. Retained Go suites use native `testing` with direct pinned
-Testify `require` and `assert`: fatal `require` for setup prerequisites, explicit
-assertions for outcomes, no assertion wrappers, and no suite or mock scaffolding.
-Test-only assertion modules must stay outside the release binary dependency
-closure.
-
-- `run.tests` is explicitly `true`, so authored tests are analyzed.
-- Revive keeps default rules via `enable-default-rules: true` and adds native
-  `file-length-limit` with `max: 330`, `skip-comments: false` and
-  `skip-blank-lines: false`. Target 300 physical lines, 330 pass, 331 fail.
-- mnd covers production literals with argument, assign, case, condition,
-  operation and return checks. `_test.go` numeric semantics remain review-owned.
-- goconst sets `ignore-tests: false` and `exclude-types: []` so tests and
-  call-site literals participate. Pinned golangci-lint v2.16.0 retains its
-  built-in `[Call]` default when `exclude-types` is empty, so `.golangci.yml`
-  clears it with `ignore-calls: false`. Expected test literals remain
-  independent from production constants.
-- depguard forbids domain imports of application, adapters and CLI, Cobra, and
-  parser packages. It forbids application imports of concrete adapters and
-  Cobra. File patterns cover direct and nested files, including test files.
-- nolintlint requires specific linter names and explanations and rejects unused
-  directives.
-
-Authored Go tests and maintained examples are in native lint scope.
-
-### Production reachability (deadcode)
-
-`ci/quality/deadcode.sh` is the sole gate owner for pinned
-`golang.org/x/tools/cmd/deadcode` v0.54.0 built from source by `scripts/setup.sh`
-or CI with prepared Go 1.27.5. It analyzes production `./...` for CGO0
-darwin/linux amd64/arm64 with no custom tags and no `-test`, filters output to
-`github.com/soulcodex/chameleon` first-party packages, and emits explicit
-qualified function names and file positions labeled by target. Upstream
-deadcode returns zero when it reports findings. The gate maps any nonempty
-finding report to nonzero, preserves tool stderr, and refuses missing or wrong
-tools, missing owned telemetry-off mode, missing prepared public modules, or
-analyzer/load failures. The gate installs or fetches nothing and never cleans
-source. It reads prepared public modules in `.tools/go-test/gomodcache` and
-private Go state in `.tools/go-state` without reading or writing personal
-caches or owner telemetry settings. Local `just lint-go`/`just lint` and
-ordinary CI call this same gate once.
-
-## Responsibility boundaries
-
-Depguard checks import direction, not semantic ownership. Application owns
-portable intent, use-case orchestration and consumed ports. Concrete
-destination-tool layout, serialization and receipt interpretation belong to its
-adapter. OpenCode configuration keys, paths and ownership receipts stay in
-`internal/adapters/opencode`. Chameleon's state/staging namespace and opaque
-adapter selection are product policy.
-
-Return concrete Go types unless a consumed contract requires an interface or
-`any`. Each exception needs actual implementations, consumers and a specific
-capability, lifetime or dynamic-data reason. Do not add a wrapper or leak an
-adapter or SDK type inward merely to change a return signature.
+Go implementation, package boundaries, manual DI, linter configuration,
+deadcode, required commands and semantic ownership live in [GO.md](GO.md). Go
+test layout and assertion rules are there too; test admission and Docker-only
+execution rules are below.
 
 ## Test admission and failure sensitivity
 
@@ -91,7 +43,8 @@ verify green. Compile failure is not failure-sensitivity evidence. Keep
 worktree source unchanged and mutation harnesses outside product source.
 Remove redundant or false-green tests only after preserving their distinct
 assertions at the smallest consumer boundary. Do not add production hooks,
-assertion wrappers, source snapshots or schema-field mirror tests.
+assertion wrappers, getter or setter tests, mock choreography, source snapshots
+or schema-field mirror tests.
 
 ## Docker-only test execution
 
@@ -117,10 +70,12 @@ container tmpfs and reaches compiled children via `SSL_CERT_FILE`. Certificate
 and hostname verification stay enabled. No production transport or trust changes.
 
 All Go, OpenCode-specific, compiled-CLI journeys and OpenCode runtime validation
-run only in disposable Docker, including inside `just test`. Never on the host
-with temporary HOME/XDG. OpenCode compatibility uses the verified 2.6.4 image
-with container-owned HOME/XDG and MCPs disabled. Go compiler and OpenCode
-runtime images have separate roles.
+run only in disposable Docker, including inside `just test`. Never run them on
+the host with temporary HOME/XDG. OpenCode compatibility uses the verified 2.6.4
+image with container-owned HOME/XDG and MCPs disabled. Go compiler and OpenCode
+runtime images have separate roles. The exact hosted native installation
+exception is owned by
+[Installation verification](RELEASE.md#installation-verification).
 
 ## Release bundle verification
 
@@ -167,13 +122,12 @@ python3 -B -m unittest discover -s ci/release -p 'test_*.py' -v
 
 ## Python helper quality
 
-`ci` helpers and tests use the shared development-only Python gates pinned in
-`ci/pyproject.toml`, `ci/uv.lock` and
-`.github/workflows/shared.quality-python.yml`: Python 3.12, uv 0.13.9, Ruff
-0.17.7, Pylint 4.2.0, Pymaxlines 0.7.0 and native Pyrefly 1.5.3. They do not
-enter the Go module, runtime or release archives. `setup.sh` and `just` do not
-prepare these helpers. Prepare the locked environment with uv 0.13.9 and the
-official Pyrefly 1.5.3 archive separately, or use shared CI.
+`ci` helpers and tests use development-only gates pinned in `ci/pyproject.toml`,
+`ci/uv.lock` and `.github/workflows/shared.quality-python.yml`: Python 3.12, uv
+0.13.9, Ruff 0.17.7, Pylint 4.2.0, Pymaxlines 0.7.0 and native Pyrefly 1.5.3.
+They stay out of the Go module, runtime and release archives. `setup.sh` and
+`just` do not prepare them. Prepare locked uv 0.13.9 and official Pyrefly 1.5.3
+separately, or use shared CI.
 
 With `UV_PROJECT_ENVIRONMENT` set to a separately prepared Python 3.12 environment:
 
@@ -206,6 +160,11 @@ just lint-markdown
 just fmt-markdown
 ```
 
+`README.md` stays a compact truthful entrypoint linking detailed setup, quality
+and command documentation instead of duplicating manuals. Update affected docs
+in the same change when adding, renaming or removing commands, recipes, flags
+or paths.
+
 `just lint-markdown` runs a direct physical-line count over tracked authored
 `.md` and `.mdx` files, including hidden guidance, then `rumdl check .` and
 `rumdl fmt --check .`. The cap is 300 physical lines per file, counting
@@ -222,17 +181,19 @@ Exact exclusions:
 | `CHANGELOG.md` | release-please | Generated release notes. Excluded from formatting and cap. |
 | `website/docs/DESIGN.md` | website workstream | Impeccable token-bearing design schema. Prettier owns formatting. The 300-line cap still applies. |
 
-These exact paths are excluded because they are owned outside the CLI
-workstream. No directory-wide `docs/` or `skills/` exclusion is permitted. The
-design-schema exact-file exclusion preserves its metadata and headings, is
-validated by `pnpm --dir website format:check`, and remains in the direct
-line-count check.
+These exact verified paths belong to owners outside the CLI workstream. Only
+these exclusions are allowed; never exempt whole docs, skills or reference
+trees, and no directory-wide `docs/` or `skills/` exclusion is permitted. The
+design-schema exclusion preserves metadata and headings, is validated by
+`pnpm --dir website format:check`, and stays in the direct line-count check.
 
 ## Shell and workflow checks
 
-Maintained shell scripts, including `scripts/setup.sh` and `install.sh`, must
-pass ShellCheck 0.12.0 at style severity with external sources and zero
-suppressions:
+Every shell script in `scripts/` must use `#!/usr/bin/env bash`, source
+directives for dynamic paths, pure Bash over `sed` where possible, grouped
+redirections and no unused variables. Maintained shell scripts, including every
+script in `scripts/` and `install.sh`, must pass ShellCheck 0.12.0 at style
+severity with external sources and zero suppressions:
 
 ```bash
 shellcheck --version
@@ -252,8 +213,8 @@ python3 -B -m unittest discover -s ci/release -p 'test_install*.py' -v
 
 Fixtures prove installer behavior only, not published release, tag/version
 agreement or native runtime behavior. ShellCheck suppressions are forbidden.
-Workflow changes pass `actionlint`. No test asserts workflow or lint-config
-source shape, and native lint probes are disposable.
+Workflow changes must pass `actionlint`. No test asserts workflow or
+lint-config source shape, and native lint probes are disposable.
 
 ## CI mapping
 
@@ -286,13 +247,7 @@ Python 3.12 and secret-only Trivy 0.36.0. Semgrep scan failures block the job; o
 are advisory. Its schedule also calls shared static quality, while normal PR validation calls
 shared static once and SAST scanners once.
 
-`release-please-config.json` pins 17.13.1 schema, root Go, initial-version 0.1.0,
-component-free v tag, draft and only `install.sh` generic extra-file.
-`.release-please-manifest.json` is empty. Release lifecycle and recovery are in
-[RELEASE.md](RELEASE.md). PR can forge workflow success, so CODEOWNERS,
-required-workflow protection, the eight named required status checks
-(owner-configured in the remote ruleset), and release activation remain external
-controls that repository source does not provision or prove.
+Release lifecycle and recovery are in [RELEASE.md](RELEASE.md).
 
 ## Setup and recovery
 

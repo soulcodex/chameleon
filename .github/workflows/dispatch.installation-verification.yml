@@ -1,0 +1,464 @@
+name: Installation verification
+
+on:
+  workflow_run:
+    workflows: ["Homebrew tap"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve published stable release
+    if: >-
+      github.repository == 'soulcodex/chameleon' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.path == '.github/workflows/dispatch.homebrew-tap.yml' &&
+        github.event.workflow_run.head_repository.full_name == 'soulcodex/chameleon'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      release_id: ${{ steps.release.outputs.release_id }}
+      source_sha: ${{ steps.release.outputs.source_sha }}
+      formula_digest: ${{ steps.formula.outputs.formula_digest }}
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      GH_HOST: github.com
+      GH_PROMPT_DISABLED: "1"
+    steps:
+      - name: Check out trusted helper source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify checked-out trusted source
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Prepare job-owned GitHub CLI config
+        env:
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+        run: install -d -m 700 "$GH_CONFIG_DIR"
+
+      - name: Capture latest published release metadata
+        id: capture
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          CAPTURE_DIR: ${{ runner.temp }}/release-captures
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$CAPTURE_DIR"
+          if ! gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon/releases/latest > "$CAPTURE_DIR/latest.json"; then
+            {
+              printf '### Installation verification unavailable\n\n'
+              printf 'No published stable release could be resolved for soulcodex/chameleon. Installation verification did not run and is not successful.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+            printf 'installation verification unavailable: no eligible published stable release\n' >&2
+            exit 1
+          fi
+          release_tag="$(jq -r '.tag_name // empty' "$CAPTURE_DIR/latest.json")"
+          release_id="$(jq -r '.id // empty' "$CAPTURE_DIR/latest.json")"
+          [[ "$release_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]]
+          printf 'tag=%s\nrelease_id=%s\n' "$release_tag" "$release_id" >> "$GITHUB_OUTPUT"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            repos/soulcodex/chameleon > "$CAPTURE_DIR/repository.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/git/ref/tags/$release_tag" > "$CAPTURE_DIR/tag-ref.json"
+          source_sha="$(jq -r '.object.sha // empty' "$CAPTURE_DIR/tag-ref.json")"
+          [[ "$source_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/commits/$source_sha" > "$CAPTURE_DIR/commit.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/tags/$release_tag" > "$CAPTURE_DIR/release-by-tag.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id" > "$CAPTURE_DIR/release.json"
+          gh api --method GET --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases/$release_id/assets?per_page=100" \
+            > "$CAPTURE_DIR/assets.json"
+          gh api --method GET --paginate --slurp --hostname github.com \
+            --header "X-GitHub-Api-Version: 2026-03-10" \
+            --header "Accept: application/vnd.github+json" \
+            "repos/soulcodex/chameleon/releases?per_page=100" > "$CAPTURE_DIR/releases.json"
+
+      - name: Validate captured published release snapshot
+        id: release
+        env:
+          CAPTURES: ${{ runner.temp }}/release-captures
+          DESTINATION: ${{ runner.temp }}/installation-release
+          RELEASE_TAG: ${{ steps.capture.outputs.tag }}
+        run: |
+          python3 -B ci/release/homebrew_release.py snapshot \
+            --captures "$CAPTURES" \
+            --tag "$RELEASE_TAG" \
+            --destination "$DESTINATION" \
+            --outputs "$GITHUB_OUTPUT"
+
+      - name: Download canonical published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_CONFIG_DIR: ${{ runner.temp }}/gh-config
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          BUNDLE: ${{ runner.temp }}/installation-release/bundle
+        run: |
+          set -euo pipefail
+          mkdir -p "$BUNDLE"
+          gh release download "$RELEASE_TAG" --repo soulcodex/chameleon --dir "$BUNDLE"
+
+      - name: Capture public key and signed manifest evidence
+        env:
+          GPG_PUBLIC: ${{ runner.temp }}/gpg-public
+          GPG_CAPTURES: ${{ runner.temp }}/release-gpg
+          BUNDLE: ${{ runner.temp }}/installation-release/bundle
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$GPG_PUBLIC" "$GPG_CAPTURES"
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --import release/public.asc
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --with-colons --with-fingerprint --with-subkey-fingerprint \
+            --check-sigs > "$GPG_CAPTURES/public-key-check-sigs.txt"
+          status=0
+          gpg --homedir "$GPG_PUBLIC" --no-options --batch --no-tty --no-autostart \
+            --no-auto-key-retrieve --auto-key-locate clear \
+            --status-fd 1 \
+            --verify "$BUNDLE/SHA256SUMS.sig" "$BUNDLE/SHA256SUMS" \
+            > "$GPG_CAPTURES/SHA256SUMS.status.txt" \
+            2> "$GPG_CAPTURES/SHA256SUMS.stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$GPG_CAPTURES/SHA256SUMS.returncode.txt"
+
+      - name: Verify signed family and render expected formula
+        id: formula
+        env:
+          BUNDLE: ${{ runner.temp }}/installation-release/bundle
+          GPG_CAPTURES: ${{ runner.temp }}/release-gpg
+          TAP_ROOT: ${{ runner.temp }}/expected-tap
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          SOURCE_SHA: ${{ steps.release.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$TAP_ROOT"
+          python3 -B ci/release/homebrew_tap.py \
+            --bundle "$BUNDLE" \
+            --tag "$RELEASE_TAG" \
+            --sha "$SOURCE_SHA" \
+            --gpg-captures "$GPG_CAPTURES" \
+            --tap-root "$TAP_ROOT" \
+            --outputs "$GITHUB_OUTPUT"
+          formula_digest="$(sha256sum "$TAP_ROOT/Formula/chameleon.rb" | awk '{print $1}')"
+          [[ "$formula_digest" =~ ^[0-9a-f]{64}$ ]]
+          printf 'formula_digest=%s\n' "$formula_digest" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Installation verification (${{ matrix.runner }})
+    needs: resolve
+    if: needs.resolve.result == 'success'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - macos-26-intel
+          - ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
+      RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      EXPECTED_FORMULA_DIGEST: ${{ needs.resolve.outputs.formula_digest }}
+      RUNNER_LABEL: ${{ matrix.runner }}
+      GIT_TERMINAL_PROMPT: "0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - name: Add preinstalled Homebrew to PATH
+        if: runner.os == 'Linux'
+        run: |
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+          echo "/home/linuxbrew/.linuxbrew/sbin" >> "$GITHUB_PATH"
+
+      - name: Install resolved release with public installer
+        id: curl_install
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/curl-route
+          HOME: ${{ runner.temp }}/curl-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/curl-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/curl-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/curl-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/curl-route/state
+          TMPDIR: ${{ runner.temp }}/curl-route/tmp
+          BIN_DIR: ${{ runner.temp }}/curl-route/bin
+        run: |
+          set -euo pipefail
+          mkdir -p "$ROUTE_DIR" "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
+            "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$TMPDIR" "$BIN_DIR"
+          curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --output "$ROUTE_DIR/install.sh" \
+            "https://raw.githubusercontent.com/soulcodex/chameleon/$RELEASE_TAG/install.sh"
+          test -s "$ROUTE_DIR/install.sh"
+          sh "$ROUTE_DIR/install.sh" --version "$RELEASE_TAG" \
+            --bin-dir "$BIN_DIR" --strict-signature
+          test -x "$BIN_DIR/chameleon"
+
+      - name: Verify curl-installed binary
+        id: curl_verify
+        if: ${{ !cancelled() && steps.curl_install.outcome == 'success' }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/curl-route
+          HOME: ${{ runner.temp }}/curl-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/curl-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/curl-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/curl-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/curl-route/state
+          TMPDIR: ${{ runner.temp }}/curl-route/tmp
+          BIN_DIR: ${{ runner.temp }}/curl-route/bin
+        run: |
+          set -euo pipefail
+          binary="$BIN_DIR/chameleon"
+          test -x "$binary"
+          "$binary" version > "$ROUTE_DIR/version.txt"
+          printf 'chameleon %s (%s)\n' "$RELEASE_VERSION" "$SOURCE_SHA" > "$ROUTE_DIR/expected-version.txt"
+          if ! cmp -s "$ROUTE_DIR/version.txt" "$ROUTE_DIR/expected-version.txt"; then
+            printf 'curl-installed binary version mismatch\n' >&2
+            printf 'expected: %s\n' "$(cat "$ROUTE_DIR/expected-version.txt")" >&2
+            printf 'actual: %s\n' "$(cat "$ROUTE_DIR/version.txt")" >&2
+            exit 1
+          fi
+          "$binary" --help > "$ROUTE_DIR/help.txt"
+          test -s "$ROUTE_DIR/help.txt"
+          grep -q 'Usage:' "$ROUTE_DIR/help.txt"
+          printf 'binary=%s\n' "$binary" >> "$GITHUB_OUTPUT"
+          printf 'curl route verified binary=%s version=%s source=%s\n' \
+            "$binary" "$RELEASE_VERSION" "$SOURCE_SHA"
+
+      - name: Tap public Homebrew tap and record commit
+        id: brew_tap
+        if: ${{ !cancelled() }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/homebrew-route
+          HOME: ${{ runner.temp }}/homebrew-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/homebrew-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/homebrew-route/state
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-route/brew-cache
+          HOMEBREW_LOGS: ${{ runner.temp }}/homebrew-route/brew-logs
+          HOMEBREW_TEMP: ${{ runner.temp }}/homebrew-route/brew-temp
+          TMPDIR: ${{ runner.temp }}/homebrew-route/tmp
+        run: |
+          set -euo pipefail
+          mkdir -p "$ROUTE_DIR" "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
+            "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$HOMEBREW_CACHE" "$HOMEBREW_LOGS" \
+            "$HOMEBREW_TEMP" "$TMPDIR"
+          brew --version
+          brew tap soulcodex/tap
+          tap_repo="$(brew --repository soulcodex/tap)"
+          test -d "$tap_repo"
+          tap_commit="$(git -C "$tap_repo" rev-parse HEAD)"
+          [[ "$tap_commit" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          printf 'tap_commit=%s\n' "$tap_commit" >> "$GITHUB_OUTPUT"
+          test -f "$tap_repo/Formula/chameleon.rb"
+          test ! -L "$tap_repo/Formula/chameleon.rb"
+
+      - name: Verify public tap formula matches expected digest
+        id: brew_formula
+        if: ${{ !cancelled() && steps.brew_tap.outcome == 'success' }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/homebrew-route
+          HOME: ${{ runner.temp }}/homebrew-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/homebrew-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/homebrew-route/state
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-route/brew-cache
+          HOMEBREW_LOGS: ${{ runner.temp }}/homebrew-route/brew-logs
+          HOMEBREW_TEMP: ${{ runner.temp }}/homebrew-route/brew-temp
+          TMPDIR: ${{ runner.temp }}/homebrew-route/tmp
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_FORMULA_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          tap_repo="$(brew --repository soulcodex/tap)"
+          formula="$tap_repo/Formula/chameleon.rb"
+          test -f "$formula"
+          test ! -L "$formula"
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual_digest="$(sha256sum "$formula" | awk '{print $1}')"
+          else
+            actual_digest="$(shasum -a 256 "$formula" | awk '{print $1}')"
+          fi
+          if [ "$actual_digest" != "$EXPECTED_FORMULA_DIGEST" ]; then
+            printf 'public tap formula digest mismatch: expected %s actual %s\n' \
+              "$EXPECTED_FORMULA_DIGEST" "$actual_digest" >&2
+            exit 1
+          fi
+          printf 'verified public tap formula digest=%s\n' "$actual_digest"
+
+      - name: Trust verified Homebrew formula
+        id: brew_trust
+        if: ${{ !cancelled() && steps.brew_formula.outcome == 'success' }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/homebrew-route
+          HOME: ${{ runner.temp }}/homebrew-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/homebrew-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/homebrew-route/state
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-route/brew-cache
+          HOMEBREW_LOGS: ${{ runner.temp }}/homebrew-route/brew-logs
+          HOMEBREW_TEMP: ${{ runner.temp }}/homebrew-route/brew-temp
+          TMPDIR: ${{ runner.temp }}/homebrew-route/tmp
+        run: |
+          set -euo pipefail
+          brew trust --formula soulcodex/tap/chameleon
+
+      - name: Install resolved formula from Homebrew
+        id: brew_install
+        if: ${{ !cancelled() && steps.brew_trust.outcome == 'success' }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/homebrew-route
+          HOME: ${{ runner.temp }}/homebrew-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/homebrew-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/homebrew-route/state
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-route/brew-cache
+          HOMEBREW_LOGS: ${{ runner.temp }}/homebrew-route/brew-logs
+          HOMEBREW_TEMP: ${{ runner.temp }}/homebrew-route/brew-temp
+          TMPDIR: ${{ runner.temp }}/homebrew-route/tmp
+        run: |
+          set -euo pipefail
+          brew install soulcodex/tap/chameleon
+
+      - name: Verify Homebrew-installed binary
+        id: brew_verify
+        if: ${{ !cancelled() && steps.brew_install.outcome == 'success' }}
+        env:
+          ROUTE_DIR: ${{ runner.temp }}/homebrew-route
+          HOME: ${{ runner.temp }}/homebrew-route/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/homebrew-route/config
+          XDG_DATA_HOME: ${{ runner.temp }}/homebrew-route/data
+          XDG_CACHE_HOME: ${{ runner.temp }}/homebrew-route/cache
+          XDG_STATE_HOME: ${{ runner.temp }}/homebrew-route/state
+          HOMEBREW_CACHE: ${{ runner.temp }}/homebrew-route/brew-cache
+          HOMEBREW_LOGS: ${{ runner.temp }}/homebrew-route/brew-logs
+          HOMEBREW_TEMP: ${{ runner.temp }}/homebrew-route/brew-temp
+          TMPDIR: ${{ runner.temp }}/homebrew-route/tmp
+        run: |
+          set -euo pipefail
+          formula_versions="$(brew list --versions soulcodex/tap/chameleon)"
+          if [ "$formula_versions" != "chameleon ${RELEASE_VERSION}" ]; then
+            printf 'installed formula version mismatch: expected %s actual %s\n' \
+              "chameleon ${RELEASE_VERSION}" "$formula_versions" >&2
+            exit 1
+          fi
+          prefix="$(brew --prefix --installed soulcodex/tap/chameleon)"
+          test -n "$prefix"
+          binary="$prefix/bin/chameleon"
+          test -x "$binary"
+          "$binary" version > "$ROUTE_DIR/version.txt"
+          printf 'chameleon %s (%s)\n' "$RELEASE_VERSION" "$SOURCE_SHA" > "$ROUTE_DIR/expected-version.txt"
+          if ! cmp -s "$ROUTE_DIR/version.txt" "$ROUTE_DIR/expected-version.txt"; then
+            printf 'Homebrew-installed binary version mismatch\n' >&2
+            printf 'expected: %s\n' "$(cat "$ROUTE_DIR/expected-version.txt")" >&2
+            printf 'actual: %s\n' "$(cat "$ROUTE_DIR/version.txt")" >&2
+            exit 1
+          fi
+          "$binary" --help > "$ROUTE_DIR/help.txt"
+          test -s "$ROUTE_DIR/help.txt"
+          grep -q 'Usage:' "$ROUTE_DIR/help.txt"
+          printf 'binary=%s\n' "$binary" >> "$GITHUB_OUTPUT"
+          printf 'Homebrew route verified formula=%s version=%s source=%s binary=%s\n' \
+            soulcodex/tap/chameleon "$RELEASE_VERSION" "$SOURCE_SHA" "$binary"
+
+      - name: Record installation verification results
+        if: always()
+        env:
+          CURL_INSTALL_OUTCOME: ${{ steps.curl_install.outcome }}
+          CURL_VERIFY_OUTCOME: ${{ steps.curl_verify.outcome }}
+          CURL_BINARY: ${{ steps.curl_verify.outputs.binary }}
+          BREW_TAP_OUTCOME: ${{ steps.brew_tap.outcome }}
+          BREW_FORMULA_OUTCOME: ${{ steps.brew_formula.outcome }}
+          BREW_TRUST_OUTCOME: ${{ steps.brew_trust.outcome }}
+          BREW_INSTALL_OUTCOME: ${{ steps.brew_install.outcome }}
+          BREW_VERIFY_OUTCOME: ${{ steps.brew_verify.outcome }}
+          BREW_BINARY: ${{ steps.brew_verify.outputs.binary }}
+          TAP_COMMIT: ${{ steps.brew_tap.outputs.tap_commit }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          curl_result="failed"
+          if [ "$CURL_INSTALL_OUTCOME" = "success" ] && [ "$CURL_VERIFY_OUTCOME" = "success" ]; then
+            curl_result="verified"
+          fi
+          brew_result="failed"
+          if [ "$BREW_TAP_OUTCOME" = "success" ] &&
+            [ "$BREW_FORMULA_OUTCOME" = "success" ] &&
+            [ "$BREW_TRUST_OUTCOME" = "success" ] &&
+            [ "$BREW_INSTALL_OUTCOME" = "success" ] &&
+            [ "$BREW_VERIFY_OUTCOME" = "success" ]; then
+            brew_result="verified"
+          fi
+          {
+            printf '### Installation verification (%s)\n\n' "$RUNNER_LABEL"
+            printf -- '- Release: %s\n' "$RELEASE_TAG"
+            printf -- '- Version: %s\n' "$RELEASE_VERSION"
+            printf -- '- Source SHA: %s\n' "$SOURCE_SHA"
+            printf -- '- Release ID: %s\n' "$RELEASE_ID"
+            printf -- '- Runner: %s (%s)\n' "$RUNNER_LABEL" "$arch"
+            printf -- '- Homebrew tap commit: %s\n' "${TAP_COMMIT:-unavailable}"
+            printf -- '- Expected formula digest: %s\n' "$EXPECTED_FORMULA_DIGEST"
+            printf -- '- Public installer route: %s (install=%s verify=%s binary=%s)\n' \
+              "$curl_result" "${CURL_INSTALL_OUTCOME:-skipped}" \
+              "${CURL_VERIFY_OUTCOME:-skipped}" "${CURL_BINARY:-unavailable}"
+            printf -- '- Homebrew tap route: %s (tap=%s formula=%s trust=%s install=%s verify=%s binary=%s)\n' \
+              "$brew_result" "${BREW_TAP_OUTCOME:-skipped}" \
+              "${BREW_FORMULA_OUTCOME:-skipped}" "${BREW_TRUST_OUTCOME:-skipped}" \
+              "${BREW_INSTALL_OUTCOME:-skipped}" "${BREW_VERIFY_OUTCOME:-skipped}" \
+              "${BREW_BINARY:-unavailable}"
+            printf -- '- Job result: %s\n' "$JOB_STATUS"
+          } >> "$GITHUB_STEP_SUMMARY"

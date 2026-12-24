@@ -3,104 +3,25 @@
 Chameleon is a Go-native portable personal agent-harness manager. Its repository
 owns the Chameleon CLI, quality tooling, and developer setup.
 
-## Authority and routing
+Before acting, load only the documents whose triggers match the current task,
+path or workflow from the table below. Read every matching row before editing,
+running commands or changing external state. Do not preload unrelated documents.
 
-- Mandatory engineering gates: `docs/dev/QUALITY.md`.
-- Local tool setup and ownership: `docs/dev/LOCAL_QUALITY_SETUP.md`.
-- Contribution workflow and licensing: `CONTRIBUTING.md`.
-- Current command reference: `docs/commands.md`.
-- Website-owned Markdown under `website/` belongs to the documentation
-  workstream. Do not format, refactor, or delete it. Chameleon owns
-  `docs/commands.md` and `docs/dev/`.
-
-Load only the guidance needed by the task. Do not add competing contribution,
-quality, or setup entrypoints.
-
-## Chameleon Go quality
-
-- The module is `github.com/soulcodex/chameleon`. Keep domain and application
-  inward-facing. Cobra, parsers, concrete adapters, rendering, and I/O live at
-  adapters or `cmd/di`. Manual DI wires explicit streams and context. Do not add
-  Viper, a DI framework, a service locator, a catch-all utils package, or unused
-  interfaces.
-- Use pinned tools from `.tools/` after `scripts/setup.sh --install`. Offline
-  checks use `scripts/setup.sh --check`. Never install globally or use sudo,
-  Homebrew, apt, startup edits, or fetched-script execution for local setup.
-- Run `just build`, `just test`, and `just lint-go` for Go-affecting work.
-  `just test` runs the complete uncached/race Go suite in pinned disposable
-  Docker. Unavailable Docker blocks tests with no host fallback, and all
-  OpenCode-specific tests, compiled-CLI journeys and OpenCode runtime validation are
-  Docker-only. `just lint-go` owns gofmt check, `go vet ./...`,
-  `golangci-lint config verify`, `golangci-lint run ./...`, and
-  `just lint-deadcode`. The pinned deadcode 0.54.0 gate runs
-  `ci/quality/deadcode.sh` over production `./...` for CGO0 darwin/linux
-  amd64/arm64, requires prepared `.tools`, public modules and off telemetry
-  mode, and fails on first-party findings or analyzer errors even though
-  upstream deadcode exits zero. Local and ordinary CI call the same gate.
-  Normal CI uses matching pinned versions and configuration with no
-  `continue-on-error`.
-- Go target is 300 physical lines and the native hard cap is 330 in
-  `.golangci.yml` (`revive` `file-length-limit`, comments and blank lines
-  counted). Authored tests and maintained examples are in scope. Do not fake
-  generated markers, split solely to satisfy line count, or compress code or
-  comments artificially.
-- Use named values for behavior-driving numbers and strings. mnd covers
-  production literals and skips `_test.go`. goconst covers tests and configured
-  literal types. Keep test expectations independent from production constants.
-- Respect depguard. Domain must not import application, adapters or CLI, Cobra,
-  or parser packages. Application must not import concrete adapters or Cobra.
-  File rules cover direct, nested, and test files. Application owns portable
-  intent, use-case orchestration and consumed ports. Concrete destination-tool
-  layout, serialization and configuration receipt interpretation belong to
-  adapters. Return concrete Go types unless a consumed boundary justifies an
-  exception. See `docs/dev/QUALITY.md` for semantic ownership and return review.
-- Keep `nolintlint` directives specific, explained, and used. Do not weaken lint
-  configuration, raise thresholds, or add broad exclusions. A genuine boundary
-  or size exception needs explicit owner acceptance.
-- Admit only distinct valuable tests. Identify the observable boundary, protected
-  contract, realistic failing defect, smallest proving layer, and existing
-  equivalent. Do not add tests inspecting lint or workflow configuration shape,
-  getter or setter tests, mock choreography, or source snapshots. Follow
-  `docs/dev/QUALITY.md` for assertion review and controlled failure-sensitivity
-  evidence when protection is uncertain or materially risky.
-
-## Project Markdown and docs
-
-- Chameleon-authored Markdown, including README, AGENTS, CONTRIBUTING,
-  `docs/commands.md`, `docs/dev/`, and skills, must be at most 300 physical lines
-  per file. Count frontmatter, blanks, and fences. CRLF is one terminator. A
-  final newline adds no extra line and final unterminated lines count.
-- Run `just lint-markdown` (rumdl check, rumdl fmt --check, direct line count)
-  and `just fmt-markdown` for Chameleon Markdown. Only exact verified generated
-  or website-owned paths documented in `docs/dev/QUALITY.md` are excluded. Never
-  exempt whole docs, skills, or reference trees.
-- Keep README a compact truthful entrypoint. Link detailed setup, quality, and
-  command documentation instead of duplicating manuals.
-- Update affected docs in the same change when adding, renaming, or removing
-  commands, recipes, flags, or paths.
-
-## Shell and CI
-
-- Every shell script in `scripts/` must be ShellCheck-clean at
-  `--severity=style --external-sources` with zero suppressions. Use
-  `#!/usr/bin/env bash`, source directives for dynamic paths, pure Bash over sed
-  where possible, grouped redirections, and no unused variables.
-- Workflow changes must pass `actionlint`. Do not add unit tests that inspect
-  workflow YAML shape. Preserve `.github/workflows/sast.yml`, `CODEOWNERS`,
-  Dependabot, and remote protections unless explicitly authorized.
-
-## Commits and commands
-
-Use Conventional Commits such as `feat(cli):`, `feat(setup):`, `fix(cli):`,
-`fix(tooling):`, `docs(...)`, `test(...)`, and `chore(ci):`.
-
-```text
-just setup          # offline check. Pass --install to prepare .tools/
-just build          # build bin/chameleon
-just test           # full Go suite in pinned disposable Docker
-just lint           # Go and Markdown quality gates
-just lint-go        # gofmt, go vet, golangci-lint verify/run, deadcode gate
-just lint-deadcode  # four-target first-party production deadcode gate
-just lint-markdown  # rumdl plus direct 300-line cap and exclusions
-just fmt-markdown   # format Chameleon Markdown with rumdl
-```
+| Trigger | Load |
+| --- | --- |
+| **Always**: every task, file, command and external action, including `website/` ownership boundaries | [Scope and ownership](docs/dev/QUALITY.md#scope-and-ownership) |
+| **Boundary**: exact `.github/workflows/dispatch.installation-verification.yml` path or its hosted public installation check | [Installation verification](docs/dev/RELEASE.md#installation-verification) |
+| **Boundary**: release, tag, asset or tap publication, hosted dispatch, live installation, signing or key use, recovery or retry | [Native release and Homebrew update](docs/dev/RELEASE.md) |
+| Editing Go implementation, package boundaries, linter configuration, Go build or lint commands, or Go test layout and assertion style | [Go engineering guide](docs/dev/GO.md) |
+| Adding, changing or debugging tests, mocks, fixtures, failure-sensitivity evidence or test admission | [Test admission](docs/dev/QUALITY.md#test-admission-and-failure-sensitivity) and [Docker-only test execution](docs/dev/QUALITY.md#docker-only-test-execution) |
+| Editing Markdown, README, AGENTS, CONTRIBUTING, command docs or skills prose, or checking Markdown format or line limits | [Project Markdown](docs/dev/QUALITY.md#project-markdown) |
+| Editing shell scripts in `scripts/` or `install.sh`, or checking ShellCheck style | [Shell and workflow checks](docs/dev/QUALITY.md#shell-and-workflow-checks) |
+| Changing workflows, CI checks, protected controls or required status contexts | [Shell and workflow checks](docs/dev/QUALITY.md#shell-and-workflow-checks) and [CI mapping](docs/dev/QUALITY.md#ci-mapping) |
+| Setting up local tools, `.tools/` pins or provenance, `scripts/setup.sh` modes or offline tool checks | [Local quality setup](docs/dev/LOCAL_QUALITY_SETUP.md) |
+| Editing Python helpers or tests under `ci/`, or their locked format, lint, size or type gates | [Python helper quality](docs/dev/QUALITY.md#python-helper-quality) |
+| Changing OpenCode configuration selection, manifest integration, rendering, explicit apply, ownership receipts or selected-root check/doctor | [OpenCode adapter guide](docs/dev/OPENCODE.md) |
+| Changing skill install, add, restore, update, import, remove, delete or metadata recovery | [Skill acquisition and restore](docs/dev/SKILLS_ACQUISITION.md) |
+| Changing skill lock, declarations, content digests, profiles, metadata, offline query or ownership receipts | [Skills lock and integrity](docs/dev/SKILLS_LOCK.md) |
+| Changing skill relocation (`skill move`), offline profile staging or organization | [Skill organization and offline staging](docs/dev/SKILLS_ORGANIZATION.md) |
+| Changing CLI commands, flags, help, configuration or developer command recipes | [Command reference](docs/commands.md) |
+| Changing contribution workflow, pull requests, commit titles or licensing | [Contributing](CONTRIBUTING.md) |
