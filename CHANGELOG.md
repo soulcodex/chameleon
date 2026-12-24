@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/soulcodex/chameleon/compare/v0.1.0...v0.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** make public release captures readable by verifier ([#211](https://github.com/soulcodex/chameleon/issues/211)) ([ffc129c](https://github.com/soulcodex/chameleon/commit/ffc129c0752caac8154d111b413b219969192b12))
+
 ## 0.1.0 (2026-12-24)
 
 
