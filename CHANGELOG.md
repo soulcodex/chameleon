@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/soulcodex/chameleon/compare/v0.1.1...v0.1.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** remove obsolete homebrew merge metadata dependency ([#214](https://github.com/soulcodex/chameleon/issues/214)) ([1253710](https://github.com/soulcodex/chameleon/commit/1253710bf7acd1fa79713b8794a833df2729fa0b))
+
 ## [0.1.1](https://github.com/soulcodex/chameleon/compare/v0.1.0...v0.1.1) (2026-12-24)
 
 
