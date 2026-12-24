@@ -66,7 +66,6 @@ class PullRequestDetail:
     head_repository: str
     base_ref: str
     base_repository: str
-    merge_commit_sha: str | None
 
 
 @dataclass(frozen=True)
@@ -191,12 +190,6 @@ def parse_pull_request_detail(data: bytes) -> PullRequestDetail:
     body = obj.get("body")
     if body is not None and not isinstance(body, str):
         fail("pull request detail body must be a string or null")
-    merge_value = obj.get("merge_commit_sha")
-    merge_sha: str | None = None
-    if merge_value is not None:
-        merge_sha = validate_sha(
-            expect_string(obj, "merge_commit_sha", label), "pull request merge commit SHA"
-        )
     head_ref, head_sha, head_repo = _parse_pr_side(obj, "head", label)
     base_ref, _, base_repo = _parse_pr_side(obj, "base", label)
     return PullRequestDetail(
@@ -212,7 +205,6 @@ def parse_pull_request_detail(data: bytes) -> PullRequestDetail:
         head_repo,
         base_ref,
         base_repo,
-        merge_sha,
     )
 
 

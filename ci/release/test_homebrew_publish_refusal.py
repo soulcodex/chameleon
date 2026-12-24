@@ -181,16 +181,13 @@ class PublishRefusalTests(unittest.TestCase):
     def test_admit_refuses_pull_request_identity_files_and_state_defects(self) -> None:
         open_pr = PullSpec(1, head_sha=CREATED_HEAD)
         base = AdmitSpec(head=HeadSpec(CREATED_HEAD), pr=open_pr)
-        merged_pr = PullSpec(
-            1, state="closed", merged=True, head_sha=CREATED_HEAD, merge_commit_sha=MERGED
-        )
+        merged_pr = PullSpec(1, state="closed", merged=True, head_sha=CREATED_HEAD)
         merged_base = replace(
             base,
             main_sha=MERGED,
             main_formula=NEW_FORMULA,
             branch_ref_sha=None,
             pr=merged_pr,
-            merge_formula=NEW_FORMULA,
         )
         cases: dict[str, AdmitSpec] = {
             "author-id": replace(base, pr=replace(open_pr, user=(1, open_pr.user[1], "Bot"))),
@@ -244,12 +241,8 @@ class PublishRefusalTests(unittest.TestCase):
             "branch-absent": replace(base, branch_ref_sha=None),
             "branch-wrong": replace(base, branch_ref_sha=OTHER_SHA),
             "closed-unmerged": replace(base, pr=replace(open_pr, state="closed")),
-            "merged-missing-sha": replace(
-                merged_base, pr=replace(merged_pr, merge_commit_sha=None)
-            ),
             "merged-branch-wrong": replace(merged_base, branch_ref_sha=OTHER_SHA),
             "merged-main-drift": replace(merged_base, main_formula=OLD_FORMULA),
-            "merged-formula-drift": replace(merged_base, merge_formula=OLD_FORMULA),
         }
         for name, spec in cases.items():
             with self.subTest(case=name):

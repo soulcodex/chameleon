@@ -167,17 +167,12 @@ def _admit_closed(state: AdmitState) -> dict[str, str]:
         fail("closed pull request is not merged")
     if state.ref is not None and state.ref.sha != state.detail.head_sha:
         fail("merged pull request branch points to an unexpected commit")
-    merge_sha = state.detail.merge_commit_sha
-    if merge_sha is None:
-        fail("merged pull request has no merge commit")
-    policy.require_merged_pr(state.detail, state.detail.head_sha, merge_sha)
+    policy.require_merged_pr(state.detail, state.detail.head_sha)
     _require_main_unchanged(state.context, state.captures, state.tap_main)
-    _require_merge_formula(state.context, state.captures)
     return {
         "action": "noop",
         "pr_number": str(state.pr_number),
         "head_sha": state.detail.head_sha,
-        "merge_sha": merge_sha,
         "run_url": state.head.run_url,
     }
 
@@ -220,7 +215,7 @@ def _readback(request: ModeRequest) -> dict[str, str]:
     policy.validate_pr_identity(
         detail, branch, policy.pr_title(context.tag), expected_body, context.app_slug
     )
-    policy.require_merged_pr(detail, expected_head, merge_sha)
+    policy.require_merged_pr(detail, expected_head)
     _require_main_unchanged(context, request.captures, tap_main)
     _require_merge_formula(context, request.captures)
     return {

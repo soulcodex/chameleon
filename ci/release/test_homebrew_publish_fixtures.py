@@ -13,7 +13,6 @@ from homebrew_release_state import ReleaseSnapshot
 from test_homebrew_publish_specs import (
     BRANCH,
     CANDIDATE_MODE,
-    MERGED,
     NEW_FORMULA,
     SNAP,
     SOURCE_SHA,
@@ -189,7 +188,6 @@ def write_admit_capture(captures: Path, tap_main: Path, spec: AdmitSpec | None =
                 selected.pr_number,
                 head_sha=selected.head.head_sha,
                 run_url=selected.head.run_url,
-                merge_commit_sha=None if selected.merge_formula is None else MERGED,
             )
         )
         if selected.pr is None
@@ -205,8 +203,6 @@ def write_admit_capture(captures: Path, tap_main: Path, spec: AdmitSpec | None =
     )
     write_json(captures / "pr-files.json", [files])
     _write_head(captures, selected.head)
-    if selected.merge_formula is not None:
-        (captures / "merge-formula-chameleon.rb").write_bytes(selected.merge_formula)
 
 
 def write_readback_capture(
@@ -223,7 +219,6 @@ def write_readback_capture(
                 merged=True,
                 head_sha=selected.head_sha,
                 run_url=selected.run_url,
-                merge_commit_sha=selected.merge_sha,
             )
         )
         if selected.pr_payload is None

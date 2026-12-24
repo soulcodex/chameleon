@@ -167,7 +167,7 @@ class OwnedPullRequestAdmissionTests(PublishCaptureSetup):
         write_readback_capture(
             readback_captures,
             self.tap_main,
-            ReadbackSpec(head_sha=BRANCH_HEAD, merge_sha=MERGED),
+            ReadbackSpec(head_sha=BRANCH_HEAD),
         )
         result, outputs = self._run(
             replace(
@@ -215,7 +215,6 @@ class OwnedPullRequestAdmissionTests(PublishCaptureSetup):
             self.tap_main,
             ReadbackSpec(
                 head_sha=CREATED_HEAD,
-                merge_sha=MERGED_ADV,
                 main_sha=MERGED_ADV,
             ),
         )
@@ -241,18 +240,20 @@ class OwnedPullRequestAdmissionTests(PublishCaptureSetup):
                 main_formula=NEW_FORMULA,
                 head=HeadSpec(CREATED_HEAD),
                 branch_ref_sha=None,
-                pr=PullSpec(
-                    1, state="closed", merged=True, head_sha=CREATED_HEAD, merge_commit_sha=MERGED
-                ),
-                merge_formula=NEW_FORMULA,
+                pr=PullSpec(1, state="closed", merged=True, head_sha=CREATED_HEAD),
             ),
         )
         before = {path.name: path.read_bytes() for path in sorted(admit_captures.iterdir())}
         result, outputs = self._run(replace(self._options("admit", admit_captures), pr_number=1))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            (outputs["action"], outputs["pr_number"], outputs["head_sha"], outputs["merge_sha"]),
-            ("noop", "1", CREATED_HEAD, MERGED),
+            outputs,
+            {
+                "action": "noop",
+                "pr_number": "1",
+                "head_sha": CREATED_HEAD,
+                "run_url": RUN,
+            },
         )
         self.assertEqual(
             {path.name: path.read_bytes() for path in sorted(admit_captures.iterdir())}, before

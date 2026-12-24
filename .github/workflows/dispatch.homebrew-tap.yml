@@ -656,15 +656,6 @@ jobs:
             --header "Accept: application/vnd.github+json" \
             "repos/soulcodex/homebrew-tap/compare/$parent_sha...$main_sha" \
             > "$CAPTURES/compare-parent-main.json"
-          merge_sha="$(jq -r '.merge_commit_sha // empty' "$CAPTURES/pr.json")"
-          if [ -n "$merge_sha" ]; then
-            [[ "$merge_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
-            gh api --method GET --hostname github.com \
-              --header "X-GitHub-Api-Version: 2026-03-10" \
-              --header "Accept: application/vnd.github.raw+json" \
-              "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$merge_sha" \
-              > "$CAPTURES/merge-formula-chameleon.rb"
-          fi
 
       - name: Admit release pull request
         id: admit
@@ -720,7 +711,7 @@ jobs:
             --captures "$CAPTURES" \
             --outputs "$GITHUB_OUTPUT"
 
-      - name: Capture merged pull request readback state
+      - name: Capture merged outcome and formula state
         if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
         env:
           GH_TOKEN: ${{ steps.tap-token.outputs.token }}
@@ -749,7 +740,7 @@ jobs:
             "repos/soulcodex/homebrew-tap/contents/Formula/chameleon.rb?ref=$MERGE_SHA" \
             > "$CAPTURES/merge-formula-chameleon.rb"
 
-      - name: Validate merged squash readback
+      - name: Validate merged outcome and formula readback
         id: readback
         if: steps.formula.outputs.action != 'unchanged' && steps.admit.outputs.action == 'merge'
         env:
