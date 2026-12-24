@@ -76,7 +76,6 @@ class PullSpec:
     head_repo: str = rec.TAP_REPOSITORY
     base_repo: str = rec.TAP_REPOSITORY
     draft: bool = False
-    merge_commit_sha: str | None = None
 
 
 def pr_payload(spec: PullSpec | None = None) -> dict[str, object]:
@@ -104,7 +103,6 @@ def pr_payload(spec: PullSpec | None = None) -> dict[str, object]:
             "sha": MAIN_EMPTY,
             "repo": {"full_name": selected.base_repo},
         },
-        "merge_commit_sha": selected.merge_commit_sha,
     }
 
 
@@ -140,13 +138,11 @@ class AdmitSpec:
     pr: PullSpec | None = None
     pr_payload: dict[str, object] | None = None
     pr_files: list[dict[str, object]] | None = None
-    merge_formula: bytes | None = None
 
 
 @dataclass(frozen=True)
 class ReadbackSpec:
     head_sha: str = CREATED_HEAD
-    merge_sha: str = MERGED
     main_sha: str = MERGED
     main_formula: bytes = NEW_FORMULA
     merge_formula: bytes = NEW_FORMULA

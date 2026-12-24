@@ -86,7 +86,6 @@ def _detail() -> PullRequestDetail:
         TAP_REPOSITORY,
         TAP_DEFAULT_BRANCH,
         TAP_REPOSITORY,
-        None,
     )
 
 
@@ -217,16 +216,15 @@ class HomebrewPolicyTests(unittest.TestCase):
                 policy.validate_pr_files(files, "c" * 40, base_present=base_present)
 
     def test_merge_ref_and_ancestry_admission(self) -> None:
-        detail = replace(_detail(), state="closed", merged=True, merge_commit_sha=MERGE_SHA)
-        policy.require_merged_pr(detail, HEAD_SHA, MERGE_SHA)
+        detail = replace(_detail(), state="closed", merged=True)
+        policy.require_merged_pr(detail, HEAD_SHA)
         for bad in (
             replace(detail, state="open"),
             replace(detail, merged=False),
             replace(detail, head_sha="d" * 40),
-            replace(detail, merge_commit_sha="d" * 40),
         ):
             with self.assertRaises(ReleaseLaneError):
-                policy.require_merged_pr(bad, HEAD_SHA, MERGE_SHA)
+                policy.require_merged_pr(bad, HEAD_SHA)
         self.assertEqual(policy.require_merge_result(MergeResult(True, MERGE_SHA, "ok")), MERGE_SHA)
         for result in (MergeResult(False, None, "conflict"), MergeResult(True, None, "missing")):
             with self.assertRaises(ReleaseLaneError):

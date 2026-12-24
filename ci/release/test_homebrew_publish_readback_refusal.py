@@ -65,7 +65,7 @@ class ReadbackRefusalTests(unittest.TestCase):
         cases: dict[str, tuple[ReadbackSpec, dict[str, str]]] = {
             "run-url": (replace(base, run_url=RUN2), {}),
             "expected-head": (base, {"expected_head": OTHER_SHA}),
-            "merge-sha": (base, {"merge_sha": OTHER_SHA}),
+            "merge-sha-syntax": (base, {"merge_sha": "short"}),
             "main-formula": (replace(base, main_formula=OLD_FORMULA), {}),
             "merge-formula": (replace(base, merge_formula=OLD_FORMULA), {}),
             "pr-state": (
@@ -77,7 +77,6 @@ class ReadbackRefusalTests(unittest.TestCase):
                             state="open",
                             head_sha=CREATED_HEAD,
                             run_url=RUN,
-                            merge_commit_sha=None,
                         )
                     ),
                 ),
@@ -93,7 +92,6 @@ class ReadbackRefusalTests(unittest.TestCase):
                             merged=True,
                             head_sha=CREATED_HEAD,
                             run_url=RUN,
-                            merge_commit_sha=MERGED,
                             user=(1, "chameleon-s-automation[bot]", "Bot"),
                         )
                     ),

@@ -143,18 +143,25 @@ release source SHA.
 6. For an existing or created PR, fresh release captures are verified again, then
    native captures record a fresh public main clone and ref, branch refs, PR
    detail and paginated files, head commit summary and formula bytes, ancestry
-   comparison, optional merge formula, and fresh release state.
-   `homebrew_publish.py --mode admit` requires fixed bot id/login/type, fixed tap
-   repository and branch, canonical title/body with recovered original run URL,
-   sole-parent commit message, Formula-only commit and PR files, matching formula
-   blob and bytes, accepted current main formula action and verified merge
-   readback for a merged no-op. It emits the admitted exact head.
+   comparison, and fresh release state. `homebrew_publish.py --mode admit`
+   requires fixed bot id/login/type, fixed tap repository and branch, canonical
+   title/body with recovered original run URL, sole-parent commit message,
+   Formula-only commit and PR files, matching formula blob and bytes, and an
+   accepted current main formula action. A closed merged owned PR with the exact
+   admitted head validates supported state, identity, head, retained candidate
+   and unchanged current-main formula before a verified no-op. It emits the
+   admitted exact head.
 7. Native `gh api` squash-merges with `sha=admitted-head`. `--mode
-   merge-response` accepts only a positive squash SHA. Readback captures fresh
-   main clone formula, merged PR detail and squash-commit formula; `--mode
-   readback` requires exact admitted head, merge commit, unchanged current main
-   formula and matching candidate bytes. Diverged, closed-unmerged, multiple PR,
-   foreign commit, file-list or identity drift refuses without writes.
+   merge-response` accepts only a positive returned squash SHA. Readback captures
+   fresh main clone formula, merged PR detail and formula at the returned commit;
+   `--mode readback` requires closed merged owned PR identity, exact admitted
+   head, unchanged current main formula and matching candidate bytes at both
+   formula locations. Current REST PR detail omits `merge_commit_sha`, so
+   verification keeps the captured merge response and commit/formula evidence
+   without a separate provider PR-to-commit association lookup. That changes
+   audit provenance, not signature admission or final formula integrity.
+   Diverged, closed-unmerged, multiple PR, foreign commit, file-list or identity
+   drift refuses without writes.
 
 ## Installation verification
 
@@ -257,7 +264,9 @@ immutable; fix forward rather than deleting assets.
 Release success means verified publication and accepted tap dispatch, not a
 completed tap PR. Tap failure leaves the release green and unchanged. Retry the
 same published tag; it verifies immutable published bytes, preserves owned PR
-recovery and exact-head readback, and never rebuilds or re-signs. Failed tap
+recovery and exact-head outcome readback, and never rebuilds or re-signs.
+Already-merged recovery validates supported PR state, identity, head, candidate
+and current-main formula without inventing a historical squash SHA. Failed tap
 state is not rolled back.
 
 ## Evidence limits

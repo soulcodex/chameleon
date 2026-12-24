@@ -220,11 +220,11 @@ def validate_pr_files(
         fail("pull request file SHA does not match the immutable head formula blob")
 
 
-def require_merged_pr(detail: rec.PullRequestDetail, admitted_head: str, merge_sha: str) -> None:
+def require_merged_pr(detail: rec.PullRequestDetail, admitted_head: str) -> None:
     if detail.state != "closed" or not detail.merged:
         fail("pull request is not closed and merged")
-    if detail.head_sha != admitted_head or detail.merge_commit_sha != merge_sha:
-        fail("merged pull request does not match admitted head and squash commit")
+    if detail.head_sha != admitted_head:
+        fail("merged pull request does not match admitted head")
 
 
 def require_merge_result(result: rec.MergeResult) -> str:
