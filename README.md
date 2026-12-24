@@ -29,7 +29,7 @@ Chameleon runs on macOS and Linux on amd64 and arm64. Install with cURL + Bash:
 
 <!-- x-release-please-start-version -->
 ```sh
-curl -fsSL https://raw.githubusercontent.com/soulcodex/chameleon/v0.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/soulcodex/chameleon/v0.1.1/install.sh | bash
 ```
 <!-- x-release-please-end -->
 
@@ -70,7 +70,7 @@ for apply, ownership, reload, and MCP behavior.
 
 <!-- x-release-please-start-version -->
 ```sh
-npx skills add soulcodex/chameleon@v0.1.0 --skill chameleon-usage
+npx skills add soulcodex/chameleon@v0.1.1 --skill chameleon-usage
 ```
 <!-- x-release-please-end -->
 
