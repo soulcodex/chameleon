@@ -61,6 +61,10 @@ Follow [docs/dev/QUALITY.md](docs/dev/QUALITY.md). In particular:
 ## Pull requests
 
 - Keep each PR focused on one coherent change and avoid unrelated cleanup.
+- For dependent work, use sibling pull requests against an aggregate
+  `rollup/<workstream>` branch. Name each sibling
+  `rollup/slice-<n>/<workstream>` and target it at the aggregate branch, then
+  target the final aggregate pull request at `main`.
 - Explain the behavior change, affected users and contributors, and validation
   run.
 - Preserve user data, unowned files, and retained legacy notices.

@@ -218,10 +218,13 @@ lint-config source shape, and native lint probes are disposable.
 
 ## CI mapping
 
-`Validate` runs on pull requests against `main` and calls the reusable Go, Markdown, Python, static
-and release-verifier workflows once each, plus `sast.yml`. Every pull request, including
-release-please version pull requests, runs the real checks directly without actor, path or policy
-selection and produces eight named check contexts:
+`Validate` runs on pull requests against `main` or `rollup/**` and calls the
+reusable Go, Markdown, Python, static and release-verifier workflows once each,
+plus `sast.yml`. Rollup branches follow the
+[sibling pull request convention](../../CONTRIBUTING.md#pull-requests). Every
+pull request, including release-please version pull requests, runs the real
+checks directly without actor, path or policy selection and produces eight
+named check contexts:
 
 | Required real check | Outcome |
 | --- | --- |
