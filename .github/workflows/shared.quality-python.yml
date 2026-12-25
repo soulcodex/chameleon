@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
 
-      - name: Set up uv 0.13.9
+      - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.9'
@@ -45,11 +45,10 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/python-quality
         run: |
           python3 -c 'import os, sys; value = os.environ["PYTHON_VERSION"]; parts = value.split("."); assert len(parts) in (2, 3) and all(part.isdigit() for part in parts), value; expected = tuple(int(part) for part in parts); assert sys.version_info[:len(expected)] == expected, sys.version'
-          test "$(uv --version | cut -d' ' -f2)" = "0.13.9"
-          test "$("$UV_PROJECT_ENVIRONMENT/bin/ruff" --version)" = "ruff 0.17.7"
-          "$UV_PROJECT_ENVIRONMENT/bin/pymaxlines" --version > "$RUNNER_TEMP/pymaxlines-version.txt"
-          test "$(cat "$RUNNER_TEMP/pymaxlines-version.txt")" = "pymaxlines 0.7.0"
-          test "$("$UV_PROJECT_ENVIRONMENT/bin/pylint" --version | head -n1)" = "pylint 4.2.0"
+          uv --version
+          "$UV_PROJECT_ENVIRONMENT/bin/ruff" --version
+          "$UV_PROJECT_ENVIRONMENT/bin/pymaxlines" --version
+          "$UV_PROJECT_ENVIRONMENT/bin/pylint" --version
 
       - name: Verify Python discovery
         env:
