@@ -122,12 +122,16 @@ python3 -B -m unittest discover -s ci/release -p 'test_*.py' -v
 
 ## Python helper quality
 
-`ci` helpers and tests use development-only gates pinned in `ci/pyproject.toml`,
-`ci/uv.lock` and `.github/workflows/shared.quality-python.yml`: Python 3.12, uv
-0.13.9, Ruff 0.17.7, Pylint 4.2.0, Pymaxlines 0.7.0 and native Pyrefly 1.5.3.
-They stay out of the Go module, runtime and release archives. `setup.sh` and
-`just` do not prepare them. Prepare locked uv 0.13.9 and official Pyrefly 1.5.3
-separately, or use shared CI.
+`ci` helpers and tests use development-only gates configured in
+`ci/pyproject.toml`, `ci/uv.lock`, `.github/workflows/shared.quality-python.yml`
+and the native Pyrefly bootstrap: Python 3.12, pinned uv and native Pyrefly.
+Locked Ruff, Pylint and Pymaxlines versions are owned only by `ci/pyproject.toml`
+and `ci/uv.lock`; the workflow checks the installed executables without copied
+expected-version assertions. They stay out of the Go module, runtime and release
+archives. `setup.sh` and `just` do not prepare them. Prepare the workflow-pinned
+uv and official Pyrefly separately, or use shared CI. The CI project and its
+virtual lock package follow the root release cohort described in
+[RELEASE.md](RELEASE.md).
 
 With `UV_PROJECT_ENVIRONMENT` set to a separately prepared Python 3.12 environment:
 

@@ -43,7 +43,12 @@ pipeline tools or write to providers.
    pinned release-please, evaluates action outputs and captures the exact draft
    release, tag ref and zero-asset state. `release_lane.py select-release`
    requires the root-only canonical release fields and exact draft/tag/source
-   agreement.
+   agreement. The root cohort also updates `[project].version` in
+   `ci/pyproject.toml` and only the `chameleon-python-quality` virtual package
+   version in `ci/uv.lock` through exact TOML extra-file selectors. The lock
+   selector uses `.name.value` because the pinned release-please TOML parser
+   wraps scalar values. These CI metadata fields create no independent Python
+   component, tag or release.
 2. **build** has `contents: read` and no App or signing credential. It checks out
    the exact released source and lightweight tag, verifies clean status, installs
    pinned GoReleaser and go-licenses, builds four unsigned archives, and binds

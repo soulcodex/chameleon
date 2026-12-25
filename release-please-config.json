@@ -17,6 +17,16 @@
         {
           "type": "generic",
           "path": "README.md"
+        },
+        {
+          "type": "toml",
+          "path": "ci/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "ci/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='chameleon-python-quality')].version"
         }
       ]
     }
