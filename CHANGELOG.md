@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/soulcodex/chameleon/compare/v0.1.2...v0.1.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** centralize python quality version ownership ([#216](https://github.com/soulcodex/chameleon/issues/216)) ([8173b50](https://github.com/soulcodex/chameleon/commit/8173b504c5c5436146d12f18fea725abbcc95d36))
+
 ## [0.1.2](https://github.com/soulcodex/chameleon/compare/v0.1.1...v0.1.2) (2026-12-24)
 
 
