@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3](https://github.com/soulcodex/chameleon/compare/v0.1.2...v0.1.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ci:** centralize python quality version ownership ([#216](https://github.com/soulcodex/chameleon/issues/216)) ([8173b50](https://github.com/soulcodex/chameleon/commit/8173b504c5c5436146d12f18fea725abbcc95d36))
+* **deps:** bump golangci/golangci-lint-action from 9.3.0 to 10.0.0 ([#220](https://github.com/soulcodex/chameleon/issues/220)) ([05d49d4](https://github.com/soulcodex/chameleon/commit/05d49d437cb2420c7a807cb8c6d323e22f35ab95))
+* **deps:** bump pylint from 4.2.0 to 4.2.1 in /ci ([#221](https://github.com/soulcodex/chameleon/issues/221)) ([b13b3b9](https://github.com/soulcodex/chameleon/commit/b13b3b959421b9f6ee50b3fc1b51198270650f7e))
+* **deps:** bump rvben/rumdl from 0.4.2 to 0.4.4 ([#219](https://github.com/soulcodex/chameleon/issues/219)) ([a1fe1b7](https://github.com/soulcodex/chameleon/commit/a1fe1b70d078e4d8345a5f55c8f81eae45f01aa9))
+
 ## [0.1.2](https://github.com/soulcodex/chameleon/compare/v0.1.1...v0.1.2) (2026-12-24)
 
 
