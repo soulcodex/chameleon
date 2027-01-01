@@ -6,7 +6,7 @@ version = "0.1.2"
 description = "Locked development-only Python quality tools for Chameleon support code."
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "pylint==4.2.0",
+  "pylint==4.2.1",
   "pymaxlines==0.7.0",
   "ruff==0.17.8",
 ]
